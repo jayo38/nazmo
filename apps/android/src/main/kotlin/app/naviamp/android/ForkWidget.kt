@@ -28,6 +28,19 @@ class ForkWidget : AppWidgetProvider() {
     )
 
     companion object {
+        const val ExtraFromWidget = "app.naviamp.android.v2.extra.FROM_WIDGET"
+
+        /** Play/pausa que funciona aunque la app esté cerrada: arranca el servicio en primer plano. */
+        fun playIntent(context: Context): PendingIntent {
+            val i = Intent(context, AndroidNaviampPlaybackService::class.java)
+                .setAction(AndroidNaviampPlaybackService.ActionPlayPause)
+                .putExtra(AndroidNaviampPlaybackService.IntentExtraForegroundStart, true)
+                .putExtra(ExtraFromWidget, true)
+            return PendingIntent.getForegroundService(
+                context, 62, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
         @Volatile private var lastState: State? = null
 
         fun push(context: Context, state: State) {
@@ -57,7 +70,7 @@ class ForkWidget : AppWidgetProvider() {
             else v.setImageViewResource(R.id.fork_widget_art, R.mipmap.ic_launcher)
             v.setOnClickPendingIntent(R.id.fork_widget_root, open)
             v.setOnClickPendingIntent(R.id.fork_widget_prev, state?.prev ?: open)
-            v.setOnClickPendingIntent(R.id.fork_widget_play, state?.play ?: open)
+            v.setOnClickPendingIntent(R.id.fork_widget_play, state?.play ?: playIntent(context))
             v.setOnClickPendingIntent(R.id.fork_widget_next, state?.next ?: open)
             return v
         }

@@ -43,6 +43,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Android MediaSession, foreground notification, and Android Auto API boundary. */
@@ -98,7 +99,18 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
         }
         attachBridge()
         when (intent?.action) {
-            ActionPlayPause -> bridge?.playPause()
+            ActionPlayPause -> if (intent.getBooleanExtra(ForkWidget.ExtraFromWidget, false)) {
+                // Nazmo (v52): play desde el widget con la app cerrada: esperar a que se restaure la cola.
+                scope.launch {
+                    val b = bridge ?: return@launch
+                    kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                        b.snapshots.first { it.current != null }
+                    }
+                    b.playPause()
+                }
+            } else {
+                bridge?.playPause()
+            }
             ActionPrevious -> bridge?.previous()
             ActionNext -> bridge?.next()
             ActionFavorite -> bridge?.toggleFavorite()
@@ -224,7 +236,7 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
                     playing = next.state == NaviampExternalPlaybackState.Playing,
                     art = cur?.artworkUrl?.let { AndroidNaviampArtworkProvider.uriFor(this, it) },
                     prev = servicePendingIntent(ActionPrevious, 61),
-                    play = servicePendingIntent(ActionPlayPause, 62),
+                    play = ForkWidget.playIntent(this),
                     next = servicePendingIntent(ActionNext, 63),
                     open = contentIntent(),
                 ),
@@ -593,9 +605,9 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
 
     companion object {
         internal const val ActionRefresh = "app.naviamp.android.v2.action.REFRESH_PLAYBACK"
-        private const val IntentExtraForegroundStart = "app.naviamp.android.v2.extra.FOREGROUND_START"
+        internal const val IntentExtraForegroundStart = "app.naviamp.android.v2.extra.FOREGROUND_START"
         internal const val ActionReleaseForeground = "app.naviamp.android.v2.action.RELEASE_FOREGROUND"
-        private const val ActionPlayPause = "app.naviamp.android.v2.action.PLAY_PAUSE"
+        internal const val ActionPlayPause = "app.naviamp.android.v2.action.PLAY_PAUSE"
         private const val ActionPrevious = "app.naviamp.android.v2.action.PREVIOUS"
         private const val ActionNext = "app.naviamp.android.v2.action.NEXT"
         private const val ActionFavorite = "app.naviamp.android.v2.action.FAVORITE"

@@ -1,3 +1,6 @@
+## Nazmo 53 (v2.13.1-nz.053)
+- El play del widget funciona con la app cerrada
+
 ## Nazmo 52 (v2.13.1-nz.052)
 - Widget para la pantalla de inicio
 - Gota más pequeña al pulsar

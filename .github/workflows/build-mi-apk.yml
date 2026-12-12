@@ -1,6 +1,6 @@
-name: Nazmo · v52
+name: Nazmo · v53
 
-# VERSIÓN DEL WORKFLOW: v52  (sube 1 en cada entrega nueva)
+# VERSIÓN DEL WORKFLOW: v53  (sube 1 en cada entrega nueva)
 
 # Nazmo: desde la v34 el repo lleva el CÓDIGO COMPLETO (Naviamp v2.13.1 de goosepod + cambios de Nazmo).
 # El workflow compila este mismo repo (Android + Windows) y lo publica en Releases.
@@ -48,7 +48,7 @@ jobs:
           # Número de Nazmo: el más alto que ya exista en Releases + 1 (no depende del nombre del workflow).
           LAST=$(git ls-remote --tags "https://github.com/${{ github.repository }}" \
             | sed -nE 's#.*refs/tags/v[0-9.]+-(mio|nazmo|nz)\.([0-9]+)$#\2#p' | sort -n | tail -1)
-          NUM=52  # = versión del workflow
+          NUM=53  # = versión del workflow
           PAD=$(printf '%03d' $NUM)
           echo "Esta será Nazmo $NUM"
           echo "num=$NUM" >> "$GITHUB_OUTPUT"
