@@ -101,6 +101,8 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
         when (intent?.action) {
             ActionPlayPause -> if (intent.getBooleanExtra(ForkWidget.ExtraFromWidget, false)) {
                 // Nazmo (v52): play desde el widget con la app cerrada: esperar a que se restaure la cola.
+                // Nazmo (v54): icono "cargando" al instante.
+                ForkWidget.startLoading(this)
                 scope.launch {
                     val b = bridge ?: return@launch
                     kotlinx.coroutines.withTimeoutOrNull(8_000) {

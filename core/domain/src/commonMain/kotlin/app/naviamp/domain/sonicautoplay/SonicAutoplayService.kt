@@ -75,9 +75,10 @@ const val MaxSonicAutoplayAppendCount = app.naviamp.domain.radio.MaxRadioMinimum
  * se quitan las que menos se parecen a la semilla. Las [ProtectedTracks] primeras nunca se tocan.
  */
 object ForkRadioGrowth {
-    const val MaxTracks = 50
+    const val MaxTracks = 100
     const val ProtectedTracks = 6
-    /** Las radios van de 10 en 10 (10, 20, 30… hasta 50). */
+    /** v54 (Nazmo): las radios empiezan con 20 canciones y crecen de 10 en 10. */
+    const val InitialBatch = 20
     const val Batch = 10
 
     fun seeds(playlistTrackIds: List<TrackId>, queue: PlaybackQueue): List<TrackId> {

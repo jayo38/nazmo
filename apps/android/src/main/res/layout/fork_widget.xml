@@ -41,8 +41,13 @@
     </LinearLayout>
     <ImageView android:id="@+id/fork_widget_prev" android:layout_width="40dp" android:layout_height="40dp"
         android:padding="8dp" android:src="@drawable/fork_widget_prev" />
-    <ImageView android:id="@+id/fork_widget_play" android:layout_width="44dp" android:layout_height="44dp"
-        android:padding="8dp" android:src="@drawable/fork_widget_play" />
+    <FrameLayout android:id="@+id/fork_widget_play_box" android:layout_width="44dp" android:layout_height="44dp">
+        <ImageView android:id="@+id/fork_widget_play" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:padding="8dp" android:src="@drawable/fork_widget_play" />
+        <ProgressBar android:id="@+id/fork_widget_loading" android:layout_width="28dp" android:layout_height="28dp"
+            android:layout_gravity="center" android:indeterminate="true"
+            android:indeterminateTint="#FFFFFFFF" android:visibility="gone" />
+    </FrameLayout>
     <ImageView android:id="@+id/fork_widget_next" android:layout_width="40dp" android:layout_height="40dp"
         android:padding="8dp" android:src="@drawable/fork_widget_next" />
 </LinearLayout>

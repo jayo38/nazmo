@@ -641,7 +641,7 @@ class NaviampCoreMediaTransactions(
         var diagnostics: app.naviamp.domain.radio.RadioBuildDiagnostics? = null
         val radioSettings = stateStore.state.value.shell.playback.settings
         val radioService = RadioService(
-            provider, count = radioSettings.radioMinimumTracks,
+            provider, count = maxOf(radioSettings.radioMinimumTracks, app.naviamp.domain.sonicautoplay.ForkRadioGrowth.InitialBatch),
             tuning = radioSettings.radioTuning,
             similarityMethod = radioSettings.radioSimilarityMethod(),
             onSimilarityResult = { result -> result.radioDiagnostics()?.let { diagnostics = it } },
@@ -729,10 +729,31 @@ class NaviampCoreMediaTransactions(
 
     /** Fork: guarda la radio como playlist "📻 nombre" en el servidor (máximo 7, borra las viejas). */
     private suspend fun forkSyncRadioPlaylist(label: String, allTracks: List<Track>) {
-        // Las radios empiezan con 10 canciones justas (y crecen de 10 en 10).
-        val tracks = allTracks.distinctBy { it.id }.take(app.naviamp.domain.sonicautoplay.ForkRadioGrowth.Batch)
-        if (tracks.isEmpty() || label.isBlank()) return
+        // v54 (Nazmo): las radios empiezan con 20 canciones (y crecen de 10 en 10).
+        val target = app.naviamp.domain.sonicautoplay.ForkRadioGrowth.InitialBatch
         val provider = providerSource.current() ?: return
+        var tracks = allTracks.distinctBy { it.id }.take(target)
+        if (tracks.isEmpty() || label.isBlank()) return
+        if (tracks.size < target) {
+            val radioSettings = stateStore.state.value.shell.playback.settings
+            val extra = runCatching {
+                app.naviamp.domain.sonicautoplay.ForkRadioGrowth.candidates(
+                    provider = provider,
+                    seedIds = tracks.take(4).map { it.id },
+                    excluded = tracks.map { it.id }.toSet(),
+                    count = target - tracks.size,
+                    preferSonic = radioSettings.effectiveSonicSimilarityEnabled(),
+                )
+            }.getOrDefault(emptyList())
+            if (extra.isNotEmpty()) {
+                tracks = (tracks + extra).distinctBy { it.id }.take(target)
+                val update = queue.appendSonicContinuationTracks(extra)
+                if (update.tracksChanged) {
+                    effects.applyProviderQueue(update.queue, clearPreparedNext = false)
+                    publishNowPlaying()
+                }
+            }
+        }
         runCatching {
             val name = app.naviamp.domain.settings.ForkRadioPlaylists.playlistName(label)
             val existing = provider.playlists(500).firstOrNull { it.name == name }

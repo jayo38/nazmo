@@ -1,3 +1,9 @@
+## Nazmo 54 (v2.13.1-nz.054)
+- PC: barra propia, menús y volumen en su sitio, y portable con icono y sin consola
+- Radios: 20 canciones al crear, siguiente siempre activo y botón "Generar otras 10"
+- Cascos: anterior salta siempre a la canción anterior
+- Widget: indicador de carga al pulsar play
+
 ## Nazmo 53 (v2.13.1-nz.053)
 - El play del widget funciona con la app cerrada
 

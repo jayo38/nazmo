@@ -616,7 +616,8 @@ class NaviampCorePlaybackController(
         val expectedQueue = playback.state.value.queue
         if (expectedQueue.tracks.isEmpty() || expectedQueue.currentIndex != expectedQueue.tracks.lastIndex) return
         val settings = stateStore.state.value.shell.playback.settings
-        if (!settings.sonicAutoplayEnabled) return
+        val isActiveRadio = app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId != null
+        if (!settings.sonicAutoplayEnabled && !isActiveRadio) return
         if (stateStore.state.value.shell.connectionSettings.connection.offline) return
         val provider = providerSource.current() ?: return
         val currentId = expectedQueue.current?.id ?: return
@@ -652,6 +653,41 @@ class NaviampCorePlaybackController(
             effects.applyQueue(update.queue, clearPreparedNext = true)
             presenter.publish(display)
             matchedRadio?.let { id -> scope.launch { runCatching { growth.grow(provider, id, tracks, preferSonic) } } }
+        }
+    }
+
+    // v54 (Nazmo): al pulsar "Siguiente" en la última canción de una radio, genera 10 canciones nuevas
+    // al instante, las añade a la cola y a la playlist de la radio, y salta a la siguiente.
+    private var forkExtendJob: Job? = null
+
+    private fun forkExtendRadioAndAdvance() {
+        if (forkExtendJob?.isActive == true) return
+        val expectedQueue = playback.state.value.queue
+        val provider = providerSource.current() ?: return
+        val radioId = app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId ?: return
+        val settings = stateStore.state.value.shell.playback.settings
+        val preferSonic = settings.effectiveSonicSimilarityEnabled()
+        forkExtendJob = scope.launch {
+            val growth = app.naviamp.domain.sonicautoplay.ForkRadioGrowth
+            val ids = runCatching { provider.playlistTracks(radioId).map { it.id } }.getOrDefault(emptyList())
+            val seeds = growth.seeds(ids.ifEmpty { expectedQueue.tracks.map { it.id } }, expectedQueue)
+            val excluded = (expectedQueue.tracks.map { it.id } + ids).toSet()
+            val tracks = runCatching {
+                growth.candidates(provider, seeds, excluded, growth.Batch, preferSonic)
+            }.getOrDefault(emptyList())
+            if (tracks.isEmpty()) {
+                publishStatus(NaviampStatusMessage.NoNextTrack)
+                return@launch
+            }
+            val update = queue.appendSonicContinuationTracks(tracks)
+            if (update.tracksChanged) {
+                effects.applyQueue(update.queue, clearPreparedNext = true)
+                presenter.publish(display)
+                navigate(queue.nextCommand())
+                scope.launch { runCatching { growth.grow(provider, radioId, tracks, preferSonic) } }
+            } else {
+                publishStatus(NaviampStatusMessage.NoNextTrack)
+            }
         }
     }
 
@@ -821,11 +857,29 @@ class NaviampCorePlaybackController(
                     ),
                 ) ?: publishStatus(NaviampStatusMessage.StreamNotSeekable)
             }
-            NowPlayingPlaybackAction.Previous ->
-                navigate(queue.previousCommand(playbackSettings.previousButtonBehavior))
+            NowPlayingPlaybackAction.Previous -> {
+                val forcePrev = app.naviamp.domain.settings.ForkRadioSessions.forceAlwaysPrevious
+                if (forcePrev) app.naviamp.domain.settings.ForkRadioSessions.forceAlwaysPrevious = false
+                val behavior = if (forcePrev) {
+                    app.naviamp.domain.settings.PreviousButtonBehavior.AlwaysPrevious
+                } else {
+                    playbackSettings.previousButtonBehavior
+                }
+                navigate(queue.previousCommand(behavior))
                     .publishIfUnavailable(NaviampStatusMessage.NoPreviousTrack)
-            NowPlayingPlaybackAction.Next ->
-                navigate(queue.nextCommand()).publishIfUnavailable(NaviampStatusMessage.NoNextTrack)
+            }
+            NowPlayingPlaybackAction.Next -> {
+                val cmd = queue.nextCommand()
+                if (cmd != PlaybackQueueNavigationCommand.None) {
+                    navigate(cmd)
+                } else if (app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId != null &&
+                    !stateStore.state.value.shell.connectionSettings.connection.offline
+                ) {
+                    forkExtendRadioAndAdvance()
+                } else {
+                    publishStatus(NaviampStatusMessage.NoNextTrack)
+                }
+            }
             NowPlayingPlaybackAction.ToggleShuffle -> {
                 val update = queue.toggleUpcomingShuffle()
                 if (update.changed) effects.applyQueue(update.queue, clearPreparedNext = true)

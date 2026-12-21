@@ -138,7 +138,10 @@ class NaviampCoreNowPlayingPresenter(
                 relatedSimilarityByTrackId = sidecar.relatedSimilarityByTrackId,
                 coverArtUrlForTrack = coverArtForTrack,
                 hasPrevious = queue.canUsePreviousButton(playbackSettings.previousButtonBehavior),
-                hasNext = queue.canUseNextButton(),
+                hasNext = queue.canUseNextButton() ||
+                    (app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId != null &&
+                        !shell.connectionSettings.connection.offline &&
+                        live.queue.tracks.isNotEmpty()),
                 shuffleActive = live.shuffledUpNextSnapshot != null,
                 repeatMode = live.repeatMode,
                 playbackState = live.playbackState,

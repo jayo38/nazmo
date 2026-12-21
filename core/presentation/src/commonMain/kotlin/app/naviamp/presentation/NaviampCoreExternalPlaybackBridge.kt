@@ -455,7 +455,12 @@ class NaviampCoreExternalPlaybackBridge internal constructor(
         if (current.canControl || (current.localPlayback && current.current != null && current.state == NaviampExternalPlaybackState.Loading))
             playback(NowPlayingPlaybackAction.Stop)
     }
-    override fun previous() { if (snapshot().hasPrevious) playback(NowPlayingPlaybackAction.Previous) }
+    override fun previous() {
+        if (snapshot().hasPrevious) {
+            app.naviamp.domain.settings.ForkRadioSessions.forceAlwaysPrevious = true
+            playback(NowPlayingPlaybackAction.Previous)
+        }
+    }
     override fun next() { if (snapshot().hasNext) playback(NowPlayingPlaybackAction.Next) }
     fun rewind() = seekBy(-ExternalPlaybackSeekStepMillis)
     fun fastForward() = seekBy(ExternalPlaybackSeekStepMillis)

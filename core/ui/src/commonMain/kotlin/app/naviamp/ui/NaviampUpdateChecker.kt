@@ -198,19 +198,27 @@ private fun kotlinx.serialization.json.JsonObject.forkAssetUrl(extension: String
 internal fun isNewerNaviampVersion(candidate: String, current: String): Boolean {
     val candidateVersion = candidate.naviampVersion() ?: return false
     val currentVersion = current.naviampVersion() ?: return true
-    // Fork (Nazmo): "v2.13.0-nz.014" es más nueva que "v2.13.0-nz.013", que "v2.13.0-nazmo.11"
-    // y que "2.13.0" a secas. Se compara primero la base de Naviamp y luego el número de Nazmo.
+    // Fork (Nazmo): "v2.13.1-nz.054.1" > "v2.13.1-nz.054" > "v2.13.1-nz.053" > "2.13.1".
+    // Se compara primero la base de Naviamp y luego los números de Nazmo (soporta parches .1, .2…).
     val numberCount = maxOf(candidateVersion.numbers.size, currentVersion.numbers.size)
     repeat(numberCount) { index ->
         val comparison = candidateVersion.numbers.getOrElse(index) { 0 }
             .compareTo(currentVersion.numbers.getOrElse(index) { 0 })
         if (comparison != 0) return comparison > 0
     }
-    return candidateVersion.forkNumber() > currentVersion.forkNumber()
+    val candFork = candidateVersion.forkNumbers()
+    val currFork = currentVersion.forkNumbers()
+    val forkCount = maxOf(candFork.size, currFork.size)
+    repeat(forkCount) { index ->
+        val comparison = candFork.getOrElse(index) { 0 }
+            .compareTo(currFork.getOrElse(index) { 0 })
+        if (comparison != 0) return comparison > 0
+    }
+    return false
 }
 
-private fun NaviampVersion.forkNumber(): Int =
-    prerelease?.lastOrNull { it.toIntOrNull() != null }?.toIntOrNull() ?: 0
+private fun NaviampVersion.forkNumbers(): List<Int> =
+    prerelease.orEmpty().mapNotNull { it.toIntOrNull() }
 
 fun defaultApplicationUpdateChannel(currentVersion: String): ApplicationUpdateChannel =
     if (currentVersion.naviampVersion()?.prerelease != null) {

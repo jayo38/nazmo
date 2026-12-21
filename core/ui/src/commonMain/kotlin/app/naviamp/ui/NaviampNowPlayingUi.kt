@@ -1185,7 +1185,7 @@ private fun NowPlayingDetails(
         NaviampDropdownMenu(
             expanded = actionMenuExpanded,
             onDismissRequest = { actionMenuExpanded = false },
-            offset = DpOffset(0.dp, 6.dp),
+            offset = DpOffset(0.dp, 0.dp),
         ) {
             if (fullscreenInMenu) {
                 val fullscreen = windowController?.state?.placement == NaviampWindowPlacement.Fullscreen
@@ -4562,16 +4562,17 @@ private fun ForkVolumeButton(
             iconSize = iconSize,
             onClick = { open = if (open) false else !ForkUi.menuJustDismissed() },
         )
-        // v27: mismo sistema que los menús ⋮ → sale encima de todo, pegado al altavoz y se cierra al pulsar fuera.
+        // v27/v54: mismo sistema que los menús ⋮ → sale encima de todo, centrado encima del altavoz.
         NaviampDropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
-            offset = androidx.compose.ui.unit.DpOffset((buttonSize - 64.dp) / 2, 0.dp),
+            offset = androidx.compose.ui.unit.DpOffset((buttonSize - 64.dp) / 2, (-4).dp),
             modifier = Modifier.width(64.dp),
         ) {
             run {
                 val trackHeight = 150.dp
                 val trackPx = with(density) { trackHeight.toPx() }
+                val clamped = value.coerceIn(0f, 1f)
                 fun valueAt(y: Float) = (1f - y / trackPx).coerceIn(0f, 1f)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -4580,7 +4581,7 @@ private fun ForkVolumeButton(
                         .background(Color(0xFF242424))
                         .padding(horizontal = 10.dp, vertical = 12.dp),
                 ) {
-                    Text("${(value * 100).roundToInt()}", color = colors.primaryText, fontSize = 12.sp)
+                    Text("${(clamped * 100).roundToInt()}", color = colors.primaryText, fontSize = 12.sp)
                     Box(
                         Modifier
                             .padding(top = 8.dp)
@@ -4602,7 +4603,15 @@ private fun ForkVolumeButton(
                         contentAlignment = Alignment.BottomCenter,
                     ) {
                         Box(Modifier.width(6.dp).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.25f)))
-                        Box(Modifier.width(6.dp).fillMaxHeight(value.coerceIn(0f, 1f)).clip(RoundedCornerShape(3.dp)).background(colors.accent))
+                        Box(Modifier.width(6.dp).fillMaxHeight(clamped).clip(RoundedCornerShape(3.dp)).background(colors.accent))
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .offset(y = -((trackHeight - 14.dp) * clamped))
+                                .size(14.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(colors.accent),
+                        )
                     }
                 }
             }

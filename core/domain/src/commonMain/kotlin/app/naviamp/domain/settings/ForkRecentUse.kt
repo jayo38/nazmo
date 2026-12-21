@@ -40,6 +40,9 @@ object ForkRadioSessions {
     var activePlaylistId: String? = null
     /** Playlist (o radio) que está sonando ahora, para marcarla en verde en Recientes. */
     val currentPlaylist = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    /** v54 (Nazmo): cuando Anterior viene de cascos/controles externos, salta siempre a la canción anterior. */
+    @kotlin.concurrent.Volatile
+    var forceAlwaysPrevious: Boolean = false
 
     fun remember(streams: List<RecentRadioStream>) {
         tracks = streams.associate { it.id to it.sessionTracks }

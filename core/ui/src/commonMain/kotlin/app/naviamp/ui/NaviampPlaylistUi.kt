@@ -5,6 +5,7 @@ import kotlinx.coroutines.launch
 import app.naviamp.ui.generated.resources.Res
 import app.naviamp.ui.generated.resources.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
@@ -770,12 +771,22 @@ private fun PlaylistDetailContent(
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
                 val offline = detail.playlist.offlineAvailability
-                Text(offline?.let { offlineAvailabilityLabel(it) } ?: detail.playlist.subtitle, color = colors.secondaryText, fontSize = 12.sp)
+                val baseMeta = offline?.let { offlineAvailabilityLabel(it) }
+                    ?: detail.playlist.trackCount?.let { if (it == 1) "1 canción" else "$it canciones" }
+                    ?: detail.playlist.subtitle
+                val metaLine = listOfNotNull(
+                    baseMeta.takeIf { it.isNotBlank() },
+                    status?.trimEnd('.')?.takeIf { it.isNotBlank() },
+                ).joinToString(" • ")
+                Text(
+                    metaLine,
+                    color = colors.secondaryText,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
                 if (offline != null) Text(offlinePlaylistSavedCopyNote(), color = colors.secondaryText, fontSize = 11.sp)
-                status?.let {
-                    Text(it, color = colors.secondaryText, fontSize = 11.sp,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                }
                 // Fork (Nazmo): Play grande (verde, icono negro) y Aleatorio a la derecha; el resto en el ⋮.
                 val forkCanPlay = if (offline != null) offline.availableCount > 0 else detail.tracks.isNotEmpty()
                 val forkCanShuffle = if (offline != null) offline.availableCount > 1 else detail.tracks.size > 1
@@ -900,6 +911,53 @@ private fun PlaylistDetailContent(
                     scrollState = detailScrollState,
                     dragViewportTop = detailViewportBounds.top,
                     dragViewportBottom = detailViewportBounds.bottom,
+                )
+            }
+        }
+        // v54 (Nazmo): en las radios, botón abajo del todo para generar otras 10 canciones sin tener que pulsar siguiente.
+        val forkIsRadio = detail.playlist.offlineAvailability == null &&
+            (detail.playlist.id in app.naviamp.domain.settings.ForkCloud.radios ||
+                detail.playlist.id == app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId)
+        if (forkIsRadio && detail.tracks.isNotEmpty()) {
+            var forkGeneratingMore by remember(detail.playlist.id) { mutableStateOf(false) }
+            val forkMoreScope = androidx.compose.runtime.rememberCoroutineScope()
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 20.dp),
+            ) {
+                Text(
+                    text = if (forkGeneratingMore) "Generando…" else "Generar otras 10",
+                    color = colors.primaryText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(androidx.compose.ui.graphics.Color.White.copy(alpha = if (forkGeneratingMore) 0.08f else 0.14f))
+                        .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.28f), RoundedCornerShape(50))
+                        .clickable(enabled = !forkGeneratingMore) {
+                            forkGeneratingMore = true
+                            forkMoreScope.launch {
+                                runCatching {
+                                    val provider = app.naviamp.domain.settings.ForkCloud.provider ?: return@runCatching
+                                    val currentIds = provider.playlistTracks(detail.playlist.id).map { it.id }
+                                    val seedIds = (listOfNotNull(currentIds.firstOrNull()) + currentIds.takeLast(3)).distinct()
+                                    val extra = app.naviamp.domain.sonicautoplay.ForkRadioGrowth.candidates(
+                                        provider = provider,
+                                        seedIds = seedIds,
+                                        excluded = currentIds.toSet(),
+                                        count = app.naviamp.domain.sonicautoplay.ForkRadioGrowth.Batch,
+                                        preferSonic = true,
+                                    )
+                                    if (extra.isNotEmpty()) {
+                                        app.naviamp.domain.sonicautoplay.ForkRadioGrowth.grow(provider, detail.playlist.id, extra, true)
+                                    }
+                                }
+                                forkGeneratingMore = false
+                            }
+                        }
+                        .padding(horizontal = 22.dp, vertical = 10.dp),
                 )
             }
         }
@@ -1225,12 +1283,17 @@ private fun ForkPlaylistSortBar(colors: NaviampColors, mode: String, onModeChang
             val descending = mode == "$key-"
             Text(
                 label + if (active) (if (descending) "  ↓" else "  ↑") else "",
-                color = if (active) androidx.compose.ui.graphics.Color.Black else colors.primaryText,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                color = if (active) colors.primaryText else colors.secondaryText,
+                fontSize = 14.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (active) colors.primaryText else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f))
+                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = if (active) 0.14f else 0.06f))
+                    .border(
+                        1.dp,
+                        androidx.compose.ui.graphics.Color.White.copy(alpha = if (active) 0.30f else 0.12f),
+                        RoundedCornerShape(50),
+                    )
                     .clickable { onModeChanged(if (active && !descending) "$key-" else "$key+") }
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             )

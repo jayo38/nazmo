@@ -1,6 +1,6 @@
-name: Nazmo · v53
+name: Nazmo · v54
 
-# VERSIÓN DEL WORKFLOW: v53  (sube 1 en cada entrega nueva)
+# VERSIÓN DEL WORKFLOW: v54  (sube en cada entrega: 54, 54.1, 55…)
 
 # Nazmo: desde la v34 el repo lleva el CÓDIGO COMPLETO (Naviamp v2.13.1 de goosepod + cambios de Nazmo).
 # El workflow compila este mismo repo (Android + Windows) y lo publica en Releases.
@@ -25,6 +25,7 @@ jobs:
       skip: ${{ steps.check.outputs.skip }}
       num: ${{ steps.check.outputs.num }}
       pad: ${{ steps.check.outputs.pad }}
+      code: ${{ steps.check.outputs.code }}
       rtag: ${{ steps.check.outputs.rtag }}
     steps:
       - name: Mantener viva la tarea diaria (evita la pausa de 60 días)
@@ -45,15 +46,19 @@ jobs:
             echo "Ya tengo $TAG compilada; no hago nada."
           fi
           echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
-          # Número de Nazmo: el más alto que ya exista en Releases + 1 (no depende del nombre del workflow).
-          LAST=$(git ls-remote --tags "https://github.com/${{ github.repository }}" \
-            | sed -nE 's#.*refs/tags/v[0-9.]+-(mio|nazmo|nz)\.([0-9]+)$#\2#p' | sort -n | tail -1)
-          NUM=53  # = versión del workflow
-          PAD=$(printf '%03d' $NUM)
-          echo "Esta será Nazmo $NUM"
+          # Desde la v54: soporta versión entera (54 -> -nz.054) y parches (54.1 -> -nz.054.1).
+          NUM="54"  # = versión del workflow
+          MAJOR="${NUM%%.*}"
+          MINOR="0"
+          if [[ "$NUM" == *.* ]]; then MINOR="${NUM#*.}"; fi
+          PAD=$(printf '%03d' $((10#$MAJOR)))
+          if [ "$((10#$MINOR))" -ne 0 ]; then PAD="${PAD}.$((10#$MINOR))"; fi
+          CODE=$(( 10#$MAJOR * 100 + 10#$MINOR ))
+          echo "Esta será Nazmo $NUM (code=$CODE, pad=$PAD)"
           echo "num=$NUM" >> "$GITHUB_OUTPUT"
           echo "pad=$PAD" >> "$GITHUB_OUTPUT"
-          # Etiqueta "-nz.NNN": con 3 cifras GitHub las ordena bien y quedan por encima de las antiguas "-nazmo.N".
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          # Etiqueta "-nz.NNN" (o "-nz.NNN.P"): con 3 cifras en el mayor GitHub las ordena bien.
           echo "rtag=$TAG-nz.$PAD" >> "$GITHUB_OUTPUT"
 
   android:
@@ -97,6 +102,7 @@ jobs:
 
       - name: Compilar APK
         run: |
+          echo "${{ needs.check.outputs.code }}" > VERSION_CODE
           ./gradlew -Pkotlin.native.enableKlibsCrossCompilation=false :apps:android:assembleDebug
           mkdir -p out
           cp "$(ls apps/android/build/outputs/apk/debug/*.apk | head -1)" out/nazmo.apk
@@ -151,7 +157,25 @@ jobs:
         shell: powershell
         env:
           CMAKE_EXE: cmake
-        run: .\gradlew.bat "-Pkotlin.native.enableKlibsCrossCompilation=false" "-Pnaviamp.bass.platform=windows-x64" :apps:desktop:stageReleaseArtifacts
+        run: |
+          Set-Content -Path VERSION_CODE -Value "${{ needs.check.outputs.code }}" -NoNewline
+          .\gradlew.bat "-Pkotlin.native.enableKlibsCrossCompilation=false" "-Pnaviamp.bass.platform=windows-x64" :apps:desktop:stageReleaseArtifacts
+
+      - name: Empaquetar portable Windows (GUI sin consola y con icono)
+        shell: powershell
+        run: |
+          $zip = Get-ChildItem "apps/desktop/build/release-artifacts/*-windows-x64-release.zip" | Select-Object -First 1
+          if (-not $zip) { exit 0 }
+          $tag = "${{ needs.check.outputs.rtag }}"
+          $ico = (Resolve-Path "platforms/desktop/src/desktopMain/resources/icons/naviamp.ico").Path
+          $csPath = "$env:TEMP\NazmoPortableLauncher.cs"
+          (Get-Content -Raw "packaging/windows/NazmoPortableLauncher.cs").Replace("__NAZMO_TAG__", $tag) | Set-Content -Path $csPath -Encoding UTF8
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $outExe = Join-Path (Split-Path $zip.FullName) "Nazmo-portable-windows-x64.exe"
+          & $csc /nologo /target:winexe /optimize+ "/win32icon:$ico" /reference:System.IO.Compression.FileSystem.dll "/resource:$($zip.FullName),nazmo.zip" "/out:$outExe" $csPath
+          if ($LASTEXITCODE -eq 0 -and (Test-Path $outExe)) {
+            Remove-Item $zip.FullName -Force
+          }
 
       - uses: actions/upload-artifact@v7
         with:
@@ -180,12 +204,12 @@ jobs:
           NUM="${{ needs.check.outputs.num }}"
           BASE="${{ needs.check.outputs.tag }}"
           # Texto de la Release = la sección "## Nazmo NUM (" del CHANGELOG.md (solo lo importante).
-          awk -v n="## Nazmo $((10#$NUM)) (" 'index($0,n)==1{p=1;next} /^## /{if(p)exit} p' CHANGELOG.md > notas.md || true
+          awk -v n="## Nazmo $NUM (" 'index($0,n)==1{p=1;next} /^## /{if(p)exit} p' CHANGELOG.md > notas.md || true
           [ -s notas.md ] || echo "Cambios de Nazmo." > notas.md
           printf '\nNazmo es un fork de [Naviamp](https://github.com/goosepod/naviamp), de goosepod.\n\nWindows: se añade aquí en unos minutos.\n' >> notas.md
           cat notas.md
           gh release create "$TAG" out/nazmo.apk -R "${{ github.repository }}" --latest \
-            --title "Nazmo $((10#$NUM)) · basada en Naviamp ${BASE#v}" \
+            --title "Nazmo $NUM · basada en Naviamp ${BASE#v}" \
             --notes-file notas.md
 
   # Windows se añade a la misma Release cuando termina (en segundo plano).
@@ -208,18 +232,10 @@ jobs:
           if [ "${{ needs.windows.result }}" = success ]; then
             # Los instaladores de Windows se llaman Nazmo, no Naviamp.
             for f in out/Naviamp-*; do [ -e "$f" ] && mv "$f" "out/Nazmo-${f#out/Naviamp-}"; done
-            # Desde la v40: portable = UN SOLO .exe (warp-packer v0.3.0, aprobado por el usuario el 11-dic: mete la
-            # carpeta dentro; al abrirlo se prepara sola en una caché oculta y arranca). Si falla, se publica el zip.
+            # Desde la v54: el portable ya viene empaquetado como .exe GUI sin consola y con el icono de Nazmo
+            # desde el job de Windows. Si por algún motivo quedó el .zip, lo renombramos como respaldo.
             for f in out/*-windows-x64-release.zip; do
-              [ -e "$f" ] || continue
-              mkdir -p portable && (cd portable && unzip -q "../$f")
-              curl -fsSL -o warp-packer https://github.com/dgiagio/warp/releases/download/v0.3.0/linux-x64.warp-packer
-              chmod +x warp-packer
-              if ./warp-packer --arch windows-x64 --input_dir portable/Nazmo --exec Nazmo.exe --output out/Nazmo-portable-windows-x64.exe; then
-                rm -f "$f"
-              else
-                mv "$f" "out/Nazmo-portable-windows-x64.zip"
-              fi
+              [ -e "$f" ] && mv "$f" "out/Nazmo-portable-windows-x64.zip"
             done
             ls -la out
             gh release upload "$TAG" out/* -R "$R" --clobber

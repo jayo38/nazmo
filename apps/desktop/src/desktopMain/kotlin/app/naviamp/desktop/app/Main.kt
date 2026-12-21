@@ -81,11 +81,13 @@ fun main() {
                     windowGeometryStore.save(geometry)
                 }
         }
+        val isWindows = remember { System.getProperty("os.name").contains("Windows", ignoreCase = true) }
         Window(
             state = windowState,
             onCloseRequest = { lifecycle.requestClose(::exitApplication) },
             title = "Nazmo",
             icon = naviampAppIconPainter(),
+            undecorated = isWindows,
         ) {
             DisposableEffect(window, windowEffect, windowController) {
                 val observer = windowEffect.attachNativeFullscreenObserver(window, windowController::observe)
@@ -95,6 +97,20 @@ fun main() {
             LaunchedEffect(window, darkTitleBar) {
                 configureDesktopWindowIcon(window)
                 configureDesktopWindowAppearance(window, darkTitleBar)
+                if (isWindows) {
+                    // v54 (Nazmo): en ventana sin bordes de Windows, respetar la barra de tareas al maximizar.
+                    runCatching {
+                        val gc = window.graphicsConfiguration
+                        val sb = gc.bounds
+                        val ins = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(gc)
+                        window.maximizedBounds = java.awt.Rectangle(
+                            sb.x + ins.left,
+                            sb.y + ins.top,
+                            sb.width - ins.left - ins.right,
+                            sb.height - ins.top - ins.bottom,
+                        )
+                    }
+                }
             }
             window.minimumSize = java.awt.Dimension(
                 MinDesktopWindowWidthDp.toInt(),
@@ -109,7 +125,25 @@ fun main() {
                         forkDensity.fontScale,
                     ),
                 ) {
-                    DesktopNaviampCoreHost(composition.environment, window, windowController = windowController, lifecycle = lifecycle)
+                    if (isWindows && windowState.placement != androidx.compose.ui.window.WindowPlacement.Fullscreen) {
+                        ForkWindowsChromeFrame(
+                            window = window,
+                            windowState = windowState,
+                            onMinimize = { windowState.isMinimized = true },
+                            onToggleMaximize = {
+                                windowState.placement = if (windowState.placement == androidx.compose.ui.window.WindowPlacement.Maximized) {
+                                    androidx.compose.ui.window.WindowPlacement.Floating
+                                } else {
+                                    androidx.compose.ui.window.WindowPlacement.Maximized
+                                }
+                            },
+                            onClose = { lifecycle.requestClose(::exitApplication) },
+                        ) {
+                            DesktopNaviampCoreHost(composition.environment, window, windowController = windowController, lifecycle = lifecycle)
+                        }
+                    } else {
+                        DesktopNaviampCoreHost(composition.environment, window, windowController = windowController, lifecycle = lifecycle)
+                    }
                 }
             }
         }

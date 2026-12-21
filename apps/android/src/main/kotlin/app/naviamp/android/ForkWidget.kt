@@ -42,15 +42,35 @@ class ForkWidget : AppWidgetProvider() {
         }
 
         @Volatile private var lastState: State? = null
+        @Volatile private var loadingUntil = 0L
+        private const val LoadingMaxMs = 15_000L
 
-        fun push(context: Context, state: State) {
-            if (state == lastState) return
-            lastState = state
+        private fun isLoading(state: State?): Boolean =
+            state?.playing != true && System.currentTimeMillis() < loadingUntil
+
+        /** Nazmo (v54): al pulsar play, mostrar "cargando" al momento (tope 15 s). */
+        fun startLoading(context: Context) {
+            if (lastState?.playing == true) return
+            loadingUntil = System.currentTimeMillis() + LoadingMaxMs
+            refresh(context)
+            android.os.Handler(android.os.Looper.getMainLooper())
+                .postDelayed({ refresh(context) }, LoadingMaxMs + 200)
+        }
+
+        private fun refresh(context: Context) {
             runCatching {
                 val manager = AppWidgetManager.getInstance(context)
                 val ids = manager.getAppWidgetIds(ComponentName(context, ForkWidget::class.java))
-                if (ids.isNotEmpty()) manager.updateAppWidget(ids, views(context, state))
+                if (ids.isNotEmpty()) manager.updateAppWidget(ids, views(context, lastState))
             }
+        }
+
+        fun push(context: Context, state: State) {
+            val wasLoading = isLoading(lastState)
+            if (state.playing) loadingUntil = 0L
+            if (state == lastState && wasLoading == isLoading(state)) return
+            lastState = state
+            refresh(context)
         }
 
         private fun views(context: Context, state: State?): RemoteViews {
@@ -66,11 +86,17 @@ class ForkWidget : AppWidgetProvider() {
                 R.id.fork_widget_play,
                 if (state?.playing == true) R.drawable.fork_widget_pause else R.drawable.fork_widget_play,
             )
+            val loading = isLoading(state)
+            v.setViewVisibility(R.id.fork_widget_loading, if (loading) android.view.View.VISIBLE else android.view.View.GONE)
+            if (loading) v.setImageViewResource(R.id.fork_widget_play, R.drawable.fork_widget_play_empty)
             if (state?.art != null) v.setImageViewUri(R.id.fork_widget_art, state.art)
             else v.setImageViewResource(R.id.fork_widget_art, R.mipmap.ic_launcher)
             v.setOnClickPendingIntent(R.id.fork_widget_root, open)
             v.setOnClickPendingIntent(R.id.fork_widget_prev, state?.prev ?: open)
-            v.setOnClickPendingIntent(R.id.fork_widget_play, state?.play ?: playIntent(context))
+            val playPi = state?.play ?: playIntent(context)
+            v.setOnClickPendingIntent(R.id.fork_widget_play, playPi)
+            v.setOnClickPendingIntent(R.id.fork_widget_play_box, playPi)
+            v.setOnClickPendingIntent(R.id.fork_widget_loading, playPi)
             v.setOnClickPendingIntent(R.id.fork_widget_next, state?.next ?: open)
             return v
         }

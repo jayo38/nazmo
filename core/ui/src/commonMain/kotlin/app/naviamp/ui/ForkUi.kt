@@ -472,13 +472,13 @@ internal fun ForkNavigationRail(
                 .padding(vertical = 12.dp),
         ) {
             androidx.compose.material3.Icon(
-                route.icon,
+                ForkUi.navIcon(route, selected) ?: route.icon,
                 contentDescription = null,
                 tint = if (selected) colors.accent else colors.secondaryText,
                 modifier = androidx.compose.ui.Modifier.size(30.dp),
             )
             androidx.compose.material3.Text(
-                org.jetbrains.compose.resources.stringResource(route.label),
+                if (route == SharedRoute.Playlists) "Biblioteca" else org.jetbrains.compose.resources.stringResource(route.label),
                 color = if (selected) colors.primaryText else colors.secondaryText,
                 fontSize = 12.sp,
                 maxLines = 1,

@@ -19,23 +19,35 @@ import kotlin.math.roundToInt
 internal class DesktopOwnedDialogSurface(private val owner: Window) : NaviampOwnedDialogSurface {
     @Composable
     override fun Render(size: DpSize, properties: PopupProperties, onCloseRequest: () -> Unit,
-        content: @Composable () -> Unit) = RenderSurface(size, DpOffset.Zero, properties, onCloseRequest, content)
+        content: @Composable () -> Unit) = RenderSurface(size, DpOffset.Zero, properties, onCloseRequest, fullOwner = true, content = content)
 
     @Composable
     override fun RenderPositioned(size: DpSize, offset: DpOffset, properties: PopupProperties,
         onCloseRequest: () -> Unit, content: @Composable () -> Unit) =
-        RenderSurface(size, offset, properties, onCloseRequest, content)
+        RenderSurface(size, offset, properties, onCloseRequest, fullOwner = false, content = content)
 
     @Composable
     private fun RenderSurface(size: DpSize, offset: DpOffset, properties: PopupProperties, onCloseRequest: () -> Unit,
-        content: @Composable () -> Unit) {
+        fullOwner: Boolean, content: @Composable () -> Unit) {
         val close = rememberUpdatedState(onCloseRequest)
         val requestedSize = rememberUpdatedState(size)
         val requestedOffset = rememberUpdatedState(offset)
-        fun targetBounds(): Rectangle = Rectangle(
-            owner.x + owner.insets.left + requestedOffset.value.x.value.roundToInt(),
-            owner.y + owner.insets.top + requestedOffset.value.y.value.roundToInt(),
-            requestedSize.value.width.value.roundToInt(), requestedSize.value.height.value.roundToInt())
+        // v54 (Nazmo): cuando es un popup de pantalla completa (menús/diálogos), usar el tamaño real de `owner`
+        // para que el escalado LocalDensity (1.15x en PC) no encoja el diálogo ni desplace los menús a la izquierda.
+        fun targetBounds(): Rectangle = if (fullOwner) {
+            Rectangle(
+                owner.x + owner.insets.left,
+                owner.y + owner.insets.top,
+                (owner.width - owner.insets.left - owner.insets.right).coerceAtLeast(1),
+                (owner.height - owner.insets.top - owner.insets.bottom).coerceAtLeast(1),
+            )
+        } else {
+            Rectangle(
+                owner.x + owner.insets.left + requestedOffset.value.x.value.roundToInt(),
+                owner.y + owner.insets.top + requestedOffset.value.y.value.roundToInt(),
+                requestedSize.value.width.value.roundToInt(), requestedSize.value.height.value.roundToInt(),
+            )
+        }
         DialogWindow(
             create = {
                 ComposeDialog(owner, java.awt.Dialog.ModalityType.MODELESS).apply {

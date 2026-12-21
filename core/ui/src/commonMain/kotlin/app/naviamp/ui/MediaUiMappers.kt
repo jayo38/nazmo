@@ -128,7 +128,7 @@ fun Playlist.toSharedMediaItemUi(
     SharedMediaItemUi(
         id = id,
         title = name,
-        subtitle = "$trackCount tracks",
+        subtitle = if (trackCount == 1) "1 canción" else "$trackCount canciones",
         subtitleLabel = naviampPluralLabel(Res.plurals.tv_track_count, trackCount),
         meta = durationSeconds?.durationLabel().orEmpty(),
         trackCount = trackCount,
