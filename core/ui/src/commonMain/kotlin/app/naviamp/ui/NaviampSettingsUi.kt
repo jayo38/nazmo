@@ -103,6 +103,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -431,7 +432,7 @@ fun NaviampSharedSettingsContent(
                 back = initialState != null && targetState == null,
             )
         },
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().clipToBounds(),
         label = "fork_settings_category",
     ) { shownCategory ->
     val categoryHasOwnSubHeader = shownCategory == NaviampSettingsCategory.Experience ||
@@ -1009,6 +1010,7 @@ fun NaviampExperienceSettingsSection(
                 back = initialState != null && targetState == null,
             )
         },
+        modifier = Modifier.fillMaxWidth().clipToBounds(),
         label = "fork_experience_subsection",
     ) { shownSection ->
     val subSheetBg = if (ForkUi.settingsLiveHomePreview) androidx.compose.ui.graphics.Color.Transparent else colors.background
@@ -4403,6 +4405,7 @@ fun NaviampPlaybackSettingsSection(
                 back = initialState != null && targetState == null,
             )
         },
+        modifier = Modifier.fillMaxWidth().clipToBounds(),
         label = "fork_playback_subsection",
     ) { shownSection ->
     Column(
@@ -4959,7 +4962,7 @@ private fun QualityBitrateOptions(
     }
 }
 
-/** v57: transición estilo hoja/carátula opaca por encima, sin redimensionar desde abajo. */
+/** v57.1: transición estilo hoja/carátula opaca por encima, recortada y con fundido limpio. */
 private fun forkSettingsSheetTransition(
     forward: Boolean,
     back: Boolean,
@@ -4969,13 +4972,13 @@ private fun forkSettingsSheetTransition(
         forward -> androidx.compose.animation.ContentTransform(
             targetContentEnter = slideInHorizontally(tween(260, easing = ease)) { it },
             initialContentExit = slideOutHorizontally(tween(260, easing = ease)) { -it / 4 } +
-                fadeOut(tween(260, easing = ease), targetAlpha = 0.65f),
+                fadeOut(tween(220, easing = ease)),
             targetContentZIndex = 1f,
             sizeTransform = null,
         )
         back -> androidx.compose.animation.ContentTransform(
             targetContentEnter = slideInHorizontally(tween(240, easing = ease)) { -it / 4 } +
-                fadeIn(tween(240, easing = ease), initialAlpha = 0.65f),
+                fadeIn(tween(240, easing = ease)),
             initialContentExit = slideOutHorizontally(tween(240, easing = ease)) { it },
             targetContentZIndex = -1f,
             sizeTransform = null,

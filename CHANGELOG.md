@@ -1,3 +1,6 @@
+## Nazmo 57.1 (v2.13.4-nz.057.1)
+- Ajustes: transiciones recortadas a los bordes y con fundido limpio al cambiar de pantalla
+
 ## Nazmo 57 (v2.13.4-nz.057)
 - Conexión más estable en datos móviles: ping ligero y sin saltos bruscos a modo sin conexión
 - Ajustes: volver atrás desde accesos directos va directo a portada sin pantallas intermedias
