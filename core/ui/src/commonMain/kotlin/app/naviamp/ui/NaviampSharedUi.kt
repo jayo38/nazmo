@@ -1,10 +1,24 @@
 package app.naviamp.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -829,70 +843,223 @@ internal fun ConnectedContent(
         ForkUi.lastPlaylist = now
     }
 
-    val browseContent: @Composable () -> Unit = { when {
-        albumDetail.selectedAlbum != null -> NaviampAlbumDetailContent(
-            colors = colors,
-            screen = albumDetail,
-            albumPlaybackDefaults = playback.settings.albumDefaults,
-            actions = albumDetailActions,
-            albumArtworkPreference = general.interfaceSettings.albumArtworkPreference(
-                connectionSettings.currentSourceId,
-                albumDetail.selectedAlbum.id,
-            ),
-            playlistChoices = playlistChoices,
-            playlistActionStatus = playlists.status?.resolve(),
-        )
-        artistDetail.selectedArtist != null -> NaviampArtistDetailContent(
-            colors = colors,
-            screen = artistDetail,
-            albumCollectionLayout = interfaceSettings.albumCollectionLayout,
-            artistPlaylistLayout = interfaceSettings.artistPlaylistLayout,
-            artistAppearanceAlbumLayout = interfaceSettings.artistAppearanceAlbumLayout,
-            albumSortOrder = interfaceSettings.albumSortOrder,
-            groupAlbumsByReleaseType = interfaceSettings.groupAlbumsByReleaseType,
-            actions = artistDetailActions,
-            playlistChoices = playlistChoices,
-            playlistActionStatus = playlists.status?.resolve(),
-            scrollState = artistDetailScrollState,
-            appearanceState = artistAppearanceState,
-        )
-        playlistDetail.selectedPlaylist != null -> NaviampPlaylistDetailContent(
-            colors = colors,
-            screen = playlistDetail,
-            actions = playlistDetailActions,
-            playlistsActions = playlistsActions,
-            playlistChoices = playlistChoices,
-            scrollState = playlistDetailScrollState,
-        )
-        selectedRoute == SharedRoute.Settings -> routeStateHolder.SaveableStateProvider(SharedRoute.Settings.name) {
-          Column(modifier = Modifier.fillMaxSize()) {
-            // v31: los accesos solo en la portada de Ajustes, no dentro de cada apartado.
-            // v46: el banner Descargas/Biblioteca/Radio entra y sale con suavidad (antes daba un salto) y se puede quitar.
-            // v48: sin subir/bajar: entra y sale POR EL LADO junto con el resto de Ajustes (misma capa).
-            if (!ForkUi.settingsCategoryOpen && ForkUi.settingsShortcuts) {
-                Box(Modifier.graphicsLayer { forkSettingsSlideLayer() }) {
-                    ForkSettingsShortcuts(colors) { route -> actions.navigationActions.onRouteSelected(route) }
+    // v55: cachear el último detalle válido para que la animación de salida (fade/slide) no parpadee ni lea null.
+    var lastAlbumDetail by remember { mutableStateOf(albumDetail) }
+    if (albumDetail.selectedAlbum != null) lastAlbumDetail = albumDetail
+    var lastArtistDetail by remember { mutableStateOf(artistDetail) }
+    if (artistDetail.selectedArtist != null) lastArtistDetail = artistDetail
+    var lastPlaylistDetail by remember { mutableStateOf(playlistDetail) }
+    if (playlistDetail.selectedPlaylist != null) lastPlaylistDetail = playlistDetail
+
+    val currentRouteDest: ForkRouteDest = when {
+        albumDetail.selectedAlbum != null -> ForkRouteDest.Album(albumDetail.selectedAlbum.id)
+        artistDetail.selectedArtist != null -> ForkRouteDest.Artist(artistDetail.selectedArtist.id)
+        playlistDetail.selectedPlaylist != null -> ForkRouteDest.Playlist(playlistDetail.selectedPlaylist.id)
+        else -> ForkRouteDest.Tab(selectedRoute)
+    }
+
+    val browseContent: @Composable () -> Unit = {
+        AnimatedContent(
+            targetState = currentRouteDest,
+            transitionSpec = {
+                val ease = ForkUi.transitionEasing
+                val fromDepth = initialState.depth()
+                val toDepth = targetState.depth()
+                when {
+                    toDepth > fromDepth ->
+                        (slideInHorizontally(tween(240, easing = ease)) { it / 6 } + fadeIn(tween(220, easing = ease)))
+                            .togetherWith(slideOutHorizontally(tween(200, easing = ease)) { -it / 12 } + fadeOut(tween(150)))
+                    toDepth < fromDepth ->
+                        (slideInHorizontally(tween(240, easing = ease)) { -it / 12 } + fadeIn(tween(220, easing = ease)))
+                            .togetherWith(slideOutHorizontally(tween(200, easing = ease)) { it / 6 } + fadeOut(tween(150)))
+                    toDepth >= 2 ->
+                        (slideInHorizontally(tween(220, easing = ease)) { it / 8 } + fadeIn(tween(200, easing = ease)))
+                            .togetherWith(slideOutHorizontally(tween(180, easing = ease)) { -it / 12 } + fadeOut(tween(140)))
+                    else ->
+                        (fadeIn(tween(190, easing = ease)) + scaleIn(initialScale = 0.985f, animationSpec = tween(190, easing = ease)))
+                            .togetherWith(fadeOut(tween(140)))
                 }
-            }
-            NaviampSettingsContent(
+            },
+            label = "fork_route_transition",
+        ) { dest ->
+        when (dest) {
+        is ForkRouteDest.Album -> {
+            val shown = if (albumDetail.selectedAlbum != null) albumDetail else lastAlbumDetail
+            val albumId = shown.selectedAlbum?.id
+            NaviampAlbumDetailContent(
                 colors = colors,
-                desktopShortcutPlatform = uiState.capabilities.desktopShortcutPlatform,
-                connectionSettings = connectionSettings,
-                general = general,
-                playback = playback,
-                cache = cache,
-                settingsSync = settingsSync,
-                connectionActions = connectionActions,
-                syncActions = syncActions,
-                valueActions = valueActions,
-                maintenanceActions = maintenanceActions,
-                connect = uiState.connect,
-                connectActions = actions.connectActions,
-                debugLog = uiState.debugLog,
+                screen = shown,
+                albumPlaybackDefaults = playback.settings.albumDefaults,
+                actions = albumDetailActions,
+                albumArtworkPreference = general.interfaceSettings.albumArtworkPreference(
+                    connectionSettings.currentSourceId,
+                    albumId,
+                ),
+                playlistChoices = playlistChoices,
+                playlistActionStatus = playlists.status?.resolve(),
             )
-          }
         }
-        else -> when (selectedRoute) {
+        is ForkRouteDest.Artist -> {
+            val shown = if (artistDetail.selectedArtist != null) artistDetail else lastArtistDetail
+            NaviampArtistDetailContent(
+                colors = colors,
+                screen = shown,
+                albumCollectionLayout = interfaceSettings.albumCollectionLayout,
+                artistPlaylistLayout = interfaceSettings.artistPlaylistLayout,
+                artistAppearanceAlbumLayout = interfaceSettings.artistAppearanceAlbumLayout,
+                albumSortOrder = interfaceSettings.albumSortOrder,
+                groupAlbumsByReleaseType = interfaceSettings.groupAlbumsByReleaseType,
+                actions = artistDetailActions,
+                playlistChoices = playlistChoices,
+                playlistActionStatus = playlists.status?.resolve(),
+                scrollState = artistDetailScrollState,
+                appearanceState = artistAppearanceState,
+            )
+        }
+        is ForkRouteDest.Playlist -> {
+            val shown = if (playlistDetail.selectedPlaylist != null) playlistDetail else lastPlaylistDetail
+            NaviampPlaylistDetailContent(
+                colors = colors,
+                screen = shown,
+                actions = playlistDetailActions,
+                playlistsActions = playlistsActions,
+                playlistChoices = playlistChoices,
+                scrollState = playlistDetailScrollState,
+            )
+        }
+        is ForkRouteDest.Tab -> if (dest.route == SharedRoute.Settings) routeStateHolder.SaveableStateProvider(SharedRoute.Settings.name) {
+          val settingsPanel: @Composable (Modifier) -> Unit = { panelModifier ->
+            Column(modifier = panelModifier) {
+              // v31: los accesos solo en la portada de Ajustes, no dentro de cada apartado.
+              // v55: transición suave al entrar y salir de categorías.
+              AnimatedVisibility(
+                  visible = !ForkUi.settingsCategoryOpen && ForkUi.settingsShortcuts,
+                  enter = fadeIn(tween(200, easing = ForkUi.transitionEasing)) + expandVertically(tween(220, easing = ForkUi.transitionEasing)),
+                  exit = fadeOut(tween(140)) + shrinkVertically(tween(180, easing = ForkUi.transitionEasing)),
+              ) {
+                  ForkSettingsShortcuts(colors) { route -> actions.navigationActions.onRouteSelected(route) }
+              }
+              NaviampSettingsContent(
+                  colors = colors,
+                  desktopShortcutPlatform = uiState.capabilities.desktopShortcutPlatform,
+                  connectionSettings = connectionSettings,
+                  general = general,
+                  playback = playback,
+                  cache = cache,
+                  settingsSync = settingsSync,
+                  connectionActions = connectionActions,
+                  syncActions = syncActions,
+                  valueActions = valueActions,
+                  maintenanceActions = maintenanceActions,
+                  connect = uiState.connect,
+                  connectActions = actions.connectActions,
+                  debugLog = uiState.debugLog,
+              )
+            }
+          }
+          // v55: vista previa en vivo de Inicio al ajustar apariencia/colores/fuente en Ajustes.
+          BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+              val sideBySide = maxWidth >= 780.dp
+              val previewWidth = maxWidth * 0.44f
+              val previewFullHeight = maxHeight
+              val previewTopHeight = maxHeight * 0.42f
+              val previewScrollState = rememberScrollState()
+              val previewCard: @Composable (Modifier) -> Unit = { cardMod ->
+                  Box(
+                      modifier = cardMod
+                          .clip(RoundedCornerShape(14.dp))
+                          .border(1.dp, colors.border.copy(alpha = 0.65f), RoundedCornerShape(14.dp)),
+                  ) {
+                      NaviampAppBackground(
+                          background = appBackground,
+                          colors = colors,
+                          playerColors = nowPlayingPlayerColors,
+                      )
+                      NaviampFontSizeScope(interfaceSettings.nowPlayingFontSize, interfaceSettings.generalFontSize) {
+                          SharedHomeRoute(
+                              colors = colors,
+                              home = home,
+                              discoveryPlayback = home.samplePlayback,
+                              actions = homeActions,
+                              mediaActions = mediaActions,
+                              scrollState = previewScrollState,
+                          )
+                      }
+                      // Absorbe toques en la vista previa para que al ajustar controles no se abra nada por accidente.
+                      Box(
+                          modifier = Modifier
+                              .matchParentSize()
+                              .pointerInput(Unit) {
+                                  awaitEachGesture {
+                                      awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).consume()
+                                  }
+                              },
+                      )
+                      // Etiqueta discreta + muestra rápida del color de acento.
+                      Row(
+                          horizontalArrangement = Arrangement.spacedBy(6.dp),
+                          verticalAlignment = Alignment.CenterVertically,
+                          modifier = Modifier
+                              .align(Alignment.TopEnd)
+                              .padding(8.dp)
+                              .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(999.dp))
+                              .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
+                              .padding(horizontal = 10.dp, vertical = 4.dp),
+                      ) {
+                          Box(
+                              modifier = Modifier
+                                  .size(8.dp)
+                                  .background(colors.accent, RoundedCornerShape(999.dp)),
+                          )
+                          Text(
+                              "Vista previa",
+                              color = Color.White,
+                              fontSize = 11.sp,
+                              fontWeight = FontWeight.Medium,
+                          )
+                      }
+                  }
+              }
+              if (sideBySide) {
+                  Row(
+                      horizontalArrangement = Arrangement.spacedBy(10.dp),
+                      modifier = Modifier.fillMaxSize(),
+                  ) {
+                      AnimatedVisibility(
+                          visible = ForkUi.settingsLiveHomePreview,
+                          enter = fadeIn(tween(220, easing = ForkUi.transitionEasing)) + expandHorizontally(tween(260, easing = ForkUi.transitionEasing)),
+                          exit = fadeOut(tween(160)) + shrinkHorizontally(tween(200, easing = ForkUi.transitionEasing)),
+                      ) {
+                          previewCard(
+                              Modifier
+                                  .size(width = previewWidth, height = previewFullHeight)
+                                  .padding(vertical = 4.dp),
+                          )
+                      }
+                      settingsPanel(Modifier.weight(1f).fillMaxHeight())
+                  }
+              } else {
+                  Column(
+                      verticalArrangement = Arrangement.spacedBy(8.dp),
+                      modifier = Modifier.fillMaxSize(),
+                  ) {
+                      AnimatedVisibility(
+                          visible = ForkUi.settingsLiveHomePreview,
+                          enter = fadeIn(tween(220, easing = ForkUi.transitionEasing)) + expandVertically(tween(260, easing = ForkUi.transitionEasing)),
+                          exit = fadeOut(tween(160)) + shrinkVertically(tween(200, easing = ForkUi.transitionEasing)),
+                      ) {
+                          previewCard(
+                              Modifier
+                                  .fillMaxWidth()
+                                  .height(previewTopHeight)
+                                  .padding(horizontal = 4.dp, vertical = 2.dp),
+                          )
+                      }
+                      settingsPanel(Modifier.weight(1f).fillMaxWidth())
+                  }
+              }
+          }
+        } else when (dest.route) {
             SharedRoute.Home -> SharedHomeRoute(
                 colors = colors,
                 home = home,
@@ -1080,7 +1247,8 @@ internal fun ConnectedContent(
                 playlistActionStatus = playlists.status?.resolve(),
             )
         }
-    }
+        }
+        }
     }
     var queueSelected by rememberSaveable { mutableStateOf(false) }
     // v28: el "volver a Inicio" de Descargas solo vale mientras sigas en Descargas (o en sus ajustes).
@@ -1146,11 +1314,20 @@ internal fun ConnectedContent(
                             surfaceOpacity = interfaceSettings.nowPlaying
                                 .splitPaneBackgroundOpacityPercent / 100f,
                         ) {
-                            if (queueSelected) {
-                                NaviampFontSizeScope(interfaceSettings.nowPlayingFontSize, interfaceSettings.generalFontSize) {
-                                    NaviampQueueContent(nowPlaying, playbackProgress, colors, nowPlayingActions)
-                                }
-                            } else browseContent()
+                            AnimatedContent(
+                                targetState = queueSelected,
+                                transitionSpec = {
+                                    fadeIn(tween(180, easing = ForkUi.transitionEasing))
+                                        .togetherWith(fadeOut(tween(130)))
+                                },
+                                label = "fork_queue_toggle",
+                            ) { showQueue ->
+                                if (showQueue) {
+                                    NaviampFontSizeScope(interfaceSettings.nowPlayingFontSize, interfaceSettings.generalFontSize) {
+                                        NaviampQueueContent(nowPlaying, playbackProgress, colors, nowPlayingActions)
+                                    }
+                                } else browseContent()
+                            }
                         }
                     }
                 }
@@ -1585,6 +1762,21 @@ private fun ForkSettingsShortcuts(colors: NaviampColors, onRouteSelected: (Share
                 Icon(route.icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(24.dp))
                 Text(stringResource(route.label), color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
+        }
+    }
+}
+
+private sealed interface ForkRouteDest {
+    data class Album(val id: String) : ForkRouteDest
+    data class Artist(val id: String) : ForkRouteDest
+    data class Playlist(val id: String) : ForkRouteDest
+    data class Tab(val route: SharedRoute) : ForkRouteDest
+
+    fun depth(): Int = when (this) {
+        is Album, is Artist, is Playlist -> 2
+        is Tab -> when (route) {
+            SharedRoute.Home, SharedRoute.Search, SharedRoute.Playlists, SharedRoute.Settings -> 0
+            else -> 1
         }
     }
 }

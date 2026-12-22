@@ -103,6 +103,10 @@ object ForkUi {
     val settingsSlide = androidx.compose.animation.core.Animatable(0f)
     /** v42: en Ajustes el minirreproductor se oculta, salvo en la pantalla que ajusta su transparencia (vista previa). */
     var settingsMiniPreview by mutableStateOf(false)
+    /** v55: vista previa en vivo de la pantalla de Inicio al editar colores/fondo/fuente en Ajustes. */
+    var settingsLiveHomePreview by mutableStateOf(false)
+    /** v55: curva estándar suave (Material emphasized decelerate) para transiciones sin destellos. */
+    val transitionEasing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
     init {
         // v47: al importar ajustes, se vuelven a leer los de Nazmo.
         app.naviamp.domain.settings.ForkPrefs.onImported = {

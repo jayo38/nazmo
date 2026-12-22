@@ -14,6 +14,16 @@ import app.naviamp.ui.generated.resources.connection_password
 import app.naviamp.ui.generated.resources.connect_pairing_code
 import app.naviamp.domain.network.NaviampAppVersion
 import app.naviamp.domain.network.NaviampAppBuildNumber
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.scrollBy
@@ -61,6 +71,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -379,12 +390,9 @@ fun NaviampSharedSettingsContent(
         else if (ForkUi.settingsSubTitle != null) forkSawSub = true
         else if (forkSawSub && ForkUi.settingsDirect) { forkSawSub = false; selectedCategory = null }
     }
-    // v34: cada pantalla de Ajustes recuerda su scroll al volver; y la nueva entra deslizándose desde la derecha.
+    // v34/v55: cada pantalla de Ajustes recuerda su scroll al volver; la transición la lleva AnimatedContent.
     val forkScreenKey = (selectedCategory?.name ?: "") + "/" + (ForkUi.settingsSubTitle ?: "")
     val forkScrollMemory = remember { mutableMapOf<String, Int>() }
-    val forkSlide = ForkUi.settingsSlide
-    // Si se salió de Ajustes a mitad de animación, al volver se empieza en su sitio.
-    LaunchedEffect(Unit) { if (forkSlide.value != 0f) forkSlide.snapTo(0f) }
     var forkPrevKey by remember { mutableStateOf(forkScreenKey) }
     LaunchedEffect(forkScreenKey) {
         val old = forkPrevKey
@@ -393,18 +401,8 @@ fun NaviampSharedSettingsContent(
             val back = depth(forkScreenKey) < depth(old)
             if (back) forkScrollMemory.remove(old)
             forkPrevKey = forkScreenKey
-            // v48: se desliza TODO el lateral (cabecera, accesos de arriba y lista), más despacio y sin "pluf";
-            // al volver atrás tarda un poco más. El botón responde al momento: solo cambia la animación.
-            forkSlide.snapTo(if (back) -0.30f else 0.38f)
             androidx.compose.runtime.withFrameNanos { }
             contentScrollState.scrollTo(forkScrollMemory[forkScreenKey] ?: 0)
-            forkSlide.animateTo(
-                0f,
-                androidx.compose.animation.core.tween(
-                    durationMillis = if (back) 460 else 400,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f),
-                ),
-            )
         }
         androidx.compose.runtime.snapshotFlow { contentScrollState.value }.collect { forkScrollMemory[forkScreenKey] = it }
     }
@@ -425,27 +423,54 @@ fun NaviampSharedSettingsContent(
         verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = modifier
             .fillMaxSize()
-            .graphicsLayer { forkSettingsSlideLayer() }
             .background(colors.background.copy(alpha = 0.82f), RoundedCornerShape(12.dp))
             .padding(vertical = 4.dp),
     ) {
-        if (selectedCategory == null) {
-            NaviampPageTitle(languagePack.settingsTitle(), colors)
-        } else if (!djEditorOpen) {
-            SettingsDetailHeader(
-                category = selectedCategory!!,
-                languagePack = languagePack,
-                colors = colors,
-                onBack = forkCategoryBack,
-            )
+        AnimatedContent(
+            targetState = Triple(selectedCategory, djEditorOpen, ForkUi.settingsSubTitle),
+            transitionSpec = {
+                val ease = ForkUi.transitionEasing
+                fadeIn(tween(200, easing = ease)).togetherWith(fadeOut(tween(140)))
+            },
+            label = "fork_settings_header",
+        ) { (cat, djOpen, _) ->
+            if (cat == null) {
+                NaviampPageTitle(languagePack.settingsTitle(), colors)
+            } else if (!djOpen) {
+                SettingsDetailHeader(
+                    category = cat,
+                    languagePack = languagePack,
+                    colors = colors,
+                    onBack = forkCategoryBack,
+                )
+            }
         }
-        Column(
-            verticalArrangement = Arrangement.spacedBy(
-                if (selectedCategory == null) 2.dp else SettingsDetailItemSpacing,
-            ),
+        AnimatedContent(
+            targetState = selectedCategory,
+            transitionSpec = {
+                val ease = ForkUi.transitionEasing
+                when {
+                    initialState == null && targetState != null ->
+                        (slideInHorizontally(tween(250, easing = ease)) { it / 5 } + fadeIn(tween(220, easing = ease)))
+                            .togetherWith(slideOutHorizontally(tween(200, easing = ease)) { -it / 10 } + fadeOut(tween(150)))
+                    initialState != null && targetState == null ->
+                        (slideInHorizontally(tween(250, easing = ease)) { -it / 10 } + fadeIn(tween(220, easing = ease)))
+                            .togetherWith(slideOutHorizontally(tween(200, easing = ease)) { it / 5 } + fadeOut(tween(150)))
+                    else ->
+                        fadeIn(tween(200, easing = ease)).togetherWith(fadeOut(tween(140)))
+                }
+            },
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
+                .fillMaxWidth(),
+            label = "fork_settings_category",
+        ) { shownCategory ->
+        Column(
+            verticalArrangement = Arrangement.spacedBy(
+                if (shownCategory == null) 2.dp else SettingsDetailItemSpacing,
+            ),
+            modifier = Modifier
+                .fillMaxSize()
                 .onGloballyPositioned { contentViewport = it.boundsInRoot() }
                 .verticalScroll(contentScrollState).padding(bottom = ForkUi.bottomOverlay + 32.dp),
         ) {
@@ -458,7 +483,7 @@ fun NaviampSharedSettingsContent(
                 modifier = Modifier.padding(horizontal = SettingsRowHorizontalPadding, vertical = 6.dp),
             )
         }
-        selectedCategory?.let { category ->
+        shownCategory?.let { category ->
             when (category) {
                 NaviampSettingsCategory.Source -> {
                     NaviampConnectionsSettingsSection(
@@ -739,6 +764,7 @@ fun NaviampSharedSettingsContent(
             }
         }
         }
+        }
     }
 }
 
@@ -942,13 +968,43 @@ fun NaviampExperienceSettingsSection(
     onCacheSettingsChanged: (CacheSettings) -> Unit,
 ) {
     var selectedSection by rememberSaveable { mutableStateOf<ExperienceSettingsPage?>(null) }
+    // v55: activar vista previa en vivo de Inicio al ajustar fondo/colores o fuente.
+    LaunchedEffect(selectedSection) {
+        ForkUi.settingsLiveHomePreview =
+            selectedSection == ExperienceSettingsPage.AppBackground ||
+            selectedSection == ExperienceSettingsPage.Font
+    }
+    DisposableEffect(Unit) {
+        onDispose { ForkUi.settingsLiveHomePreview = false }
+    }
     // v39: el buscador de Ajustes abre directamente la subpágina.
     LaunchedEffect(ForkUi.settingsJump) {
         ForkUi.settingsJump?.let { j -> ExperienceSettingsPage.entries.firstOrNull { it.name == j }?.let { selectedSection = it; ForkUi.settingsJump = null } }
     }
     NaviampSystemBackHandler(enabled = selectedSection != null) { selectedSection = null }
 
-    selectedSection?.let { section ->
+    AnimatedContent(
+        targetState = selectedSection,
+        transitionSpec = {
+            val ease = ForkUi.transitionEasing
+            when {
+                initialState == null && targetState != null ->
+                    (slideInHorizontally(tween(240, easing = ease)) { it / 5 } + fadeIn(tween(220, easing = ease)))
+                        .togetherWith(slideOutHorizontally(tween(190, easing = ease)) { -it / 10 } + fadeOut(tween(140)))
+                initialState != null && targetState == null ->
+                    (slideInHorizontally(tween(240, easing = ease)) { -it / 10 } + fadeIn(tween(220, easing = ease)))
+                        .togetherWith(slideOutHorizontally(tween(190, easing = ease)) { it / 5 } + fadeOut(tween(140)))
+                else ->
+                    fadeIn(tween(190, easing = ease)).togetherWith(fadeOut(tween(140)))
+            }
+        },
+        label = "fork_experience_subsection",
+    ) { shownSection ->
+    Column(
+        verticalArrangement = Arrangement.spacedBy(SettingsDetailItemSpacing),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+    shownSection?.let { section ->
         SettingsSubsectionHeader(section.title(), section.subtitle(), colors) { selectedSection = null }
         when (section) {
             ExperienceSettingsPage.Player -> PlayerExperienceSettings(
@@ -1166,6 +1222,8 @@ fun NaviampExperienceSettingsSection(
         ) {
             selectedSection = ExperienceSettingsPage.Updates
         }
+    }
+    }
     }
 }
 
@@ -4308,7 +4366,28 @@ fun NaviampPlaybackSettingsSection(
     }
     NaviampSystemBackHandler(enabled = selectedSection != null && !djEditorOpen) { selectedSection = null }
 
-    selectedSection?.let { section ->
+    AnimatedContent(
+        targetState = selectedSection,
+        transitionSpec = {
+            val ease = ForkUi.transitionEasing
+            when {
+                initialState == null && targetState != null ->
+                    (slideInHorizontally(tween(240, easing = ease)) { it / 5 } + fadeIn(tween(220, easing = ease)))
+                        .togetherWith(slideOutHorizontally(tween(190, easing = ease)) { -it / 10 } + fadeOut(tween(140)))
+                initialState != null && targetState == null ->
+                    (slideInHorizontally(tween(240, easing = ease)) { -it / 10 } + fadeIn(tween(220, easing = ease)))
+                        .togetherWith(slideOutHorizontally(tween(190, easing = ease)) { it / 5 } + fadeOut(tween(140)))
+                else ->
+                    fadeIn(tween(190, easing = ease)).togetherWith(fadeOut(tween(140)))
+            }
+        },
+        label = "fork_playback_subsection",
+    ) { shownSection ->
+    Column(
+        verticalArrangement = Arrangement.spacedBy(SettingsDetailItemSpacing),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+    shownSection?.let { section ->
         if (section == NaviampPlaybackSettingsSection.AudioOutput) {
             AudioOutputSettings(
                 colors = colors,
@@ -4319,8 +4398,7 @@ fun NaviampPlaybackSettingsSection(
                 onPlaybackSettingsChanged = onPlaybackSettingsChanged,
                 onBack = { selectedSection = null },
             )
-            return@let
-        }
+        } else {
         if (!(section == NaviampPlaybackSettingsSection.DjBuilder && djEditorOpen)) {
             SettingsSubsectionHeader(section.title(), section.subtitle(), colors) { selectedSection = null }
         }
@@ -4358,6 +4436,7 @@ fun NaviampPlaybackSettingsSection(
                 onEditorOpenChanged = onDjEditorOpenChanged,
             )
         }
+        }
     } ?: run {
         playbackSettingsSections(showReplayGain, showCrossfade).forEach { section ->
             SettingsRow(
@@ -4369,6 +4448,8 @@ fun NaviampPlaybackSettingsSection(
                 selectedSection = section
             }
         }
+    }
+    }
     }
 }
 
@@ -6618,14 +6699,20 @@ private fun ForkHeadphonesSettings(colors: NaviampColors) {
 /** v31b: opciones desplegadas debajo de su ajuste, con sangría. */
 @Composable
 internal fun ForkInline(open: Boolean, content: @Composable () -> Unit) {
-    if (open) Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 4.dp, bottom = 8.dp)
-            .background(Color.White.copy(alpha = 0.09f), RoundedCornerShape(10.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
-            .padding(vertical = 4.dp),
-    ) { content() }
+    AnimatedVisibility(
+        visible = open,
+        enter = fadeIn(tween(180, easing = ForkUi.transitionEasing)) + expandVertically(tween(220, easing = ForkUi.transitionEasing)),
+        exit = fadeOut(tween(140)) + shrinkVertically(tween(180, easing = ForkUi.transitionEasing)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 4.dp, bottom = 8.dp)
+                .background(Color.White.copy(alpha = 0.09f), RoundedCornerShape(10.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+                .padding(vertical = 4.dp),
+        ) { content() }
+    }
 }
 
 /** v31: punto de opción; la elegida se rellena. */
