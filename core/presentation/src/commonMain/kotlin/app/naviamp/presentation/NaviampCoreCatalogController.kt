@@ -239,7 +239,10 @@ class NaviampCoreCatalogController(
                     ?: forkOrNull { trackSearcher?.search(normalized, 8) }.orEmpty()
             }
             val playlistsDeferred = async { forkOrNull { discovery.forkSearchPlaylists(normalized) }?.playlists.orEmpty() }
-            tracksDeferred.await() to playlistsDeferred.await()
+            val spanishDeferred = ForkUnifiedSearch.spanishPlaylistQueries(normalized)
+                .map { query -> async { forkOrNull { discovery.forkSearchPlaylists(query) }?.playlists.orEmpty() } }
+            tracksDeferred.await() to ForkUnifiedSearch.spanishPlaylistsFirst(normalized, playlistsDeferred.await(),
+                spanishDeferred.flatMap { it.await() })
         }
         if (generation != searchGeneration || !providerSource.isCurrent(provider)) return
 

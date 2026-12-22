@@ -83,7 +83,23 @@ class ForkAurralPlaylistsClientTest {
         assertEquals(ProviderDiscoveryOperationStatus.Unavailable, client.forkRequestAction(listOf("rejected"), ForkRequestAction.Retry))
     }
 
-    @Test fun searchedPreviewStreamsWithTheSessionWhichNeverReachesTheAudioHost() = runTest {
+    @Test fun searchedPreviewStreamsWithTheSessionWhichNeverReachesTheAudioHost() = searchedPreview { ktor ->
+        companionProvider(object : app.naviamp.domain.provider.MediaProvider by NavidromeProvider(
+            NavidromeConnection.fromPassword(baseUrl = "https://music.test", username = "u", password = "p")) {},
+            app.naviamp.domain.source.AurralCompanion(enabled = true, baseUrl = base, username = "u", password = "p"), KtorNavidromeHttpClient(ktor))
+    }
+
+    @Test fun searchedPreviewAlsoWorksWithAurralAsTheMainServer() = searchedPreview { ktor ->
+        NavidromeProvider(NavidromeConnection.fromPassword(baseUrl = base, username = "u", password = "p",
+            providerId = ProviderIdAurral), KtorNavidromeHttpClient(ktor))
+    }
+
+    @Test fun plainNavidromeHasNoSampleTransport() {
+        assertNull(NavidromeProvider(NavidromeConnection.fromPassword(baseUrl = "https://music.test", username = "u", password = "p"))
+            .discoveryPreviewProvider)
+    }
+
+    private fun searchedPreview(create: (io.ktor.client.HttpClient) -> app.naviamp.domain.provider.MediaProvider) = runTest {
         val seen = mutableListOf<io.ktor.client.request.HttpRequestData>()
         val ktor = io.ktor.client.HttpClient(io.ktor.client.engine.mock.MockEngine { request ->
             seen += request
@@ -96,9 +112,7 @@ class ForkAurralPlaylistsClientTest {
             }
         })
         try {
-            val provider = companionProvider(object : app.naviamp.domain.provider.MediaProvider by NavidromeProvider(
-                NavidromeConnection.fromPassword(baseUrl = "https://music.test", username = "u", password = "p")) {},
-                app.naviamp.domain.source.AurralCompanion(enabled = true, baseUrl = base, username = "u", password = "p"), KtorNavidromeHttpClient(ktor))
+            val provider = create(ktor)
             val samples = assertNotNull(provider.discoveryPreviewProvider)
             val id = ForkAurralPreview.song("Buhos & Co", "Niebla?", 200000)
             var bytes = 0

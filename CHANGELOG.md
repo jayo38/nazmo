@@ -1,3 +1,8 @@
+## Nazmo 61 (v2.13.4-nz.061)
+- Buscar ya no repite canciones que tienes
+- Más playlists en español al buscar
+- El reproductor se ve en Solicitudes
+
 ## Nazmo 60 (v2.13.4-nz.060)
 - Escucha 30 segundos de las canciones de Aurral antes de pedirlas
 - Playlists de Aurral con su logo y el mismo aspecto que las tuyas

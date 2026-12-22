@@ -59,6 +59,37 @@ class ForkUnifiedSearchTest {
     }
 
     @Test
+    fun ownedTracksWithTheirAlbumInTheSubtitleAreNotRepeatedAsAvailable() {
+        fun remote(id: String, title: String, artist: String, owned: Boolean = false) =
+            ForkMusicBrainzTrack(recordingMbid = id, title = title, artistName = artist, inLibrary = owned)
+        val merged = ForkUnifiedSearch.merge(
+            query = "otra noche",
+            local = SharedSearchResultsUi(tracks = listOf(SharedTrackRowUi(id = "mine", title = "Otra Noche",
+                subtitle = "Grupo Uno, Ana - Mi Disco", albumTitle = "Mi Disco"))),
+            remoteTracks = listOf(
+                remote("a", "Otra noche", "Grupo Uno"),
+                remote("b", "Otra noche - Remastered", "Grupo Uno feat. Ana"),
+                remote("c", "Otra noche", "Grupo 1", owned = true),
+                remote("d", "Otra noche", "Otro Grupo"),
+                remote("e", "Otra noche sin ti", "Grupo Uno", owned = true),
+            ),
+        )
+        assertEquals(listOf("d", "e"), merged.unifiedTracks.filterIsInstance<ForkSearchTrackEntry.Remote>().map { it.recordingMbid }.sorted())
+    }
+
+    @Test
+    fun spanishPlaylistsGoFirstAndUnrelatedExtrasAreDropped() {
+        fun list(id: String, name: String, count: Int = 30) =
+            app.naviamp.domain.provider.ForkAurralPlaylist("deezer", id, name, trackCount = count)
+        assertEquals(listOf("gym español", "gym españa"), ForkUnifiedSearch.spanishPlaylistQueries(" gym "))
+        assertTrue(ForkUnifiedSearch.spanishPlaylistQueries("Gym en Español").isEmpty())
+        val result = ForkUnifiedSearch.spanishPlaylistsFirst("gym", listOf(list("1", "Gym"), list("2", "GYM ESPAÑOL")),
+            listOf(list("2", "GYM ESPAÑOL"), list("3", "Éxitos España Gym", 100), list("4", "Éxitos España Gym", 100),
+                list("5", "Fuego Latino"), list("6", "Pop español")))
+        assertEquals(listOf("2", "3", "1"), result.map { it.id })
+    }
+
+    @Test
     fun localTracksArtistsAndAlbumsDeduplicateRemoteMatchesIgnoringAccentsCaseAndParentheses() {
         val local = SharedSearchResultsUi(
             tracks = listOf(

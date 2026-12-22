@@ -132,6 +132,10 @@ class NavidromeProvider(
                 })
         } else null
     override val discovery: app.naviamp.domain.provider.ProviderDiscovery? get() = aurralDiscovery
+    /** Fork: con Aurral como servidor principal, las muestras van por el mismo camino que con Aurral de acompañante. */
+    override val discoveryPreviewProvider: app.naviamp.domain.provider.MediaProvider? by lazy {
+        aurralDiscovery?.let { app.naviamp.provider.aurral.forkAurralSampleTransport(this, it) }
+    }
     override val id: ProviderId = ProviderId(profile.providerId)
     override val displayName: String = profile.displayName
     override val supportsPlaybackByteTransport: Boolean = true

@@ -155,22 +155,7 @@ private fun createCompanionProvider(primary: MediaProvider, settings: AurralComp
     // connection's native URL-consumer certificate defaults must never govern another account.
     // Aurral Library IDs are never primary Library IDs. Do not expose Aurral's Library links here.
     val discovery = AurralDiscoveryClient(connection, http)
-    val sampleTransport = object : MediaProvider by previews {
-        override val requiresAuthenticatedPlaybackTransport = true
-        // Fork: las muestras por búsqueda necesitan la sesión de Aurral.
-        override suspend fun streamTrackBytes(
-            request: app.naviamp.domain.StreamRequest,
-            rangeHeader: String?,
-            headOnly: Boolean,
-            onResponse: suspend (app.naviamp.domain.provider.ProviderMediaByteResponse) -> Unit,
-            writeChunk: suspend (bytes: ByteArray, count: Int) -> Unit,
-        ): Boolean {
-            val id = request.trackId.value.removePrefix(app.naviamp.domain.provider.DiscoveryPreviewTrackPrefix)
-            return if (app.naviamp.domain.provider.ForkAurralPreview.handles(id))
-                discovery.forkPreviewStream(id, rangeHeader, headOnly, onResponse, writeChunk)
-            else previews.streamTrackBytes(request, rangeHeader, headOnly, onResponse, writeChunk)
-        }
-    }
+    val sampleTransport = forkAurralSampleTransport(previews, discovery)
     return object : MediaProvider by primary {
         override val discoveryProviderId = app.naviamp.domain.ProviderId(ProviderIdAurral)
         override val discovery = discovery

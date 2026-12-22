@@ -247,9 +247,14 @@ class ForkAurralPlaylistController(
         private fun titleKey(title: String): String =
             ForkUnifiedSearch.normalizeForDedupe(title.substringBefore(" - ")).ifEmpty { title.trim().lowercase() }
 
-        internal fun matches(track: Track, title: String, artistName: String): Boolean {
-            if (titleKey(track.title) != titleKey(title)) return false
-            val mine = ForkUnifiedSearch.normalizeForScore(track.artistName).ifEmpty { track.artistName.trim().lowercase() }
+        internal fun sameTitle(first: String, second: String): Boolean = titleKey(first) == titleKey(second)
+
+        internal fun matches(track: Track, title: String, artistName: String): Boolean =
+            matches(track.title, track.artistName, title, artistName)
+
+        internal fun matches(ownTitle: String, ownArtist: String, title: String, artistName: String): Boolean {
+            if (!sameTitle(ownTitle, title)) return false
+            val mine = ForkUnifiedSearch.normalizeForScore(ownArtist).ifEmpty { ownArtist.trim().lowercase() }
             val theirs = ForkUnifiedSearch.normalizeForScore(mainArtist(artistName)).ifEmpty { artistName.trim().lowercase() }
             return " $mine ".contains(" $theirs ") || " $theirs ".contains(" $mine ")
         }

@@ -494,9 +494,10 @@ private fun NaviampSharedAppShellContent(
                                             .union(androidx.compose.foundation.layout.WindowInsets.ime),
                                     ),
                             ) {
-                            // v42: en Ajustes no sale (salvo para ver cómo queda su transparencia).
+                            // v42: en Ajustes no sale (salvo para ver cómo queda su transparencia). v61: en Solicitudes sí.
                             if (canShowNowPlaying && !editingConnection && !restoringConnection && nowPlaying != null &&
-                                (selectedRoute != SharedRoute.Settings || ForkUi.settingsMiniPreview)) {
+                                (selectedRoute != SharedRoute.Settings || ForkUi.settingsMiniPreview ||
+                                    home.providerDiscovery?.requestsOpen == true)) {
                                 run {
                                     NaviampMiniNowPlaying(
                                         nowPlaying = nowPlaying,

@@ -57,6 +57,12 @@ object ForkUnifiedSearch {
     fun localOnly(query: String, local: SharedSearchResultsUi): SharedSearchResultsUi =
         merge(query = query, local = local)
 
+    /** El subtítulo de una fila es "Artista - Álbum": quedarse solo con el artista. */
+    private fun SharedTrackRowUi.ownArtist(): String {
+        val album = albumTitle?.trim().orEmpty()
+        return (if (album.isNotEmpty()) subtitle.removeSuffix(" - $album") else subtitle).substringBefore(" · ").trim()
+    }
+
     private fun mergeTracks(
         query: String,
         localTracks: List<SharedTrackRowUi>,
@@ -68,7 +74,7 @@ object ForkUnifiedSearch {
         val scored = mutableListOf<ScoredEntry<ForkSearchTrackEntry>>()
 
         localTracks.forEachIndexed { index, track ->
-            val artistPart = track.subtitle.substringBefore(" · ").trim()
+            val artistPart = track.ownArtist()
             val dedupeKey = trackDedupeKey(track.title, artistPart)
             localKeys += dedupeKey
             // También indexar solo título+primera palabra de artista por si viene con "feat."
@@ -84,6 +90,11 @@ object ForkUnifiedSearch {
             val shortArtist = mb.artistName.substringBefore(",").substringBefore("&").trim()
             val shortKey = trackDedupeKey(mb.title, shortArtist)
             if (dedupeKey in localKeys || (shortArtist.isNotEmpty() && shortKey in localKeys)) return@forEachIndexed
+            // Ya la tienes y ya sale arriba: no repetirla con "Disponible".
+            if (localTracks.any { own ->
+                    ForkAurralPlaylistController.matches(own.title, own.ownArtist(), mb.title, mb.artistName) ||
+                        (mb.inLibrary && ForkAurralPlaylistController.sameTitle(own.title, mb.title))
+                }) return@forEachIndexed
             if (!seenRemote.add(dedupeKey)) return@forEachIndexed
             val state = trackStates[mb.recordingMbid]
                 ?: trackStates[dedupeKey]
@@ -220,6 +231,28 @@ object ForkUnifiedSearch {
         return if (updated.all { (key, state) -> page.requestStates[key] == state }) page
         else page.copy(requestStates = page.requestStates + updated)
     }
+
+    /** Búsquedas extra para que salgan playlists de gente española; ninguna si ya lo has escrito tú. */
+    fun spanishPlaylistQueries(query: String): List<String> {
+        val words = normalizeForScore(query)
+        return if (words.isEmpty() || words.saysSpanish()) emptyList() else listOf("${query.trim()} español", "${query.trim()} españa")
+    }
+
+    /** Las españolas delante. De las búsquedas extra solo valen las que llevan lo que buscas y dicen ser españolas. */
+    fun spanishPlaylistsFirst(
+        query: String,
+        found: List<app.naviamp.domain.provider.ForkAurralPlaylist>,
+        extra: List<app.naviamp.domain.provider.ForkAurralPlaylist>,
+    ): List<app.naviamp.domain.provider.ForkAurralPlaylist> {
+        val words = normalizeForScore(query).split(' ').filter { it.isNotEmpty() }
+        val spanish = extra.filter { playlist ->
+            normalizeForScore(playlist.name).let { name -> name.saysSpanish() && words.all { it in name } }
+        }
+        // La misma lista subida varias veces (mismo nombre y mismas canciones) sale una sola vez.
+        return (spanish + found).distinctBy { it.key }.distinctBy { normalizeForScore(it.name).ifEmpty { it.key } to it.trackCount }
+    }
+
+    private fun String.saysSpanish(): Boolean = "espan" in this || "spain" in this || "spanish" in this || "castellano" in this
 
     /** Playlists tuyas (por nombre) primero y luego las de Aurral, sin repetir nombre. */
     fun mergePlaylists(query: String, local: List<SharedMediaItemUi>, remote: List<app.naviamp.domain.provider.ForkAurralPlaylist> = emptyList()): List<ForkSearchPlaylistEntry> {
