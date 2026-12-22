@@ -690,6 +690,8 @@ data class SharedHomeUi(
     val decadeAlbums: List<SharedMediaItemUi> = emptyList(),
     val homeSectionOrder: List<String> = app.naviamp.domain.settings.DefaultHomeSectionOrder,
     val aurralHomeVisible: Boolean = true,
+    val aurralForYouVisible: Boolean = true,
+    val aurralTrendingVisible: Boolean = true,
 ) {
     val isEmpty: Boolean
         get() = mixBuilders.isEmpty() &&
@@ -850,9 +852,13 @@ data class SharedSearchResultsUi(
     val artists: List<SharedMediaItemUi> = emptyList(),
     val albums: List<SharedMediaItemUi> = emptyList(),
     val tracks: List<SharedTrackRowUi> = emptyList(),
+    val unifiedTracks: List<ForkSearchTrackEntry> = emptyList(),
+    val unifiedArtists: List<ForkSearchArtistEntry> = emptyList(),
+    val unifiedAlbums: List<ForkSearchAlbumEntry> = emptyList(),
 ) {
     val isEmpty: Boolean
-        get() = artists.isEmpty() && albums.isEmpty() && tracks.isEmpty()
+        get() = artists.isEmpty() && albums.isEmpty() && tracks.isEmpty() &&
+            unifiedTracks.isEmpty() && unifiedArtists.isEmpty() && unifiedAlbums.isEmpty()
 }
 
 data class NaviampSearchScreenUi(
@@ -860,12 +866,17 @@ data class NaviampSearchScreenUi(
     val results: SharedSearchResultsUi = SharedSearchResultsUi(),
     val status: app.naviamp.domain.provider.SearchStatus? = null,
     val searching: Boolean = false,
+    val aurralSearching: Boolean = false,
 )
 
 data class NaviampSearchActions(
     val onQueryChanged: (String) -> Unit,
     val onSearch: () -> Unit,
     val onClear: () -> Unit,
+    val onRequestTrack: (ForkSearchTrackEntry.Remote) -> Unit = {},
+    val onRequestAlbum: (ForkSearchAlbumEntry.Remote) -> Unit = {},
+    val onOpenDiscoveryArtist: (app.naviamp.domain.provider.ProviderDiscoveryArtist) -> Unit = {},
+    val onOpenDiscoveryAlbum: (app.naviamp.domain.provider.ProviderCatalogAlbum) -> Unit = {},
 )
 
 enum class NaviampLibraryView {
@@ -1062,6 +1073,8 @@ data class SharedProviderDiscoveryUi(
     val requestsStatus: app.naviamp.domain.provider.ProviderDiscoveryStatus? = null,
     val contextQuery: String? = null,
     val isCompanion: Boolean = false,
+    val homeCharts: app.naviamp.domain.provider.ProviderDiscoveryCharts? = null,
+    val homeTrackRequests: Map<String, ForkAurralRequestVisualState> = emptyMap(),
 )
 
 data class SharedDiscoveryReleaseUi(
@@ -1129,6 +1142,9 @@ data class NaviampHomeActions(
     val onDiscoveryRequestsRefresh: () -> Unit = {},
     val onDiscoveryRequestSelected: (String?, Long, String) -> Unit = { _, _, _ -> },
     val onDiscoveryRequestsExternal: (String?, Long) -> Unit = { _, _ -> },
+    val onDiscoveryChartPreview: (app.naviamp.domain.provider.DiscoveryChartSong) -> Unit = {},
+    val onDiscoveryChartRequestTrack: (app.naviamp.domain.provider.DiscoveryChartSong) -> Unit = {},
+    val onDiscoveryChartOpenAlbum: (app.naviamp.domain.provider.DiscoveryChartAlbum) -> Unit = {},
 )
 
 data class NaviampMediaActions(

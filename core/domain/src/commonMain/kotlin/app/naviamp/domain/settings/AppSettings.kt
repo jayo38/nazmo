@@ -305,6 +305,8 @@ enum class FavoriteArtistSort { Name, DateFavorited, LastRadioPlayed }
 
 object HomeSectionIds {
     const val Aurral = "aurral"
+    const val AurralForYou = "aurral-for-you"
+    const val AurralTrending = "aurral-trending"
     const val FavoriteArtists = "favorite-artists"
     const val MixesForYou = "mixes-for-you"
     const val NavibeatMixes = "navibeat-mixes"

@@ -80,6 +80,7 @@ data class ProviderCatalogPage(
     val offset: Int = 0,
     val nextOffset: Int? = null,
     val totalCount: Int? = null,
+    val canRequest: Boolean = false,
 )
 
 data class ProviderDiscoveryReleaseTrack(

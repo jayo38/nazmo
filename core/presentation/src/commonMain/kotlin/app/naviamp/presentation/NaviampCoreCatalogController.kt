@@ -8,12 +8,23 @@ import app.naviamp.domain.library.orderAlbumCatalog
 import app.naviamp.domain.library.syncLibraryIndexAndMarkScanChecked
 import app.naviamp.domain.settings.InterfaceSettings
 import app.naviamp.domain.settings.LibraryAlbumSortOrder
+import app.naviamp.domain.network.ForkMusicBrainzTrackSearcher
+import app.naviamp.domain.provider.DiscoveryAcquisitionRecord
 import app.naviamp.domain.provider.MediaPageRequest
 import app.naviamp.domain.provider.MediaProvider
 import app.naviamp.domain.provider.AlphabeticalLibraryKind
 import app.naviamp.domain.provider.MediaSearchResults
 import app.naviamp.domain.provider.MaximumMediaPageSize
+import app.naviamp.domain.provider.ProviderCatalogAlbum
+import app.naviamp.domain.provider.ProviderCatalogScope
+import app.naviamp.domain.provider.ProviderDiscoveryArtist
+import app.naviamp.domain.provider.ProviderDiscoveryOperation
+import app.naviamp.domain.provider.ProviderDiscoveryOperationStatus
+import app.naviamp.domain.provider.ProviderDiscoveryStatus
 import app.naviamp.domain.provider.SearchStatus
+import app.naviamp.ui.ForkAurralRequestVisualState
+import app.naviamp.ui.ForkSearchAlbumEntry
+import app.naviamp.ui.ForkSearchTrackEntry
 import app.naviamp.ui.NaviampLibraryStatus
 import app.naviamp.domain.provider.normalizedSearchQuery
 import app.naviamp.domain.provider.searchResultsUpdate
@@ -28,8 +39,19 @@ import app.naviamp.ui.toSharedMediaItemUi
 import app.naviamp.ui.toSharedSearchResultsUi
 import app.naviamp.ui.toSharedTrackRowUi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+/** Puente ligero hacia DiscoveryController para compartir estado de solicitudes y fichas Aurral. */
+interface ForkCatalogDiscoveryBridge {
+    fun currentAcquisitions(): List<DiscoveryAcquisitionRecord>
+    suspend fun requestSearchTrack(item: ForkSearchTrackEntry.Remote): ProviderDiscoveryOperation
+    suspend fun requestSearchAlbum(item: ForkSearchAlbumEntry.Remote): ProviderDiscoveryOperation
+    suspend fun openDiscoveryArtist(artist: ProviderDiscoveryArtist)
+    suspend fun openDiscoveryAlbum(album: ProviderCatalogAlbum)
+}
 
 /** Owns Search and Library state, provider transactions, paging, and stale-result rejection. */
 class NaviampCoreCatalogController(
@@ -41,6 +63,8 @@ class NaviampCoreCatalogController(
     private val mediaRegistry: NaviampCoreMediaRegistry = NaviampCoreMediaRegistry(),
     private val albumIndex: AlbumLibraryIndex? = null,
     private val onLibraryAlbumSortOrderChanged: (LibraryAlbumSortOrder) -> Unit = {},
+    private val trackSearcher: ForkMusicBrainzTrackSearcher? = null,
+    private val discoveryBridge: ForkCatalogDiscoveryBridge? = null,
 ) : NaviampCoreCommandController {
     init {
         val order = stateStore.state.value.shell.general.interfaceSettings.libraryAlbumSortOrder
@@ -49,6 +73,8 @@ class NaviampCoreCatalogController(
 
     private val fullIndexRefreshMutex = Mutex()
     private var searchGeneration = 0L
+    private val pendingTrackKeys = mutableSetOf<String>()
+    private val pendingAlbumIds = mutableSetOf<String>()
     private data class LibraryBrowseSnapshot(
         val catalog: NaviampLibraryCatalogUi,
         val nextRequest: MediaPageRequest?,
@@ -81,6 +107,26 @@ class NaviampCoreCatalogController(
         }
         NaviampCoreCommand.Search.Clear -> handled(::clearSearch)
         NaviampCoreCommand.Search.Submit -> NaviampCoreImmediateCommandResult.Deferred
+        is NaviampCoreCommand.Search.RequestTrack -> {
+            if (command.item.key in pendingTrackKeys) NaviampCoreImmediateCommandResult.Handled()
+            else {
+                pendingTrackKeys += command.item.key
+                updateRemoteTrackState(command.item.key, ForkAurralRequestVisualState.Requesting)
+                NaviampCoreImmediateCommandResult.Deferred
+            }
+        }
+        is NaviampCoreCommand.Search.RequestAlbum -> {
+            val albumId = command.item.album.release.id
+            if (albumId in pendingAlbumIds) NaviampCoreImmediateCommandResult.Handled()
+            else {
+                pendingAlbumIds += albumId
+                updateRemoteAlbumState(albumId, ForkAurralRequestVisualState.Requesting)
+                NaviampCoreImmediateCommandResult.Deferred
+            }
+        }
+        is NaviampCoreCommand.Search.OpenDiscoveryArtist,
+        is NaviampCoreCommand.Search.OpenDiscoveryAlbum,
+        -> NaviampCoreImmediateCommandResult.Deferred
         is NaviampCoreCommand.Library.ChangeView -> {
             selectLibraryView(command.view)
             NaviampCoreImmediateCommandResult.Deferred
@@ -110,6 +156,10 @@ class NaviampCoreCatalogController(
             NaviampCoreCommand.Search.Submit,
             is NaviampCoreCommand.Search.ChangeQuery,
             -> search()
+            is NaviampCoreCommand.Search.RequestTrack -> executeSearchTrackRequest(command.item)
+            is NaviampCoreCommand.Search.RequestAlbum -> executeSearchAlbumRequest(command.item)
+            is NaviampCoreCommand.Search.OpenDiscoveryArtist -> discoveryBridge?.openDiscoveryArtist(command.artist)
+            is NaviampCoreCommand.Search.OpenDiscoveryAlbum -> discoveryBridge?.openDiscoveryAlbum(command.album)
             is NaviampCoreCommand.Library.ChangeView -> {
                 val provider = providerSource.current()
                 val library = stateStore.state.value.shell.library
@@ -149,12 +199,163 @@ class NaviampCoreCatalogController(
             publishSearch(MediaSearchResults(), SearchStatus.Disconnected, searching = false, provider = null)
             return
         }
-        updateSearchState { it.copy(searching = true, status = SearchStatus.Searching) }
+        val discovery = provider.discovery
+        updateSearchState { it.copy(searching = true, aurralSearching = discovery != null, status = SearchStatus.Searching) }
         val update = searchResultsUpdate(normalized) { searchQuery, limit ->
             provider.search(searchQuery, limit)
         }
         if (generation != searchGeneration || !providerSource.isCurrent(provider)) return
-        publishSearch(update.results, update.status, searching = false, provider = provider)
+        val localMapped = update.results.toSharedSearchResultsUi(
+            coverArtUrl = { id -> id?.let(provider::coverArtUrl) },
+            canFavoriteArtists = provider.capabilities.supportsArtistFavorites,
+            canFavoriteAlbums = provider.capabilities.supportsAlbumFavorites,
+        )
+        val localUnified = ForkUnifiedSearch.localOnly(normalized, localMapped)
+        mediaRegistry.updateSearch(update.results)
+        updateSearchState { current ->
+            current.copy(
+                results = localUnified,
+                status = if (discovery != null && update.status == SearchStatus.NoMatches) SearchStatus.Searching else update.status,
+                searching = false,
+                aurralSearching = discovery != null,
+            )
+        }
+        if (discovery == null) return
+
+        val (artistsPage, albumsPage, mbTracks) = coroutineScope {
+            val artistsDeferred = async {
+                try {
+                    discovery.searchCatalog(normalized, ProviderCatalogScope.Artist, offset = 0, limit = 12)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            val albumsDeferred = async {
+                try {
+                    discovery.searchCatalog(normalized, ProviderCatalogScope.Album, offset = 0, limit = 12)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            val tracksDeferred = async {
+                try {
+                    trackSearcher?.search(normalized, 8).orEmpty()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+            }
+            Triple(artistsDeferred.await(), albumsDeferred.await(), tracksDeferred.await())
+        }
+        if (generation != searchGeneration || !providerSource.isCurrent(provider)) return
+
+        val remoteArtists = artistsPage?.takeIf { it.status == ProviderDiscoveryStatus.Ready }?.artists.orEmpty()
+        val remoteAlbums = albumsPage?.takeIf { it.status == ProviderDiscoveryStatus.Ready }?.albums.orEmpty()
+        val canRequest = artistsPage?.canRequest == true ||
+            albumsPage?.canRequest == true ||
+            stateStore.state.value.shell.home.providerDiscovery?.feed?.canRequest == true ||
+            ((mbTracks.isNotEmpty() || remoteAlbums.isNotEmpty()) && try {
+                discovery.canRequest()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                false
+            })
+        if (generation != searchGeneration || !providerSource.isCurrent(provider)) return
+
+        val merged = ForkUnifiedSearch.merge(
+            query = normalized,
+            local = localMapped,
+            remoteArtists = remoteArtists,
+            remoteAlbums = remoteAlbums,
+            remoteTracks = mbTracks,
+            canRequest = canRequest,
+            acquisitions = discoveryBridge?.currentAcquisitions().orEmpty(),
+            pendingTrackKeys = pendingTrackKeys.toSet(),
+            pendingAlbumIds = pendingAlbumIds.toSet(),
+        )
+        val totalUnified = merged.unifiedTracks.size + merged.unifiedArtists.size + merged.unifiedAlbums.size
+        val mergedStatus = when {
+            totalUnified > 0 -> SearchStatus.Matches(totalUnified)
+            update.status is SearchStatus.Failed -> update.status
+            else -> SearchStatus.NoMatches
+        }
+        updateSearchState { current ->
+            current.copy(
+                results = merged,
+                status = mergedStatus,
+                searching = false,
+                aurralSearching = false,
+            )
+        }
+    }
+
+    private suspend fun executeSearchTrackRequest(item: ForkSearchTrackEntry.Remote) {
+        val bridge = discoveryBridge ?: run {
+            pendingTrackKeys -= item.key
+            updateRemoteTrackState(item.key, ForkAurralRequestVisualState.Failed)
+            return
+        }
+        val operation = try {
+            bridge.requestSearchTrack(item)
+        } catch (e: CancellationException) {
+            pendingTrackKeys -= item.key
+            throw e
+        } catch (_: Throwable) {
+            ProviderDiscoveryOperation(ProviderDiscoveryOperationStatus.Unavailable)
+        }
+        pendingTrackKeys -= item.key
+        updateRemoteTrackState(item.key, ForkUnifiedSearch.visualStateFor(operation.status))
+    }
+
+    private suspend fun executeSearchAlbumRequest(item: ForkSearchAlbumEntry.Remote) {
+        val albumId = item.album.release.id
+        val bridge = discoveryBridge ?: run {
+            pendingAlbumIds -= albumId
+            updateRemoteAlbumState(albumId, ForkAurralRequestVisualState.Failed)
+            return
+        }
+        val operation = try {
+            bridge.requestSearchAlbum(item)
+        } catch (e: CancellationException) {
+            pendingAlbumIds -= albumId
+            throw e
+        } catch (_: Throwable) {
+            ProviderDiscoveryOperation(ProviderDiscoveryOperationStatus.Unavailable)
+        }
+        pendingAlbumIds -= albumId
+        updateRemoteAlbumState(albumId, ForkUnifiedSearch.visualStateFor(operation.status))
+    }
+
+    private fun updateRemoteTrackState(key: String, state: ForkAurralRequestVisualState) {
+        updateSearchState { current ->
+            current.copy(
+                results = current.results.copy(
+                    unifiedTracks = current.results.unifiedTracks.map { entry ->
+                        if (entry is ForkSearchTrackEntry.Remote && entry.key == key) entry.copy(requestState = state)
+                        else entry
+                    },
+                ),
+            )
+        }
+    }
+
+    private fun updateRemoteAlbumState(albumId: String, state: ForkAurralRequestVisualState) {
+        updateSearchState { current ->
+            current.copy(
+                results = current.results.copy(
+                    unifiedAlbums = current.results.unifiedAlbums.map { entry ->
+                        if (entry is ForkSearchAlbumEntry.Remote && entry.album.release.id == albumId) entry.copy(requestState = state)
+                        else entry
+                    },
+                ),
+            )
+        }
     }
 
     private suspend fun refreshLibraryExplicitly() {
@@ -328,6 +529,8 @@ class NaviampCoreCatalogController(
 
     fun resetForSourceChange() {
         explicitRefreshes.clear()
+        pendingTrackKeys.clear()
+        pendingAlbumIds.clear()
         clearSearch()
         jumpGeneration++
         libraryLoads.values.forEach {
@@ -674,14 +877,15 @@ class NaviampCoreCatalogController(
     ) {
         mediaRegistry.updateSearch(results)
         val mapped = provider?.let { active ->
-            results.toSharedSearchResultsUi(
+            val raw = results.toSharedSearchResultsUi(
                 coverArtUrl = { id -> id?.let(active::coverArtUrl) },
                 canFavoriteArtists = active.capabilities.supportsArtistFavorites,
                 canFavoriteAlbums = active.capabilities.supportsAlbumFavorites,
             )
+            ForkUnifiedSearch.localOnly(stateStore.state.value.shell.search.query, raw)
         } ?: SharedSearchResultsUi()
         updateSearchState { current ->
-            current.copy(results = mapped, status = status, searching = searching)
+            current.copy(results = mapped, status = status, searching = searching, aurralSearching = false)
         }
     }
 

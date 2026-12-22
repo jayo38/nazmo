@@ -120,6 +120,10 @@ sealed interface NaviampCoreCommand {
         data class ChangeQuery(val query: String) : Search
         data object Submit : Search
         data object Clear : Search
+        data class RequestTrack(val item: app.naviamp.ui.ForkSearchTrackEntry.Remote) : Search
+        data class RequestAlbum(val item: app.naviamp.ui.ForkSearchAlbumEntry.Remote) : Search
+        data class OpenDiscoveryArtist(val artist: app.naviamp.domain.provider.ProviderDiscoveryArtist) : Search
+        data class OpenDiscoveryAlbum(val album: app.naviamp.domain.provider.ProviderCatalogAlbum) : Search
     }
 
     sealed interface Library : NaviampCoreCommand {
@@ -206,6 +210,9 @@ sealed interface NaviampCoreCommand {
         data object RefreshDiscoveryRequests : Home
         data class OpenDiscoveryRequest(val sourceId: String?, val generation: Long, val id: String) : Home
         data class OpenDiscoveryRequestsExternal(val sourceId: String?, val generation: Long) : Home
+        data class PlayDiscoveryChartPreview(val song: app.naviamp.domain.provider.DiscoveryChartSong) : Home
+        data class RequestDiscoveryChartTrack(val song: app.naviamp.domain.provider.DiscoveryChartSong) : Home
+        data class OpenDiscoveryChartAlbum(val album: app.naviamp.domain.provider.DiscoveryChartAlbum) : Home
         data object Refresh : Home
         data class OpenDiscoveryArtist(val id: String) : Home
         data class SelectDiscoveryArtist(val id: String) : Home

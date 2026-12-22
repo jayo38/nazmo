@@ -400,6 +400,8 @@ fun HomeContent.toSharedHomeUi(
         collectionSections = orderedSections,
         homeSectionOrder = interfaceSettings.resolvedHomeSectionOrder(),
         aurralHomeVisible = interfaceSettings.homeSectionPresentation(HomeSectionIds.Aurral).visible,
+        aurralForYouVisible = interfaceSettings.homeSectionPresentation(HomeSectionIds.AurralForYou).visible,
+        aurralTrendingVisible = interfaceSettings.homeSectionPresentation(HomeSectionIds.AurralTrending).visible,
         navibeatMixes = navibeatMixes.map { mix ->
             SharedNavibeatMixUi(
                 playlist = mix.playlist.toSharedMediaItemUi(

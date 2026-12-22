@@ -1445,10 +1445,24 @@ fun SharedHomeRoute(
                         mediaActions = mediaActions,
                         discoveryContent = home.providerDiscovery?.let { discovery ->
                             @Composable {
-                                NaviampProviderDiscoveryContent(discovery, colors, actions.onDiscoveryArtistSelected,
-                                    actions.onDiscoveryArtistDetails, actions.onDiscoveryArtistDismiss,
-                                    actions.onDiscoveryFeedback, actions.onDiscoveryLibraryArtist, actions.onDiscoveryAction, discoveryPlayback,
-                                    onRequests = actions.onDiscoveryRequests, onBrowse = actions.onDiscoveryBrowse)
+                                NaviampProviderDiscoveryContent(
+                                    discovery = discovery,
+                                    colors = colors,
+                                    onArtistSelected = actions.onDiscoveryArtistSelected,
+                                    onArtistDetails = actions.onDiscoveryArtistDetails,
+                                    onArtistDismiss = actions.onDiscoveryArtistDismiss,
+                                    onFeedback = actions.onDiscoveryFeedback,
+                                    onLibraryArtist = actions.onDiscoveryLibraryArtist,
+                                    onAction = actions.onDiscoveryAction,
+                                    playback = discoveryPlayback,
+                                    onRequests = actions.onDiscoveryRequests,
+                                    onBrowse = actions.onDiscoveryBrowse,
+                                    showForYou = home.content.aurralForYouVisible,
+                                    showTrending = home.content.aurralTrendingVisible,
+                                    onChartPreview = actions.onDiscoveryChartPreview,
+                                    onChartRequestTrack = actions.onDiscoveryChartRequestTrack,
+                                    onChartOpenAlbum = actions.onDiscoveryChartOpenAlbum,
+                                )
                             }
                         },
                     )
@@ -1727,6 +1741,8 @@ fun NaviampSearchContent(
             }
             if (screen.searching) {
                 Text(stringResource(Res.string.search_searching), color = colors.secondaryText, fontSize = 12.sp)
+            } else if (screen.aurralSearching) {
+                Text("Buscando también en Aurral…", color = colors.mutedText, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp))
             } else if (query.isNotBlank() && results.isEmpty && screen.status == null) {
                 Text(stringResource(Res.string.search_no_matches), color = colors.secondaryText, fontSize = 12.sp)
             }
@@ -1773,30 +1789,65 @@ fun NaviampSearchContent(
                     }
                 }
             }
-            if (results.tracks.isNotEmpty()) {
+            val displayTracks: List<ForkSearchTrackEntry> = results.unifiedTracks.ifEmpty {
+                results.tracks.map(ForkSearchTrackEntry::Local)
+            }
+            val displayArtists: List<ForkSearchArtistEntry> = results.unifiedArtists.ifEmpty {
+                results.artists.map(ForkSearchArtistEntry::Local)
+            }
+            val displayAlbums: List<ForkSearchAlbumEntry> = results.unifiedAlbums.ifEmpty {
+                results.albums.map(ForkSearchAlbumEntry::Local)
+            }
+            if (displayTracks.isNotEmpty()) {
                 ForkAccentSectionHeader(stringResource(Res.string.search_tracks_section), colors)
-                results.tracks.forEach { track ->
-                    TrackRow(
-                        track = track,
-                        colors = colors,
-                        onTrackAction = mediaActions.onTrackAction,
-                        canSelect = true,
-                        canStartRadio = true,
-                        canAddToQueue = true,
-                        canDownload = true,
-                        canAddToPlaylist = true,
-                        background = true,
-                        horizontalPadding = 6.dp,
-                    )
+                displayTracks.forEach { entry ->
+                    when (entry) {
+                        is ForkSearchTrackEntry.Local -> TrackRow(
+                            track = entry.track,
+                            colors = colors,
+                            onTrackAction = mediaActions.onTrackAction,
+                            canSelect = true,
+                            canStartRadio = true,
+                            canAddToQueue = true,
+                            canDownload = true,
+                            canAddToPlaylist = true,
+                            background = true,
+                            horizontalPadding = 6.dp,
+                        )
+                        is ForkSearchTrackEntry.Remote -> ForkSearchRemoteTrackRow(
+                            item = entry,
+                            colors = colors,
+                            onRequest = { actions.onRequestTrack(entry) },
+                        )
+                    }
                 }
             }
-            if (results.artists.isNotEmpty()) {
+            if (displayArtists.isNotEmpty()) {
                 ForkAccentSectionHeader(stringResource(Res.string.search_artists), colors)
-                results.artists.forEach { artist -> sharedMediaRow(artist, SharedMediaItemKind.Artist) }
+                displayArtists.forEach { entry ->
+                    when (entry) {
+                        is ForkSearchArtistEntry.Local -> sharedMediaRow(entry.artist, SharedMediaItemKind.Artist)
+                        is ForkSearchArtistEntry.Remote -> ForkSearchRemoteArtistRow(
+                            item = entry,
+                            colors = colors,
+                            onClick = { actions.onOpenDiscoveryArtist(entry.artist) },
+                        )
+                    }
+                }
             }
-            if (results.albums.isNotEmpty()) {
+            if (displayAlbums.isNotEmpty()) {
                 ForkAccentSectionHeader(stringResource(Res.string.search_albums), colors)
-                results.albums.forEach { album -> sharedMediaRow(album, SharedMediaItemKind.Album) }
+                displayAlbums.forEach { entry ->
+                    when (entry) {
+                        is ForkSearchAlbumEntry.Local -> sharedMediaRow(entry.album, SharedMediaItemKind.Album)
+                        is ForkSearchAlbumEntry.Remote -> ForkSearchRemoteAlbumRow(
+                            item = entry,
+                            colors = colors,
+                            onOpen = { actions.onOpenDiscoveryAlbum(entry.album) },
+                            onRequest = { actions.onRequestAlbum(entry) },
+                        )
+                    }
+                }
             }
         }
     }

@@ -149,7 +149,7 @@ class NaviampCoreNavigationController(
                 playlistDetail = NaviampPlaylistDetailScreenUi(),
                 home = shell.home.copy(collectionPage = if (route == NaviampRoute.Home) null else shell.home.collectionPage,
                     providerDiscovery = shell.home.providerDiscovery?.copy(artistDetail = null, artistPage = false,
-                        artistBackStack = emptyList(), releasePage = null)),
+                        artistBackStack = emptyList(), releasePage = null, requestsOpen = false, browser = null)),
             )
         }
         persistNowPlayingOpen(stateStore.state.value.shell.shellChrome.nowPlayingOpen)

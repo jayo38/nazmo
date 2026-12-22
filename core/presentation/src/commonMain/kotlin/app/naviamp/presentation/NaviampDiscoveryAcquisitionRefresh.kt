@@ -16,10 +16,18 @@ internal fun NaviampDiscoveryAcquisitionRefresh(core: NaviampCore, state: Naviam
         onDispose { lifecycle.removeObserver(observer) }
     }
     val discovery = state.shell.home.providerDiscovery
-    val visible = state.shell.shellChrome.selectedRoute == app.naviamp.ui.SharedRoute.Home &&
-        (discovery?.requestsOpen == true || discovery?.artistPage == true)
+    val searchHasActiveRequests = state.shell.shellChrome.selectedRoute == app.naviamp.ui.SharedRoute.Search && (
+        state.shell.search.results.unifiedTracks.any {
+            it is app.naviamp.ui.ForkSearchTrackEntry.Remote &&
+                it.requestState in setOf(app.naviamp.ui.ForkAurralRequestVisualState.Requested, app.naviamp.ui.ForkAurralRequestVisualState.Downloading)
+        } || state.shell.search.results.unifiedAlbums.any {
+            it is app.naviamp.ui.ForkSearchAlbumEntry.Remote &&
+                it.requestState in setOf(app.naviamp.ui.ForkAurralRequestVisualState.Requested, app.naviamp.ui.ForkAurralRequestVisualState.Downloading)
+        }
+    )
+    val visible = discovery?.requestsOpen == true || discovery?.artistPage == true || searchHasActiveRequests
     LaunchedEffect(core, started, visible, discovery?.sourceGeneration, discovery?.requestsOpen, discovery?.artistDetail?.artist?.id,
-        discovery?.releasePage?.release?.id, discovery?.artistDetail?.actionBusy) {
+        discovery?.releasePage?.release?.id, discovery?.artistDetail?.actionBusy, searchHasActiveRequests) {
         if (started && visible && discovery?.artistDetail?.actionBusy != true) core.maintainDiscoveryAcquisitions()
     }
 }

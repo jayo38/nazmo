@@ -143,20 +143,20 @@ internal fun DiscoveryPageHeader(title: String, colors: NaviampColors, onBack: (
             backFocus.requestFocus()
             entryFocusGeneration?.let(onEntryFocusHandled)
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DiscoveryActionButton(colors, onBack, modifier = Modifier.focusRequester(backFocus)) {
-                    Icon(NaviampIcons.Back, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); DiscoveryText(stringResource(Res.string.common_back))
+                    Icon(NaviampIcons.Back, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); DiscoveryText(stringResource(Res.string.common_back))
                 }
                 if (!narrow) {
-                    if (hub) NaviampServiceIcon(providerId, colors.primaryText, 36.dp)
+                    if (hub) NaviampServiceIcon(providerId, colors.primaryText, 28.dp)
                     DiscoveryPageTitle(title, colors, providerId, hub, Modifier.weight(1f))
                 } else Spacer(Modifier.weight(1f))
                 onRefresh?.let { refresh -> DiscoveryIconControl(NaviampIcons.Refresh, stringResource(Res.string.library_refresh), colors, !refreshing, refresh) }
                 onRequests?.let { open -> DiscoveryIconControl(NaviampIcons.Queue, stringResource(Res.string.discovery_requests_title), colors, true, open) }
             }
-            if (narrow) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (hub) NaviampServiceIcon(providerId, colors.primaryText, 36.dp)
+            if (narrow) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (hub) NaviampServiceIcon(providerId, colors.primaryText, 28.dp)
                 DiscoveryPageTitle(title, colors, providerId, hub, Modifier.weight(1f))
             }
         }
@@ -174,10 +174,10 @@ private fun DiscoveryPageTitle(title: String, colors: NaviampColors, providerId:
 
 @Composable
 internal fun DiscoveryIconControl(icon: ImageVector, label: String, colors: NaviampColors, enabled: Boolean = true, onClick: () -> Unit) {
-    OutlinedIconButton(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(44.dp),
+    OutlinedIconButton(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(8.dp), modifier = Modifier.size(38.dp),
         border = BorderStroke(1.dp, colors.border.copy(alpha = .35f)),
         colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = colors.primaryText, disabledContentColor = colors.mutedText)) {
-        Icon(icon, label, Modifier.size(20.dp))
+        Icon(icon, label, Modifier.size(18.dp))
     }
 }
 
@@ -188,7 +188,8 @@ internal fun DiscoveryActionButton(colors: NaviampColors, onClick: () -> Unit, m
     val focused by interaction.collectIsFocusedAsState()
     val color = if (focused) colors.primaryText else if (primary) colors.accent else colors.controlSurface
     val foreground = if (focused) colors.background else if (primary) colors.onAccent else colors.primaryText
-    OutlinedButton(onClick, modifier.heightIn(min = 42.dp), enabled, interactionSource = interaction, shape = RoundedCornerShape(11.dp),
+    OutlinedButton(onClick, modifier.heightIn(min = 36.dp), enabled, interactionSource = interaction, shape = RoundedCornerShape(8.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         border = BorderStroke(1.dp, if (focused) colors.primaryText else colors.border.copy(alpha = .4f)),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = color, contentColor = foreground, disabledContentColor = colors.mutedText), content = content)
 }

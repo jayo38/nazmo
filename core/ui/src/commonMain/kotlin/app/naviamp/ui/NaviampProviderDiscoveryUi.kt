@@ -61,9 +61,29 @@ internal fun NaviampProviderDiscoveryContent(
     playback: DiscoverySamplePlaybackUi = DiscoverySamplePlaybackUi(),
     onRequests: () -> Unit = {},
     onBrowse: (DiscoveryBrowseAction) -> Unit = {},
+    showForYou: Boolean = true,
+    showTrending: Boolean = true,
+    onChartPreview: (DiscoveryChartSong) -> Unit = {},
+    onChartRequestTrack: (DiscoveryChartSong) -> Unit = {},
+    onChartOpenAlbum: (DiscoveryChartAlbum) -> Unit = {},
+    television: Boolean = false,
 ) {
     val providerName = localizedProviderName(discovery.providerId)
-    if (discovery.providerId == ProviderIdAurral) {
+    if (discovery.providerId == ProviderIdAurral && !television) {
+        ForkAurralHomeContent(
+            discovery = discovery,
+            showForYou = showForYou,
+            showTrending = showTrending,
+            colors = colors,
+            playback = playback,
+            onArtistDetails = onArtistDetails,
+            onArtistExternal = onArtistSelected,
+            onBrowse = onBrowse,
+            onChartPreview = onChartPreview,
+            onChartRequestTrack = onChartRequestTrack,
+            onChartOpenAlbum = onChartOpenAlbum,
+        )
+    } else if (discovery.providerId == ProviderIdAurral) {
         NaviampAurralHomeEntry(discovery, colors) { onBrowse(DiscoveryBrowseAction.Open(DiscoveryBrowsePage.Hub)) }
     } else Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         DiscoveryText(stringResource(Res.string.discovery_provider_title, providerName),
@@ -213,13 +233,13 @@ internal fun NaviampDiscoveryArtistPanel(
     val effectiveSection = selectedSection?.takeIf { it in sections }
     val visibleReleases = releases.filter { effectiveSection == null || it.section == effectiveSection }
     Surface((if (fullPage) Modifier.fillMaxSize() else Modifier.widthIn(max = 1080.dp).fillMaxWidth().padding(12.dp)).then(navigationModifier),
-        shape = RoundedCornerShape(if (fullPage) 0.dp else 12.dp), color = colors.controlSurface) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                DiscoveryText(screen.artist.name, modifier = Modifier.weight(1f).semantics { heading() }, color = colors.primaryText,
-                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                onRequests?.let { DiscoveryActionButton(colors = colors, onClick = it) { DiscoveryText(stringResource(Res.string.discovery_requests_title)) } }
+        shape = RoundedCornerShape(if (fullPage) 0.dp else 12.dp), color = if (fullPage) colors.background else colors.controlSurface) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 DiscoveryActionButton(colors = colors, onClick = onDismiss, modifier = dismissModifier) { DiscoveryText(stringResource(if (fullPage) Res.string.common_back else Res.string.common_close)) }
+                DiscoveryText(screen.artist.name, modifier = Modifier.weight(1f).semantics { heading() }, color = colors.primaryText,
+                    fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                onRequests?.let { DiscoveryActionButton(colors = colors, onClick = it) { DiscoveryText(stringResource(Res.string.discovery_requests_title)) } }
             }
             BoxWithConstraints(Modifier.fillMaxWidth().then(if (fullPage) Modifier.weight(1f) else Modifier)) {
                 val releaseColumns = discoveryReleaseColumns(maxWidth.value)
@@ -227,27 +247,31 @@ internal fun NaviampDiscoveryArtistPanel(
                 val sampleColumns = if (maxWidth >= 680.dp) 2 else 1
                 val sampleRows = discoverySampleRows(screen.samples, sampleColumns)
                 LazyColumn((if (fullPage) Modifier.fillMaxSize() else Modifier.fillMaxWidth().heightIn(max = 640.dp)).testTag("discovery-artist-list"),
-                    state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    state = listState, contentPadding = PaddingValues(bottom = ForkUi.bottomOverlay), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
                         contextQuery?.let { DiscoveryText(it, color = colors.primaryText) }
                         val imageAction = stringResource(Res.string.artwork_view_full_size)
-                        Box(Modifier.testTag("discovery-artist-artwork").clickable(
-                            enabled = !screen.artist.imageUrl.isNullOrBlank(), role = Role.Button,
-                            onClickLabel = imageAction, onClick = { imageOpen = true })
-                            .semantics { contentDescription = imageAction }) {
-                            NaviampCoverArt(screen.artist.imageUrl, colors, 96.dp,
-                                resolvedMediaArtworkCornerRadius(SharedMediaItemKind.Artist, 96.dp, 6.dp), mediaKind = SharedMediaItemKind.Artist)
-                        }
-                        if (screen.artist.genres.isNotEmpty()) DiscoveryText(screen.artist.genres.joinToString(", "), color = colors.secondaryText)
-                        if (screen.loading) DiscoveryText(stringResource(Res.string.discovery_loading), color = colors.secondaryText)
-                        if (!screen.loading && screen.status != ProviderDiscoveryStatus.Ready) {
-                            DiscoveryText(stringResource(when (screen.status) {
-                                ProviderDiscoveryStatus.Unsupported -> Res.string.discovery_unsupported
-                                ProviderDiscoveryStatus.PasswordRequired -> Res.string.discovery_password_required
-                                ProviderDiscoveryStatus.SignInRequired -> Res.string.discovery_sign_in_required
-                                ProviderDiscoveryStatus.Forbidden -> Res.string.discovery_forbidden
-                                else -> Res.string.discovery_unavailable
-                            }), color = colors.secondaryText)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.testTag("discovery-artist-artwork").clickable(
+                                enabled = !screen.artist.imageUrl.isNullOrBlank(), role = Role.Button,
+                                onClickLabel = imageAction, onClick = { imageOpen = true })
+                                .semantics { contentDescription = imageAction }) {
+                                NaviampCoverArt(screen.artist.imageUrl, colors, 76.dp,
+                                    resolvedMediaArtworkCornerRadius(SharedMediaItemKind.Artist, 76.dp, 6.dp), mediaKind = SharedMediaItemKind.Artist)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (screen.artist.genres.isNotEmpty()) DiscoveryText(screen.artist.genres.joinToString(", "), color = colors.secondaryText, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (screen.loading) DiscoveryText(stringResource(Res.string.discovery_loading), color = colors.secondaryText, fontSize = 12.sp)
+                                if (!screen.loading && screen.status != ProviderDiscoveryStatus.Ready) {
+                                    DiscoveryText(stringResource(when (screen.status) {
+                                        ProviderDiscoveryStatus.Unsupported -> Res.string.discovery_unsupported
+                                        ProviderDiscoveryStatus.PasswordRequired -> Res.string.discovery_password_required
+                                        ProviderDiscoveryStatus.SignInRequired -> Res.string.discovery_sign_in_required
+                                        ProviderDiscoveryStatus.Forbidden -> Res.string.discovery_forbidden
+                                        else -> Res.string.discovery_unavailable
+                                    }), color = colors.secondaryText, fontSize = 12.sp)
+                                }
+                            }
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (screen.details?.canChangeMonitoring == true && screen.details.monitored != null) {

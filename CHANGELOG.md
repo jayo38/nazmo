@@ -1,3 +1,9 @@
+## Nazmo 58 (v2.13.4-nz.058)
+- Aurral integrado de forma nativa sin el menú gigante «Aurral complementario»
+- Buscar unificado: Navidrome + Aurral + búsqueda por pista, deduplicado, ordenado por parecido y con botón Solicitar en vivo
+- Inicio: filas compactas «Descubrir para ti» y «Tendencias» configurables con insignia de Aurral y previews de 30 s
+- Ajustes: acceso directo a Solicitudes (Solicitudes · Biblioteca · Radio) y botón Atrás funcionando desde cualquier pestaña
+
 ## Nazmo 57.1 (v2.13.4-nz.057.1)
 - Ajustes: transiciones recortadas a los bordes y con fundido limpio al cambiar de pantalla
 

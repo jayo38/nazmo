@@ -213,7 +213,7 @@ internal fun TelevisionHome(
                             NaviampProviderDiscoveryContent(discovery, colors, actions.onDiscoveryArtistSelected,
                                 actions.onDiscoveryArtistDetails, actions.onDiscoveryArtistDismiss,
                                 actions.onDiscoveryFeedback, actions.onDiscoveryLibraryArtist, actions.onDiscoveryAction, discoveryPlayback,
-                                onRequests = actions.onDiscoveryRequests, onBrowse = actions.onDiscoveryBrowse)
+                                onRequests = actions.onDiscoveryRequests, onBrowse = actions.onDiscoveryBrowse, television = true)
                         }
                     }
                     return@itemsIndexed

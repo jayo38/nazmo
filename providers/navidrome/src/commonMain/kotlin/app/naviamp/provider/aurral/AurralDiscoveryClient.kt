@@ -49,6 +49,7 @@ internal class AurralDiscoveryClient(
             lastUpdated = status.text("lastUpdated") ?: feed.text("lastUpdated"),
             chartsAvailable = true,
             genreBlockingAvailable = optional { get("/api/discover/blocked-tags").array("tags") } != null,
+            canRequest = hasPermission("addAlbum"),
         )
     }
 
@@ -214,7 +215,8 @@ internal class AurralDiscoveryClient(
                         album.strings("secondaryTypes"), releaseCoverUrl(id, album.text("coverUrl"), artistName, title)), artistName,
                         album.text("artistMbid")?.takeIf(MusicBrainzId::matches)?.let(::DiscoveryArtistMbid),
                         (album["inLibrary"] as? JsonPrimitive)?.booleanOrNull, album.text("status"))
-                }.distinctBy { it.release.id } else emptyList())
+                }.distinctBy { it.release.id } else emptyList(),
+                canRequest = hasPermission("addAlbum"))
         }
     }
 
@@ -426,6 +428,38 @@ internal class AurralDiscoveryClient(
                 track.durationMillis?.let { put("durationMs", it) }
             })
         }
+    }
+
+    override suspend fun requestSearchTrack(
+        artistName: String,
+        artistMbid: String?,
+        trackName: String,
+        trackMbid: String?,
+        albumName: String?,
+        albumMbid: String?,
+        releaseMbid: String?,
+        durationMillis: Long?,
+    ): ProviderDiscoveryOperation {
+        if (artistName.isBlank() || trackName.isBlank()) {
+            return ProviderDiscoveryOperation(ProviderDiscoveryOperationStatus.Unavailable)
+        }
+        return operation {
+            checkPermission("addAlbum")
+            postOperation("/api/library/downloads/track", buildJsonObject {
+                put("artistName", artistName.trim())
+                artistMbid?.takeIf(MusicBrainzId::matches)?.let { put("artistMbid", it) }
+                put("trackName", trackName.trim())
+                trackMbid?.takeIf(MusicBrainzId::matches)?.let { put("trackMbid", it) }
+                albumName?.trim()?.takeIf { it.isNotEmpty() }?.let { put("albumName", it) }
+                albumMbid?.takeIf(MusicBrainzId::matches)?.let { put("albumMbid", it) }
+                releaseMbid?.takeIf(MusicBrainzId::matches)?.let { put("releaseMbid", it) }
+                durationMillis?.takeIf { it > 0L }?.let { put("durationMs", it) }
+            })
+        }
+    }
+
+    override suspend fun canRequest(): Boolean = nativeCall({ false }) {
+        hasPermission("addAlbum")
     }
 
     override suspend fun setMonitoring(artist: ProviderDiscoveryArtist, enabled: Boolean) = operation {

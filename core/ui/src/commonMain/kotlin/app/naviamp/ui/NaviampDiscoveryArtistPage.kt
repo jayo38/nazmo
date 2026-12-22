@@ -69,23 +69,32 @@ internal fun NaviampDiscoveryArtistPage(
             release.ownership.availability == ProviderDiscoveryReleaseAvailability.Available
         val waitingRequest = albumOperation?.status == ProviderDiscoveryOperationStatus.WaitingForRelease
         val waiting = waitingRequest && !available
-        Column(Modifier.fillMaxSize().then(navigation).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            DiscoveryActionButton(colors = colors, onClick = actions.onDiscoveryArtistDismiss, modifier = Modifier.focusRequester(backFocus)) { DiscoveryText(stringResource(Res.string.common_back)) }
-            DiscoveryActionButton(colors = colors, onClick = actions.onDiscoveryRequests) { DiscoveryText(stringResource(Res.string.discovery_requests_title)) }
+        Column(Modifier.fillMaxSize().then(navigation).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = ForkUi.bottomOverlay + 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                DiscoveryActionButton(colors = colors, onClick = actions.onDiscoveryArtistDismiss, modifier = Modifier.focusRequester(backFocus)) { DiscoveryText(stringResource(Res.string.common_back)) }
+                DiscoveryActionButton(colors = colors, onClick = actions.onDiscoveryRequests) { DiscoveryText(stringResource(Res.string.discovery_requests_title)) }
+            }
             if (discovery.requestsStatus != null && discovery.requestsStatus != ProviderDiscoveryStatus.Ready)
                 DiscoveryText(stringResource(Res.string.discovery_requests_stale), color = colors.secondaryText)
             discovery.contextQuery?.let { DiscoveryText(it, color = colors.primaryText) }
-            DiscoveryText(release.result?.release?.title ?: release.release.title, color = colors.primaryText,
-                modifier = Modifier.semantics { heading() })
             val metadata = release.result?.release ?: release.release
             val date = discoveryCalendarDate(metadata.releaseDate ?: release.release.releaseDate)
             val kind = metadata.takeIf { it.type != null || it.secondaryTypes.isNotEmpty() }
                 ?: release.release.takeIf { it.type != null || it.secondaryTypes.isNotEmpty() }
             val context = listOfNotNull(date, kind?.let { albumReleaseSectionLabel(it.section) }).joinToString(" · ")
-            if (context.isNotEmpty()) DiscoveryText(context, color = colors.secondaryText)
             val cover = release.result?.release?.imageUrl ?: release.release.imageUrl
-            NaviampCoverArt(cover, colors, 240.dp, resolvedMediaArtworkCornerRadius(SharedMediaItemKind.Album, 240.dp, 7.dp), mediaKind = SharedMediaItemKind.Album)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                NaviampCoverArt(cover, colors, 128.dp, resolvedMediaArtworkCornerRadius(SharedMediaItemKind.Album, 128.dp, 7.dp), mediaKind = SharedMediaItemKind.Album)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    DiscoveryText(release.result?.release?.title ?: release.release.title, color = colors.primaryText,
+                        modifier = Modifier.semantics { heading() })
+                    if (context.isNotEmpty()) DiscoveryText(context, color = colors.secondaryText)
+                    if (release.result?.status == ProviderDiscoveryStatus.Ready) {
+                        DiscoveryText(release.result.credits.joinToString(", ") { it.name }, color = colors.secondaryText)
+                    }
+                }
+            }
             when {
                 release.loading -> DiscoveryText(stringResource(Res.string.discovery_loading), color = colors.secondaryText)
                 release.result?.status != ProviderDiscoveryStatus.Ready -> {
@@ -93,7 +102,6 @@ internal fun NaviampDiscoveryArtistPage(
                     DiscoveryActionButton(colors = colors, onClick = { actions.onDiscoveryRelease(release.release.id) }) { DiscoveryText(stringResource(Res.string.library_refresh)) }
                 }
                 else -> {
-                    DiscoveryText(release.result.credits.joinToString(", ") { it.name }, color = colors.secondaryText)
                     NaviampProviderDescription(release.result.overview, release.release.id, colors)
                     if (release.result.genres.isNotEmpty()) DiscoveryText(release.result.genres.joinToString(", "), color = colors.secondaryText)
                 }

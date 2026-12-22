@@ -850,8 +850,14 @@ internal fun ConnectedContent(
     if (artistDetail.selectedArtist != null) lastArtistDetail = artistDetail
     var lastPlaylistDetail by remember { mutableStateOf(playlistDetail) }
     if (playlistDetail.selectedPlaylist != null) lastPlaylistDetail = playlistDetail
+    var lastDiscovery by remember { mutableStateOf(home.providerDiscovery) }
+    if (home.providerDiscovery != null) lastDiscovery = home.providerDiscovery
 
     val currentRouteDest: ForkRouteDest = when {
+        home.providerDiscovery?.requestsOpen == true -> ForkRouteDest.DiscoveryRequests
+        home.providerDiscovery?.let { it.artistPage && it.artistDetail != null } == true ->
+            ForkRouteDest.DiscoveryArtist("${home.providerDiscovery.artistDetail?.artist?.id.orEmpty()}:${home.providerDiscovery.releasePage?.release?.id.orEmpty()}")
+        home.providerDiscovery?.browser != null -> ForkRouteDest.DiscoveryBrowser(home.providerDiscovery.browser.page)
         albumDetail.selectedAlbum != null -> ForkRouteDest.Album(albumDetail.selectedAlbum.id)
         artistDetail.selectedArtist != null -> ForkRouteDest.Artist(artistDetail.selectedArtist.id)
         playlistDetail.selectedPlaylist != null -> ForkRouteDest.Playlist(playlistDetail.selectedPlaylist.id)
@@ -883,6 +889,24 @@ internal fun ConnectedContent(
             label = "fork_route_transition",
         ) { dest ->
         when (dest) {
+        ForkRouteDest.DiscoveryRequests -> {
+            val shown = home.providerDiscovery?.takeIf { it.requestsOpen } ?: lastDiscovery
+            if (shown != null) {
+                NaviampDiscoveryRequestsUi(shown.copy(requestsOpen = true), colors, homeActions)
+            }
+        }
+        is ForkRouteDest.DiscoveryArtist -> {
+            val shown = home.providerDiscovery?.takeIf { it.artistPage && it.artistDetail != null } ?: lastDiscovery
+            if (shown != null && shown.artistDetail != null) {
+                NaviampDiscoveryArtistPage(shown, colors, homeActions, home.samplePlayback)
+            }
+        }
+        is ForkRouteDest.DiscoveryBrowser -> {
+            val shown = home.providerDiscovery?.takeIf { it.browser != null } ?: lastDiscovery
+            if (shown != null && shown.browser != null) {
+                NaviampDiscoveryBrowserUi(shown, colors, homeActions, home.samplePlayback)
+            }
+        }
         is ForkRouteDest.Album -> {
             val shown = if (albumDetail.selectedAlbum != null) albumDetail else lastAlbumDetail
             val albumId = shown.selectedAlbum?.id
@@ -946,7 +970,14 @@ internal fun ConnectedContent(
                 connectActions = actions.connectActions,
                 debugLog = uiState.debugLog,
                 shortcutsContent = if (ForkUi.settingsShortcuts) {
-                    { ForkSettingsShortcuts(colors) { route -> actions.navigationActions.onRouteSelected(route) } }
+                    {
+                        ForkSettingsShortcuts(
+                            colors = colors,
+                            hasAurral = home.providerDiscovery != null,
+                            onOpenRequests = homeActions.onDiscoveryRequests,
+                            onRouteSelected = { route -> actions.navigationActions.onRouteSelected(route) },
+                        )
+                    }
                 } else null,
             )
           }
@@ -1752,13 +1783,19 @@ fun NaviampMiniNowPlaying(
 
 
 // Fork: accesos a las pantallas quitadas de la barra inferior, arriba del todo en Ajustes.
+// Decisión 1A: con Aurral activo, sustituir Descargas por Solicitudes (Solicitudes · Biblioteca · Radio).
 @Composable
-private fun ForkSettingsShortcuts(colors: NaviampColors, onRouteSelected: (SharedRoute) -> Unit) {
+private fun ForkSettingsShortcuts(
+    colors: NaviampColors,
+    hasAurral: Boolean,
+    onOpenRequests: () -> Unit,
+    onRouteSelected: (SharedRoute) -> Unit,
+) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
     ) {
-        listOf(SharedRoute.Downloads, SharedRoute.Library, SharedRoute.Radio).forEach { route ->
+        if (hasAurral) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1766,7 +1803,37 @@ private fun ForkSettingsShortcuts(colors: NaviampColors, onRouteSelected: (Share
                     .weight(1f)
                     .clip(RoundedCornerShape(8.dp))
                     .background(colors.controlSurface)
-                    .clickable { onRouteSelected(route) }
+                    .forkSoftClick { onOpenRequests() }
+                    .padding(vertical = 12.dp),
+            ) {
+                Icon(NaviampIcons.Queue, contentDescription = null, tint = colors.accent, modifier = Modifier.size(24.dp))
+                Text("Solicitudes", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        } else {
+            val downloads = SharedRoute.Downloads
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.controlSurface)
+                    .forkSoftClick { onRouteSelected(downloads) }
+                    .padding(vertical = 12.dp),
+            ) {
+                Icon(downloads.icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(24.dp))
+                Text(stringResource(downloads.label), color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+        listOf(SharedRoute.Library, SharedRoute.Radio).forEach { route ->
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.controlSurface)
+                    .forkSoftClick { onRouteSelected(route) }
                     .padding(vertical = 12.dp),
             ) {
                 Icon(route.icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(24.dp))
@@ -1777,13 +1844,17 @@ private fun ForkSettingsShortcuts(colors: NaviampColors, onRouteSelected: (Share
 }
 
 private sealed interface ForkRouteDest {
+    data object DiscoveryRequests : ForkRouteDest
+    data class DiscoveryArtist(val key: String) : ForkRouteDest
+    data class DiscoveryBrowser(val page: app.naviamp.domain.provider.DiscoveryBrowsePage) : ForkRouteDest
     data class Album(val id: String) : ForkRouteDest
     data class Artist(val id: String) : ForkRouteDest
     data class Playlist(val id: String) : ForkRouteDest
     data class Tab(val route: SharedRoute) : ForkRouteDest
 
     fun depth(): Int = when (this) {
-        is Album, is Artist, is Playlist -> 2
+        DiscoveryRequests -> 3
+        is DiscoveryArtist, is DiscoveryBrowser, is Album, is Artist, is Playlist -> 2
         is Tab -> when (route) {
             SharedRoute.Home, SharedRoute.Search, SharedRoute.Playlists, SharedRoute.Settings -> 0
             else -> 1

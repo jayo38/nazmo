@@ -25,6 +25,7 @@ data class ProviderDiscoveryFeed(
     val lastUpdated: String? = null,
     val chartsAvailable: Boolean = false,
     val genreBlockingAvailable: Boolean = false,
+    val canRequest: Boolean = false,
 )
 
 /** Optional native discovery; failure never disables the provider's standard playback contract. */
@@ -52,6 +53,17 @@ fun interface ProviderDiscovery {
     suspend fun requestTrack(artist: ProviderDiscoveryArtist, sample: ProviderDiscoverySample): ProviderDiscoveryOperation = ProviderDiscoveryOperation()
     suspend fun requestAlbum(artist: ProviderDiscoveryArtist, release: ProviderDiscoveryRelease): ProviderDiscoveryOperation = ProviderDiscoveryOperation()
     suspend fun requestReleaseTrack(context: ProviderDiscoveryReleaseContext, track: ProviderDiscoveryReleaseTrack): ProviderDiscoveryOperation = ProviderDiscoveryOperation()
+    suspend fun requestSearchTrack(
+        artistName: String,
+        artistMbid: String?,
+        trackName: String,
+        trackMbid: String?,
+        albumName: String? = null,
+        albumMbid: String? = null,
+        releaseMbid: String? = null,
+        durationMillis: Long? = null,
+    ): ProviderDiscoveryOperation = ProviderDiscoveryOperation()
+    suspend fun canRequest(): Boolean = false
     suspend fun setMonitoring(artist: ProviderDiscoveryArtist, enabled: Boolean): ProviderDiscoveryOperation = ProviderDiscoveryOperation()
     suspend fun toggleFeedback(artist: ProviderDiscoveryArtist, action: ProviderDiscoveryFeedbackAction): ProviderDiscoveryFeedbackResult =
         ProviderDiscoveryFeedbackResult(ProviderDiscoveryStatus.Unsupported)

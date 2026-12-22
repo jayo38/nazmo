@@ -42,25 +42,25 @@ internal fun NaviampDiscoveryRequestsUi(discovery: SharedProviderDiscoveryUi, co
             }
         }
         Surface(Modifier.then(navigation).fillMaxSize(), color = colors.background) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DiscoveryPageHeader(stringResource(Res.string.discovery_requests_title), colors, actions.onDiscoveryRequestsDismiss,
                     closeFocus, discovery.providerId, onRefresh = actions.onDiscoveryRequestsRefresh, refreshing = discovery.requestsLoading, entryFocusGeneration = entryFocusGeneration, onEntryFocusHandled = onEntryFocusHandled)
-                DiscoveryActionButton(colors, { actions.onDiscoveryRequestsExternal(discovery.sourceId, discovery.sourceGeneration) }, Modifier.padding(horizontal = 20.dp)) {
-                    Icon(NaviampIcons.ExternalLink, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                DiscoveryActionButton(colors, { actions.onDiscoveryRequestsExternal(discovery.sourceId, discovery.sourceGeneration) }, Modifier.padding(horizontal = 12.dp)) {
+                    Icon(NaviampIcons.ExternalLink, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
                     DiscoveryText(stringResource(Res.string.discovery_open_provider, localizedProviderName(discovery.providerId)))
                 }
-                if (discovery.requestsLoading) DiscoveryText(stringResource(Res.string.library_refreshing), Modifier.padding(horizontal = 20.dp), color = colors.secondaryText)
+                if (discovery.requestsLoading) DiscoveryText(stringResource(Res.string.library_refreshing), Modifier.padding(horizontal = 12.dp), color = colors.secondaryText, fontSize = 12.sp)
                 if (discovery.requestsStatus != null && discovery.requestsStatus != ProviderDiscoveryStatus.Ready)
-                    DiscoveryText(stringResource(Res.string.discovery_requests_stale), Modifier.padding(horizontal = 20.dp), color = colors.secondaryText)
+                    DiscoveryText(stringResource(Res.string.discovery_requests_stale), Modifier.padding(horizontal = 12.dp), color = colors.secondaryText, fontSize = 12.sp)
                 val activity = discovery.requestActivity.items.filter { it.releaseGroupMbid != null || it.identity?.managedAlbumId != null || it.kind in setOf("album_requested", "track_download", "album_grab") }
                 if (discovery.acquisitions.isEmpty() && activity.isEmpty() && !discovery.requestsLoading)
-                    DiscoveryText(stringResource(Res.string.discovery_requests_empty), Modifier.padding(horizontal = 20.dp), color = colors.secondaryText)
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DiscoveryText(stringResource(Res.string.discovery_requests_empty), Modifier.padding(horizontal = 12.dp), color = colors.secondaryText, fontSize = 13.sp)
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = ForkUi.bottomOverlay + 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(discovery.acquisitions, key = { "local:${it.id}" }) { record ->
-                        Surface(Modifier.fillMaxWidth(), color = colors.controlSurface, shape = RoundedCornerShape(14.dp)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            DiscoveryText(record.trackTitle ?: record.releaseTitle ?: record.artistName, color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                            DiscoveryText(record.artistName, color = colors.secondaryText)
+                        Surface(Modifier.fillMaxWidth(), color = colors.controlSurface, shape = RoundedCornerShape(8.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            DiscoveryText(record.trackTitle ?: record.releaseTitle ?: record.artistName, color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            DiscoveryText(record.artistName, color = colors.secondaryText, fontSize = 12.sp)
                             DiscoveryAcquisitionResult(record, colors)
                             DiscoveryActionButton(colors, onClick = { actions.onDiscoveryRequestSelected(discovery.sourceId, discovery.sourceGeneration, record.id) }) {
                                 DiscoveryText(stringResource(Res.string.discovery_view_artist))
@@ -68,15 +68,15 @@ internal fun NaviampDiscoveryRequestsUi(discovery: SharedProviderDiscoveryUi, co
                         }
                         }
                     }
-                    if (activity.isNotEmpty()) item { DiscoveryText(stringResource(Res.string.discovery_requests_activity), color = colors.primaryText,
-                        modifier = Modifier.semantics { heading() }) }
+                    if (activity.isNotEmpty()) item { DiscoveryText(stringResource(Res.string.discovery_requests_activity), color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                        modifier = Modifier.padding(top = 4.dp).semantics { heading() }) }
                     items(activity, key = { "remote:${it.id}" }) { item ->
-                        Surface(Modifier.fillMaxWidth(), color = colors.controlSurface, shape = RoundedCornerShape(14.dp)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            DiscoveryText(item.title ?: item.releaseGroupMbid?.value ?: stringResource(Res.string.common_unknown), color = colors.primaryText)
-                            item.artistName?.let { DiscoveryText(it, color = colors.secondaryText) }
+                        Surface(Modifier.fillMaxWidth(), color = colors.controlSurface, shape = RoundedCornerShape(8.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            DiscoveryText(item.title ?: item.releaseGroupMbid?.value ?: stringResource(Res.string.common_unknown), color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            item.artistName?.let { DiscoveryText(it, color = colors.secondaryText, fontSize = 12.sp) }
                             DiscoveryText(stringResource(if (acquisitionPhase(item.status) == DiscoveryAcquisitionPhase.Complete)
-                                Res.string.discovery_activity_complete else acquisitionPhaseMessage(acquisitionPhase(item.status))), color = colors.secondaryText)
+                                Res.string.discovery_activity_complete else acquisitionPhaseMessage(acquisitionPhase(item.status))), color = colors.secondaryText, fontSize = 12.sp)
                         }
                         }
                     }

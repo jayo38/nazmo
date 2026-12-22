@@ -2098,7 +2098,39 @@ private fun HomeScreenSectionPresentationSettings(
             colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.onAccent))
     }
 
-    if (selectedSection.id == HomeSectionIds.Aurral) return
+    if (selectedSection.id == HomeSectionIds.Aurral) {
+        val forYouPresentation = interfaceSettings.homeSectionPresentation(HomeSectionIds.AurralForYou)
+        val trendingPresentation = interfaceSettings.homeSectionPresentation(HomeSectionIds.AurralTrending)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+                .toggleable(value = forYouPresentation.visible, enabled = presentation.visible, role = androidx.compose.ui.semantics.Role.Switch) { visible ->
+                    onInterfaceSettingsChanged(interfaceSettings.withHomeSectionPresentation(
+                        HomeSectionIds.AurralForYou, forYouPresentation.copy(visible = visible),
+                    ))
+                }
+                .padding(horizontal = SettingsRowHorizontalPadding, vertical = 8.dp),
+        ) {
+            Text("Descubrir para ti", color = if (presentation.visible) colors.primaryText else colors.mutedText, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = forYouPresentation.visible, enabled = presentation.visible, onCheckedChange = null,
+                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.onAccent))
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+                .toggleable(value = trendingPresentation.visible, enabled = presentation.visible, role = androidx.compose.ui.semantics.Role.Switch) { visible ->
+                    onInterfaceSettingsChanged(interfaceSettings.withHomeSectionPresentation(
+                        HomeSectionIds.AurralTrending, trendingPresentation.copy(visible = visible),
+                    ))
+                }
+                .padding(horizontal = SettingsRowHorizontalPadding, vertical = 8.dp),
+        ) {
+            Text("Tendencias", color = if (presentation.visible) colors.primaryText else colors.mutedText, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = trendingPresentation.visible, enabled = presentation.visible, onCheckedChange = null,
+                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.onAccent))
+        }
+        return
+    }
 
     if (selectedSection.id == HomeSectionIds.FavoriteArtists) {
         SettingsSectionTitle(stringResource(Res.string.favorite_artists_sort_title), colors)

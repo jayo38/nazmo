@@ -413,19 +413,9 @@ class NaviampCore private constructor(
             )
             deferredArtistNavigator.target = mediaDetails
 
-            var persistLibraryAlbumSortOrder: (app.naviamp.domain.settings.LibraryAlbumSortOrder) -> Unit = {}
-            val catalog = NaviampCoreCatalogController(
-                stateStore,
-                providerSource,
-                libraryGenreRefresh = services.content.libraryGenreRefresh,
-                libraryIndex = services.content.libraryIndex,
-                albumIndex = services.content.albumIndex,
-                mediaRegistry = mediaRegistry,
-                onLibraryAlbumSortOrderChanged = { persistLibraryAlbumSortOrder(it) },
-            )
-            var notifyLocalSettingsChanged: () -> Unit = services.settings.sync.controller::markLocalChanged
-            var completeDatabaseReset: suspend () -> Unit = {}
-            var notifyPlaybackSettingsChanged: (app.naviamp.domain.settings.PlaybackSettings, app.naviamp.domain.settings.PlaybackSettings) -> Unit = { _, _ -> }
+            val aurralTrackSearcher = services.content.artwork?.http?.let {
+                app.naviamp.domain.network.ForkAurralTrackSearch(it)
+            }
             val home = NaviampCoreHomeController(
                 stateStore,
                 providerSource,
@@ -446,7 +436,23 @@ class NaviampCore private constructor(
                 stopDiscoverySample = samplePlayback::stop,
                 acquisitionRepository = services.content.discoveryAcquisitions,
                 nowMillis = services.clockEpochMillis,
+                trackSearcher = aurralTrackSearcher,
             )
+            var persistLibraryAlbumSortOrder: (app.naviamp.domain.settings.LibraryAlbumSortOrder) -> Unit = {}
+            val catalog = NaviampCoreCatalogController(
+                stateStore,
+                providerSource,
+                libraryGenreRefresh = services.content.libraryGenreRefresh,
+                libraryIndex = services.content.libraryIndex,
+                albumIndex = services.content.albumIndex,
+                mediaRegistry = mediaRegistry,
+                onLibraryAlbumSortOrderChanged = { persistLibraryAlbumSortOrder(it) },
+                trackSearcher = aurralTrackSearcher,
+                discoveryBridge = home.discoveryBridge,
+            )
+            var notifyLocalSettingsChanged: () -> Unit = services.settings.sync.controller::markLocalChanged
+            var completeDatabaseReset: suspend () -> Unit = {}
+            var notifyPlaybackSettingsChanged: (app.naviamp.domain.settings.PlaybackSettings, app.naviamp.domain.settings.PlaybackSettings) -> Unit = { _, _ -> }
             val similarity = NaviampCoreSimilarityController(stateStore, providerSource) { provider ->
                 livePlayback.state.value.currentTrack?.takeUnless { it.isInternetRadioTrack() }
                     ?: mediaRegistry.tracks().firstOrNull { !it.isInternetRadioTrack() }
