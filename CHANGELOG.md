@@ -1,3 +1,9 @@
+## Nazmo 54.1 (v2.13.1-nz.054.1)
+- PC: actualización automática desde la app (con descarga y progreso), volumen centrado y menú ⋮ más limpio
+- Radios: al añadir 10 canciones ya no salta pantalla negra de carga
+- Corazón: mantener pulsado para añadir a lista ya no se cierra al soltar
+- Widget: el indicador de carga aparece antes al pulsar play
+
 ## Nazmo 54 (v2.13.1-nz.054)
 - PC: barra propia, menús y volumen en su sitio, y portable con icono y sin consola
 - Radios: 20 canciones al crear, siguiente siempre activo y botón "Generar otras 10"

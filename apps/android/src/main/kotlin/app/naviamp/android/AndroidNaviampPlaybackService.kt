@@ -94,6 +94,11 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Nazmo (v54.1): pintar el círculo de carga del widget ANTES de attachBridge() para ganar
+        // respuesta inmediata cuando la app estaba cerrada del todo.
+        if (intent?.action == ActionPlayPause && intent.getBooleanExtra(ForkWidget.ExtraFromWidget, false)) {
+            ForkWidget.startLoading(this)
+        }
         if (intent?.getBooleanExtra(IntentExtraForegroundStart, false) == true) {
             presentation.startRequested(snapshot)
         }
@@ -101,8 +106,6 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
         when (intent?.action) {
             ActionPlayPause -> if (intent.getBooleanExtra(ForkWidget.ExtraFromWidget, false)) {
                 // Nazmo (v52): play desde el widget con la app cerrada: esperar a que se restaure la cola.
-                // Nazmo (v54): icono "cargando" al instante.
-                ForkWidget.startLoading(this)
                 scope.launch {
                     val b = bridge ?: return@launch
                     kotlinx.coroutines.withTimeoutOrNull(8_000) {

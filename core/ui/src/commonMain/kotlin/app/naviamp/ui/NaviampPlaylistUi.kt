@@ -774,9 +774,12 @@ private fun PlaylistDetailContent(
                 val baseMeta = offline?.let { offlineAvailabilityLabel(it) }
                     ?: detail.playlist.trackCount?.let { if (it == 1) "1 canción" else "$it canciones" }
                     ?: detail.playlist.subtitle
+                val cleanStatus = status?.trim()?.trimEnd('.')?.takeIf {
+                    it.isNotBlank() && !it.equals("Conectado", ignoreCase = true) && !it.equals("Connected", ignoreCase = true)
+                }
                 val metaLine = listOfNotNull(
                     baseMeta.takeIf { it.isNotBlank() },
-                    status?.trimEnd('.')?.takeIf { it.isNotBlank() },
+                    cleanStatus,
                 ).joinToString(" • ")
                 Text(
                     metaLine,
@@ -1277,7 +1280,11 @@ internal fun forkSortedTracks(tracks: List<SharedTrackRowUi>, mode: String): Lis
 /** Fork (Nazmo): dos botones, Nombre y Fecha. Pulsar = ↑; volver a pulsar = ↓. */
 @Composable
 private fun ForkPlaylistSortBar(colors: NaviampColors, mode: String, onModeChanged: (String) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 8.dp),
+    ) {
         listOf("name" to "Nombre", "date" to "Fecha").forEach { (key, label) ->
             val active = mode.startsWith(key) || (key == "date" && mode.isEmpty())
             val descending = mode == "$key-"

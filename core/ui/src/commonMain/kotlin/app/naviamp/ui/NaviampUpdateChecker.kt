@@ -30,9 +30,10 @@ data class NaviampAvailableUpdate(
     val version: String,
     val name: String,
     val releaseUrl: String,
-    /** Fork (Nazmo): descarga directa del APK (Android) y del instalador .exe (Windows). */
+    /** Fork (Nazmo): descarga directa del APK (Android), instalador .msi y portable .exe (Windows). */
     val apkUrl: String? = null,
     val windowsUrl: String? = null,
+    val windowsPortableUrl: String? = null,
 )
 
 fun interface NaviampApplicationUpdateChecker {
@@ -185,7 +186,8 @@ internal suspend fun checkForNaviampUpdate(
         name = releaseJson["name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: tag,
         releaseUrl = releaseJson["html_url"]?.jsonPrimitive?.content ?: NaviampReleasesUrl,
         apkUrl = releaseJson.forkAssetUrl(".apk"),
-        windowsUrl = releaseJson.forkAssetUrl(".exe"),
+        windowsUrl = releaseJson.forkAssetUrl(".msi") ?: releaseJson.forkAssetUrl(".exe"),
+        windowsPortableUrl = releaseJson.forkAssetUrl(".exe"),
     )
 }
 

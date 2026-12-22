@@ -1235,7 +1235,12 @@ private fun NowPlayingDetails(
                 canEmptyQueue = nowPlaying.upNext.isNotEmpty(),
                 sleepTimerLabel = nowPlaying.sleepTimer.label.resolve(),
                 canPlaySomethingNew = actions.onPlaySomethingNew != null,
-            ).forEach { action ->
+            ).filterNot {
+                // v54.1 (Nazmo): quitar opciones redundantes o sin uso del menú ⋮.
+                it.action == NaviampAction.StartTrackRadio ||
+                    it.action == NaviampAction.ChangeVisualizer ||
+                    it.action == NaviampAction.SaveQueueAsPlaylist
+            }.forEach { action ->
                 NaviampDropdownMenuItem(
                     label = action.label.resolve(),
                     icon = action.icon,
@@ -3570,8 +3575,17 @@ fun TrackPlaylistMembershipDialog(
         return
     }
     NaviampPopupPresence()
+    // v54.1 (Nazmo): al abrir manteniendo pulsado el corazón, no cerrar al soltar el dedo ni mientras carga.
+    var forkCanDismiss by remember(membership.trackId) { mutableStateOf(false) }
+    LaunchedEffect(membership.trackId) {
+        kotlinx.coroutines.delay(500L)
+        forkCanDismiss = true
+    }
     NaviampAlertDialog(
-        onDismissRequest = { if (!membership.saving) onDismissRequest() },
+        onDismissRequest = { if (forkCanDismiss && !membership.loading && !membership.saving) onDismissRequest() },
+        properties = androidx.compose.ui.window.DialogProperties(
+            dismissOnClickOutside = forkCanDismiss && !membership.loading && !membership.saving,
+        ),
         title = { Text(stringResource(Res.string.playlist_membership_title), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4562,12 +4576,12 @@ private fun ForkVolumeButton(
             iconSize = iconSize,
             onClick = { open = if (open) false else !ForkUi.menuJustDismissed() },
         )
-        // v27/v54: mismo sistema que los menús ⋮ → sale encima de todo, centrado encima del altavoz.
+        // v27/v54.1: centrado exacto encima del altavoz (ancho 52 dp = ~botón 44 dp * 1.15 en PC).
         NaviampDropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
-            offset = androidx.compose.ui.unit.DpOffset((buttonSize - 64.dp) / 2, (-4).dp),
-            modifier = Modifier.width(64.dp),
+            offset = androidx.compose.ui.unit.DpOffset(0.dp, (-6).dp),
+            modifier = Modifier.width(52.dp),
         ) {
             run {
                 val trackHeight = 150.dp
@@ -4577,9 +4591,10 @@ private fun ForkVolumeButton(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color(0xFF242424))
-                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
                 ) {
                     Text("${(clamped * 100).roundToInt()}", color = colors.primaryText, fontSize = 12.sp)
                     Box(

@@ -117,7 +117,7 @@ internal fun NaviampWindowDropdownMenu(expanded: Boolean, onDismissRequest: () -
     if (!expandedState.currentState && !expandedState.targetState) return
     val density = LocalDensity.current
     val pixelOffset = with(density) { IntOffset(offset.x.roundToPx(), offset.y.roundToPx()) }
-    val margin = with(density) { 48.dp.roundToPx() }
+    val margin = with(density) { 8.dp.roundToPx() }
     val shadowPadding = with(density) { 32.dp.roundToPx() }
     // Observe the same parent anchor as Popup, independently of the presentation surface. The
     // desktop scene-layer popup can refit to hover drawing outside its cached picture bounds.
@@ -170,8 +170,14 @@ internal fun NaviampWindowDropdownMenu(expanded: Boolean, onDismissRequest: () -
                 if (properties.dismissOnClickOutside && !menuBounds.contains(inWindow)) onDismissRequest()
             }
         }) { measurables, constraints ->
-            val menu = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
             val windowSize = IntSize(constraints.maxWidth, constraints.maxHeight)
+            // v54.1 (Nazmo): limitar la altura del menú al espacio disponible encima o debajo del botón
+            // para que nunca tape el botón ⋮ (si es muy alto, hace scroll dentro del menú).
+            val spaceAbove = (anchor.top - margin).coerceAtLeast(0)
+            val spaceBelow = (windowSize.height - anchor.bottom - margin).coerceAtLeast(0)
+            val maxMenuHeight = (maxOf(spaceAbove, spaceBelow) + shadowPadding * 2)
+                .coerceIn(shadowPadding * 2 + 120, constraints.maxHeight)
+            val menu = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = maxMenuHeight))
             val geometry = naviampMenuGeometry(anchor, windowSize, IntSize(menu.width, menu.height),
                 layoutDirection, pixelOffset, margin, shadowPadding)
             layout(windowSize.width, windowSize.height) {

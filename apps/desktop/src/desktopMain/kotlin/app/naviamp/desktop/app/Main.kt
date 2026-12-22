@@ -82,6 +82,22 @@ fun main() {
                 }
         }
         val isWindows = remember { System.getProperty("os.name").contains("Windows", ignoreCase = true) }
+        DisposableEffect(isWindows) {
+            if (isWindows) {
+                app.naviamp.ui.ForkUpdate.desktopInstaller = { msiUrl, portableUrl, onProgress, onDone ->
+                    installWindowsUpdateInBackground(
+                        msiUrl = msiUrl,
+                        portableUrl = portableUrl,
+                        onProgress = onProgress,
+                        onDone = onDone,
+                        onRequestClose = { lifecycle.requestClose(::exitApplication) },
+                    )
+                }
+            }
+            onDispose {
+                if (isWindows) app.naviamp.ui.ForkUpdate.desktopInstaller = null
+            }
+        }
         Window(
             state = windowState,
             onCloseRequest = { lifecycle.requestClose(::exitApplication) },
@@ -185,4 +201,85 @@ private fun armDesktopCrashTestIfPresent() {
     runCatching {
         Class.forName("app.naviamp.desktop.app.NaviampDesktopCrashTest").getMethod("arm").invoke(null)
     }
+}
+
+/**
+ * v54.1 (Nazmo): descarga la actualización de Windows con barra de progreso y la instala encima
+ * sin obligar a desinstalar (MSI con msiexec /passive; si es portable, lanza el nuevo portable).
+ */
+private fun installWindowsUpdateInBackground(
+    msiUrl: String?,
+    portableUrl: String?,
+    onProgress: (Int) -> Unit,
+    onDone: (String?) -> Unit,
+    onRequestClose: () -> Unit,
+) {
+    val cmd = runCatching { ProcessHandle.current().info().command().orElse("") }.getOrDefault("")
+    val isPortable = cmd.contains("\\Nazmo\\portable\\", ignoreCase = true)
+    val initialUrl = if (isPortable) (portableUrl ?: msiUrl) else (msiUrl ?: portableUrl)
+    if (initialUrl.isNullOrBlank()) {
+        onDone("No se encontró el instalador de Windows.")
+        return
+    }
+    Thread({
+        try {
+            var currentUrl: String = initialUrl
+            var conn: java.net.HttpURLConnection? = null
+            repeat(6) {
+                val c = (java.net.URI(currentUrl).toURL().openConnection() as java.net.HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 15_000
+                    readTimeout = 30_000
+                    setRequestProperty("User-Agent", "Nazmo-Updater")
+                }
+                val code = c.responseCode
+                if (code in 300..399) {
+                    val loc = c.getHeaderField("Location") ?: error("Redirección sin destino")
+                    c.disconnect()
+                    currentUrl = java.net.URI(currentUrl).resolve(loc).toString()
+                } else {
+                    conn = c
+                    return@repeat
+                }
+            }
+            val activeConn = conn ?: error("Demasiadas redirecciones")
+            if (activeConn.responseCode !in 200..299) error("HTTP ${activeConn.responseCode}")
+            val total = activeConn.contentLengthLong
+            val isMsi = currentUrl.substringBefore('?').endsWith(".msi", ignoreCase = true)
+            val ext = if (isMsi) ".msi" else ".exe"
+            val target = java.io.File(System.getProperty("java.io.tmpdir"), "nazmo-update-${System.currentTimeMillis()}$ext")
+            activeConn.inputStream.use { input ->
+                target.outputStream().use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    var readTotal = 0L
+                    var lastPct = -1
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                        readTotal += n
+                        if (total > 0) {
+                            val pct = ((readTotal * 100L) / total).toInt().coerceIn(0, 100)
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                java.awt.EventQueue.invokeLater { onProgress(pct) }
+                            }
+                        }
+                    }
+                }
+            }
+            activeConn.disconnect()
+            if (isMsi) {
+                ProcessBuilder("msiexec", "/i", target.absolutePath, "/passive").start()
+            } else {
+                ProcessBuilder(target.absolutePath).start()
+            }
+            java.awt.EventQueue.invokeLater {
+                onDone(null)
+                onRequestClose()
+            }
+        } catch (t: Throwable) {
+            java.awt.EventQueue.invokeLater { onDone(t.message ?: "Error al descargar") }
+        }
+    }, "nazmo-win-updater").apply { isDaemon = true }.start()
 }

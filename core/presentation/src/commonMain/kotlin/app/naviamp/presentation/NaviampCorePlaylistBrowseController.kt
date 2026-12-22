@@ -421,20 +421,27 @@ class NaviampCorePlaylistBrowseController(
 
     private suspend fun open(item: SharedMediaItemUi) {
         val generation = ++detailGeneration
-        mediaRegistry.updateSelectedPlaylist(null, emptyList())
-        stateStore.updateShell { shell ->
-            shell.copy(
-                albumDetail = NaviampAlbumDetailScreenUi(),
-                artistDetail = NaviampArtistDetailScreenUi(),
-                playlistDetail = shell.playlistDetail.copy(
-                    selectedPlaylist = item,
-                    detail = null,
-                    status = NaviampPlaylistStatus.Loading(item.title),
-                    genreCatalog = supplementSource.current().genreCatalog,
-                ),
-            )
+        // v54.1 (Nazmo): si la misma playlist ya está abierta (p. ej. al generar +10 en una radio),
+        // recargar en segundo plano sin pantalla negra de carga ni volver a abrir la pestaña.
+        val sameAlreadyOpen = stateStore.state.value.shell.playlistDetail.let {
+            it.selectedPlaylist?.id == item.id && it.detail != null
         }
-        navigationController.openPlaylistDetail()
+        if (!sameAlreadyOpen) {
+            mediaRegistry.updateSelectedPlaylist(null, emptyList())
+            stateStore.updateShell { shell ->
+                shell.copy(
+                    albumDetail = NaviampAlbumDetailScreenUi(),
+                    artistDetail = NaviampArtistDetailScreenUi(),
+                    playlistDetail = shell.playlistDetail.copy(
+                        selectedPlaylist = item,
+                        detail = null,
+                        status = NaviampPlaylistStatus.Loading(item.title),
+                        genreCatalog = supplementSource.current().genreCatalog,
+                    ),
+                )
+            }
+            navigationController.openPlaylistDetail()
+        }
         val provider = providerSource.current()
         if (provider == null || connectionOffline()) {
             if (publishOfflineDetail(generation, item, provider)) return

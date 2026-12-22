@@ -30,6 +30,8 @@ object ForkUpdate {
     /** v33: etiqueta de la versión instalada (para borrar su APK ya descargado). */
     val installedTag: String get() = ForkBuild.Tag
     var androidInstaller: ((url: String, onProgress: (Int) -> Unit, onDone: (String?) -> Unit) -> Unit)? = null
+    /** v54.1 (Nazmo): instalador en PC Windows (descarga con barra de progreso y actualiza encima). */
+    var desktopInstaller: ((msiUrl: String?, portableUrl: String?, onProgress: (Int) -> Unit, onDone: (String?) -> Unit) -> Unit)? = null
 
     val currentVersion: String get() = ForkBuild.versionOr("0")
 
@@ -74,8 +76,29 @@ object ForkUpdate {
             }
             return
         }
+        if (isDesktop) {
+            val dInstaller = desktopInstaller
+            if (dInstaller != null && (update.windowsUrl != null || update.windowsPortableUrl != null)) {
+                busy = true
+                progress = -1
+                status = "Descargando la versión nueva…"
+                dInstaller(update.windowsUrl, update.windowsPortableUrl, { pct ->
+                    progress = if (pct in 0..100) pct else -1
+                    status = if (pct in 0..100) "Descargando la versión nueva… $pct %" else "Descargando la versión nueva…"
+                }) { error ->
+                    busy = false
+                    progress = null
+                    if (error == null) dialogOpen = false
+                    status = error?.let { "No se pudo descargar: $it" } ?: "Actualizando Nazmo…"
+                }
+                return
+            }
+            dialogOpen = false
+            openUri(update.windowsUrl ?: update.windowsPortableUrl ?: update.releaseUrl)
+            return
+        }
         dialogOpen = false
-        openUri((if (isDesktop) update.windowsUrl else apk) ?: update.releaseUrl)
+        openUri(apk ?: update.releaseUrl)
     }
 
     private val client by lazy { KtorSharedHttpClient() }
