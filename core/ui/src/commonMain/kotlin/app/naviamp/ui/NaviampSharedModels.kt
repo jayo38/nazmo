@@ -878,6 +878,8 @@ data class NaviampSearchActions(
     val onOpenDiscoveryArtist: (app.naviamp.domain.provider.ProviderDiscoveryArtist) -> Unit = {},
     val onOpenDiscoveryAlbum: (app.naviamp.domain.provider.ProviderCatalogAlbum) -> Unit = {},
     val onOpenAurralPlaylist: (app.naviamp.domain.provider.ForkAurralPlaylist) -> Unit = {},
+    /** Fork: escuchar 30 segundos de una canción que aún no tienes. */
+    val onPreviewTrack: (ForkSearchTrackEntry.Remote) -> Unit = {},
 )
 
 enum class NaviampLibraryView {
@@ -1056,6 +1058,8 @@ data class NaviampHomeScreenUi(
     /** Fork: playlist de Aurral abierta. */
     val aurralPlaylist: ForkAurralPlaylistPageUi? = null,
     val forkRequestNotice: String? = null,
+    /** Fork: filas de Solicitudes con una acción en marcha. */
+    val forkRequestBusy: Set<String> = emptySet(),
 )
 
 data class SharedProviderDiscoveryUi(

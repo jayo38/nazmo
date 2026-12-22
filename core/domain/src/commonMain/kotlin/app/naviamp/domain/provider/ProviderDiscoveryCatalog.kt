@@ -134,6 +134,9 @@ data class ProviderDiscoveryActivity(
     /** Fork: nombre limpio de la canción y carátula, para la pantalla de Solicitudes. */
     val trackName: String? = null,
     val imageUrl: String? = null,
+    /** Fork: cuándo se pidió y si este usuario puede tocarla. */
+    val requestedAtMillis: Long? = null,
+    val canControl: Boolean = true,
 )
 data class ProviderDiscoveryActivities(
     val status: ProviderDiscoveryStatus = ProviderDiscoveryStatus.Unsupported,

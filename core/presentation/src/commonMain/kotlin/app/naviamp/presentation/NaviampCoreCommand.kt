@@ -212,6 +212,10 @@ sealed interface NaviampCoreCommand {
         data class Preview(val trackKey: String) : ForkPlaylist
         data object Save : ForkPlaylist
         data class PlayRequested(val title: String, val artistName: String) : ForkPlaylist
+        /** Escuchar una muestra suelta (Buscar) o un archivo en revisión (Solicitudes). */
+        data class PreviewSample(val previewId: String, val title: String, val artistName: String, val imageUrl: String?) : ForkPlaylist
+        data class RequestAction(val rowId: String, val jobIds: List<String>,
+            val action: app.naviamp.domain.provider.ForkRequestAction) : ForkPlaylist
     }
 
     sealed interface Home : NaviampCoreCommand {

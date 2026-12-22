@@ -15,7 +15,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,6 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.naviamp.domain.provider.ForkAurralPreview
+import app.naviamp.domain.provider.ForkRequestAction
 import app.naviamp.domain.provider.ProviderDiscoveryStatus
 
 internal val ForkStateGreen = Color(0xFF1ED760)
@@ -127,12 +132,16 @@ internal fun ForkPlaylistStyleRow(
 internal fun ForkAurralRequestsPage(
     discovery: SharedProviderDiscoveryUi,
     notice: String?,
+    busy: Set<String>,
     colors: NaviampColors,
     actions: NaviampHomeActions,
 ) {
-    val rows = remember(discovery.acquisitions, discovery.requestActivity) {
+    val allRows = remember(discovery.acquisitions, discovery.requestActivity) {
         forkRequestRows(discovery.acquisitions, discovery.requestActivity.items)
     }
+    var limit by remember { mutableStateOf(ForkRequestLimit.read()) }
+    val rows = allRows.take(limit)
+    val openWeb = { actions.onDiscoveryRequestsExternal(discovery.sourceId, discovery.sourceGeneration) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             ForkHeaderIcon(NaviampIcons.Back, "Atrás", colors, onClick = actions.onDiscoveryRequestsDismiss)
@@ -140,6 +149,20 @@ internal fun ForkAurralRequestsPage(
             if (discovery.requestsLoading) Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
                 CircularProgressIndicator(color = colors.secondaryText, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
             } else ForkHeaderIcon(NaviampIcons.Refresh, "Actualizar", colors, onClick = actions.onDiscoveryRequestsRefresh)
+            Box {
+                var open by remember { mutableStateOf(false) }
+                ForkHeaderIcon(NaviampTransportIcons.MoreVertical, "Más opciones", colors) { open = true }
+                NaviampDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    ForkRequestLimit.Options.forEach { option ->
+                        NaviampDropdownMenuItem("Mostrar $option", NaviampIcons.Check.takeIf { option == limit }, selected = option == limit) {
+                            open = false
+                            limit = option
+                            ForkRequestLimit.write(option)
+                        }
+                    }
+                    NaviampDropdownMenuItem("Abrir en Aurral", NaviampIcons.ExternalLink) { open = false; openWeb() }
+                }
+            }
         }
         val message = when {
             notice != null -> notice
@@ -163,9 +186,44 @@ internal fun ForkAurralRequestsPage(
                     mediaKind = SharedMediaItemKind.Album,
                     colors = colors,
                     onClick = if (playable) ({ actions.forkPlaylist.onPlayRequested(row.title, row.artistName) }) else null,
-                    trailing = { ForkRequestStateIcon(row.state, colors) },
+                    trailing = { ForkRequestRowState(row, row.id in busy, colors, actions.forkPlaylist, openWeb) },
                 )
             }
+        }
+    }
+}
+
+/** El icono de estado. La X y el aviso amarillo se pulsan para arreglarlo. */
+@Composable
+private fun ForkRequestRowState(
+    row: ForkRequestRowUi,
+    busy: Boolean,
+    colors: NaviampColors,
+    actions: ForkAurralPlaylistActions,
+    openWeb: () -> Unit,
+) {
+    val fixable = row.state == ForkAurralRequestVisualState.Failed || row.state == ForkAurralRequestVisualState.Review
+    if (busy || !fixable) {
+        ForkRequestStateIcon(if (busy) ForkAurralRequestVisualState.Downloading else row.state, colors)
+        return
+    }
+    var open by remember(row.id) { mutableStateOf(false) }
+    val run: (ForkRequestAction) -> Unit = { action -> open = false; actions.onRequestAction(row.id, row.jobIds, action) }
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp).forkSoftClick { open = true }) {
+        ForkRequestStateIcon(row.state, colors)
+        NaviampDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (row.canRetry) NaviampDropdownMenuItem("Reintentar", NaviampIcons.Refresh) { run(ForkRequestAction.Retry) }
+            if (row.canReview) {
+                val previewId = ForkAurralPreview.review(row.jobIds.first())
+                val playing = LocalForkSamplePlayback.current.forkSampleState(previewId) == ForkSampleState.Playing
+                NaviampDropdownMenuItem(if (playing) "Parar" else "Escuchar lo que ha encontrado",
+                    if (playing) NaviampTransportIcons.Pause else NaviampTransportIcons.Play) {
+                    actions.onPreviewSample(previewId, row.title, row.artistName, row.imageUrl)
+                }
+                NaviampDropdownMenuItem("Me vale, guardar", NaviampIcons.Check) { run(ForkRequestAction.Keep) }
+                NaviampDropdownMenuItem("No es esta, buscar otra", NaviampIcons.Refresh) { run(ForkRequestAction.FindAnother) }
+            }
+            NaviampDropdownMenuItem("Ver en Aurral", NaviampIcons.ExternalLink) { open = false; openWeb() }
         }
     }
 }

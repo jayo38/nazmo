@@ -2,6 +2,8 @@ package app.naviamp.provider.aurral
 
 import app.naviamp.domain.provider.*
 import app.naviamp.provider.navidrome.*
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
 import kotlin.test.*
 
@@ -28,6 +30,7 @@ class ForkAurralPlaylistsClientTest {
         }
         override suspend fun postJson(url: String, body: String, headers: Map<String, String>): String {
             if (url.endsWith("/auth/login")) return """{"token":"token","expiresAt":999999999,"user":{"permissions":$permissions}}"""
+            if ("/rejected/" in url) throw NavidromeHttpException(409)
             posts += url
             return """{"playlistId":"77","name":"Daily Mix 1","alreadyAdded":false}"""
         }
@@ -64,11 +67,51 @@ class ForkAurralPlaylistsClientTest {
         val playlist = ForkAurralPlaylist("mix", "daily-1", "Daily Mix 1")
         val detail = client.forkPlaylistDetail(playlist)
         assertEquals(listOf("Tema", "Otro"), detail.tracks.map { it.title })
-        assertEquals(listOf("42", null), detail.tracks.map { it.previewId?.value })
+        assertEquals(listOf("42", ForkAurralPreview.song("Grupo", "Otro")), detail.tracks.map { it.previewId })
         assertTrue(assertNotNull(detail.tracks.first().imageUrl).contains("/cover?artistName="))
         assertTrue(detail.canSave && detail.canRequest)
         assertEquals(ProviderDiscoveryOperationStatus.Saved, client.forkSavePlaylist(playlist))
         assertEquals("$base/api/discover/playlists/mix/daily-1/library", http.posts.single())
+    }
+
+    @Test fun retryAndReviewUseTheirRoutesAndKeepGoingAfterOneRejection() = runTest {
+        val http = Http(); val client = client(http)
+        assertEquals(ProviderDiscoveryOperationStatus.Queued, client.forkRequestAction(listOf("job-1", "job-1", "rejected"), ForkRequestAction.Retry))
+        assertEquals(ProviderDiscoveryOperationStatus.Queued, client.forkRequestAction(listOf("c"), ForkRequestAction.Keep))
+        assertEquals(ProviderDiscoveryOperationStatus.Queued, client.forkRequestAction(listOf("c"), ForkRequestAction.FindAnother))
+        assertEquals(listOf("job-1/retry", "c/approve", "c/deny").map { "$base/api/playlists/jobs/$it" }, http.posts)
+        assertEquals(ProviderDiscoveryOperationStatus.Unavailable, client.forkRequestAction(listOf("rejected"), ForkRequestAction.Retry))
+    }
+
+    @Test fun searchedPreviewStreamsWithTheSessionWhichNeverReachesTheAudioHost() = runTest {
+        val seen = mutableListOf<io.ktor.client.request.HttpRequestData>()
+        val ktor = io.ktor.client.HttpClient(io.ktor.client.engine.mock.MockEngine { request ->
+            seen += request
+            val json = headersOf(HttpHeaders.ContentType, "application/json")
+            when {
+                request.url.host == "audio.test" -> respond(byteArrayOf(1, 2, 3), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "audio/x-m4a"))
+                request.url.encodedPath.endsWith("/bootstrap") -> respond("""{"api":{"version":2}}""", HttpStatusCode.OK, json)
+                request.url.encodedPath.endsWith("/login") -> respond("""{"token":"token","expiresAt":9999999999999,"user":{}}""", HttpStatusCode.OK, json)
+                else -> respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://audio.test/clip.m4a"))
+            }
+        })
+        try {
+            val provider = companionProvider(object : app.naviamp.domain.provider.MediaProvider by NavidromeProvider(
+                NavidromeConnection.fromPassword(baseUrl = "https://music.test", username = "u", password = "p")) {},
+                app.naviamp.domain.source.AurralCompanion(enabled = true, baseUrl = base, username = "u", password = "p"), KtorNavidromeHttpClient(ktor))
+            val samples = assertNotNull(provider.discoveryPreviewProvider)
+            val id = ForkAurralPreview.song("Buhos & Co", "Niebla?", 200000)
+            var bytes = 0
+            assertTrue(samples.streamTrackBytes(app.naviamp.domain.StreamRequest(app.naviamp.domain.TrackId(DiscoveryPreviewTrackPrefix + id),
+                app.naviamp.domain.StreamQuality.Original), null, false, {}, { _, count -> bytes += count }))
+            assertEquals(3, bytes)
+            val search = seen.single { it.url.encodedPath.endsWith("/deezer/preview") }
+            assertEquals("Buhos & Co", search.url.parameters["artist"])
+            assertEquals("Niebla?", search.url.parameters["track"])
+            assertEquals("200000", search.url.parameters["durationMs"])
+            assertEquals("Bearer token", search.headers[HttpHeaders.Authorization])
+            assertNull(seen.last().headers[HttpHeaders.Authorization])
+        } finally { ktor.close() }
     }
 
     @Test fun missingPermissionOrOldServerNeverBreaksTheScreen() = runTest {

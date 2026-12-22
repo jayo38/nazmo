@@ -137,6 +137,10 @@ object ForkCloud {
 
     fun isKept(playlistId: String): Boolean = kept[playlistId]?.second == true
 
+    /** v60: AudioMuse vuelve a crear "Sonic Fingerprint" con otro id cada vez; se reconoce por el nombre. */
+    fun isAudioMuseFingerprint(name: String): Boolean =
+        "sonicfingerprint" in name.lowercase().filter { it.isLetter() }
+
     /** Las radios solo salen en Tu biblioteca si las has guardado. */
     fun showInLibrary(playlistId: String): Boolean =
         !isDeleted(playlistId) && (playlistId !in radios || isKept(playlistId))

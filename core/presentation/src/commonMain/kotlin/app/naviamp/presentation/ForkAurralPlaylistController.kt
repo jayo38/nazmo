@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 
 /** Página de una playlist de Aurral: qué canciones ya tienes, escucharla, pedir las que faltan o añadirla entera. */
 class ForkAurralPlaylistController(
@@ -76,7 +77,18 @@ class ForkAurralPlaylistController(
                     NaviampCoreImmediateCommandResult.Deferred
                 }
             }
+            is NaviampCoreCommand.ForkPlaylist.RequestAction -> {
+                val home = stateStore.state.value.shell.home
+                if (fork.jobIds.isEmpty() || fork.rowId in home.forkRequestBusy) NaviampCoreImmediateCommandResult.Handled()
+                else {
+                    stopSample()
+                    stateStore.updateShell { it.copy(home = it.home.copy(forkRequestNotice = null,
+                        forkRequestBusy = it.home.forkRequestBusy + fork.rowId)) }
+                    NaviampCoreImmediateCommandResult.Deferred
+                }
+            }
             is NaviampCoreCommand.ForkPlaylist.Preview,
+            is NaviampCoreCommand.ForkPlaylist.PreviewSample,
             is NaviampCoreCommand.ForkPlaylist.PlayRequested,
             -> NaviampCoreImmediateCommandResult.Deferred
         }
@@ -89,9 +101,12 @@ class ForkAurralPlaylistController(
             NaviampCoreCommand.ForkPlaylist.Save -> save()
             is NaviampCoreCommand.ForkPlaylist.Preview -> page()?.tracks?.firstOrNull { it.key == command.trackKey }?.let { track ->
                 track.previewId?.let {
-                    playSample(ProviderDiscoverySample(it.value, track.title, track.albumTitle, track.imageUrl).playbackTrack(track.artistName))
+                    playSample(ProviderDiscoverySample(it, track.title, track.albumTitle, track.imageUrl).playbackTrack(track.artistName))
                 }
             }
+            is NaviampCoreCommand.ForkPlaylist.PreviewSample ->
+                playSample(ProviderDiscoverySample(command.previewId, command.title, null, command.imageUrl).playbackTrack(command.artistName))
+            is NaviampCoreCommand.ForkPlaylist.RequestAction -> requestAction(command)
             is NaviampCoreCommand.ForkPlaylist.PlayRequested -> playRequested(command.title, command.artistName)
             else -> return null
         }
@@ -109,6 +124,16 @@ class ForkAurralPlaylistController(
             ForkAurralPlaylistDetail(ProviderDiscoveryStatus.Unavailable)
         }
         if (active != generation) return
+        // Aurral ha dejado de responder: la sección de Inicio se quita hasta la próxima recarga.
+        if (detail.status == ProviderDiscoveryStatus.Unavailable && discovery != null) {
+            val alive = try { discovery.forkPlaylistsForYou().status == ProviderDiscoveryStatus.Ready } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                false
+            }
+            if (active != generation) return
+            if (!alive) stateStore.updateShell { shell -> shell.copy(home = shell.home.copy(
+                providerDiscovery = shell.home.providerDiscovery?.copy(forYouPlaylists = emptyList()))) }
+        }
         update {
             ForkUnifiedSearch.applyAcquisitions(it.copy(
                 playlist = detail.playlist ?: playlist,
@@ -172,6 +197,33 @@ class ForkAurralPlaylistController(
         }) }
     }
 
+    private suspend fun requestAction(command: NaviampCoreCommand.ForkPlaylist.RequestAction) {
+        val provider = providerSource.current()
+        try {
+            val status = try {
+                provider?.discovery?.forkRequestAction(command.jobIds, command.action) ?: ProviderDiscoveryOperationStatus.Unavailable
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ProviderDiscoveryOperationStatus.Unavailable
+            }
+            if (provider == null || !providerSource.isCurrent(provider)) return
+            stateStore.updateShell { it.copy(home = it.home.copy(forkRequestNotice = when (status) {
+                ProviderDiscoveryOperationStatus.Queued -> null
+                ProviderDiscoveryOperationStatus.Forbidden -> "Tu usuario de Aurral no tiene permiso para esto"
+                else -> "Aurral no ha podido hacerlo. Prueba en su web"
+            })) }
+            bridge.forkRefreshRequests()
+        } finally {
+            stateStore.updateShell { it.copy(home = it.home.copy(forkRequestBusy = it.home.forkRequestBusy - command.rowId)) }
+        }
+        // El servidor tarda en moverla de estado: mirar un par de veces más mientras sigues en la pantalla.
+        repeat(3) {
+            delay(RequestRecheckMillis)
+            if (stateStore.state.value.shell.home.providerDiscovery?.requestsOpen != true || !providerSource.isCurrent(provider)) return
+            bridge.forkRefreshRequests()
+        }
+    }
+
     private suspend fun playRequested(title: String, artistName: String) {
         val provider = providerSource.current() ?: return
         val track = find(provider, title, artistName)
@@ -186,6 +238,7 @@ class ForkAurralPlaylistController(
 
     internal companion object {
         private const val SearchLimit = 10
+        private const val RequestRecheckMillis = 8_000L
         private val Parentheses = Regex("""\s*[\(\[].*?[\)\]]""")
         private val ArtistSeparators = Regex("""\s*(?:,|;|&|/| feat\.? | ft\.? | con | x )\s*""", RegexOption.IGNORE_CASE)
 

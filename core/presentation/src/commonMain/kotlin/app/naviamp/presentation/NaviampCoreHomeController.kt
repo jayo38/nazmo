@@ -349,14 +349,20 @@ class NaviampCoreHomeController(
                 if (error is CancellationException) throw error
                 null
             }
-            if (forYou != null && forYou.status == ProviderDiscoveryStatus.Ready &&
+            if (forYou != null &&
                 generation == refreshGeneration && feedGeneration == discoveryFeedGeneration &&
                 providerSource.isCurrentDiscovery(provider)
             ) {
                 stateStore.updateShell { shell -> shell.copy(home = shell.home.copy(
-                    providerDiscovery = shell.home.providerDiscovery?.copy(forYouPlaylists = forYou.playlists),
+                    providerDiscovery = shell.home.providerDiscovery?.copy(
+                        forYouPlaylists = if (forYou.status == ProviderDiscoveryStatus.Ready) forYou.playlists else emptyList()),
                 )) }
             }
+        } else {
+            // Sin conexión con Aurral la sección desaparece: sus playlists no se podrían abrir.
+            stateStore.updateShell { shell -> shell.copy(home = shell.home.copy(
+                providerDiscovery = shell.home.providerDiscovery?.copy(forYouPlaylists = emptyList()),
+            )) }
         }
     }
 

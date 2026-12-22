@@ -1335,7 +1335,7 @@ fun SharedHomeRoute(
 ) {
     val collectionScrollState = remember(home.collectionPage?.section?.id) { ScrollState(0) }
     home.providerDiscovery?.takeIf { it.requestsOpen }?.let {
-        ForkAurralRequestsPage(it, home.forkRequestNotice, colors, actions)
+        ForkAurralRequestsPage(it, home.forkRequestNotice, home.forkRequestBusy, colors, actions)
         return
     }
     home.aurralPlaylist?.let {
@@ -1759,13 +1759,15 @@ fun NaviampSearchContent(
                             item = entry,
                             colors = colors,
                             onRequest = { actions.onRequestTrack(entry) },
+                            onPreview = { actions.onPreviewTrack(entry) },
                         )
                     }
                 }
             }
             // Fork (v59): en Buscar solo canciones y playlists; ni artistas ni álbumes.
             if (results.playlists.isNotEmpty()) {
-                ForkAccentSectionHeader(stringResource(Res.string.playlists_title), colors)
+                // "playlists_title" es "Tu biblioteca" en Nazmo: aquí confundía.
+                ForkAccentSectionHeader("Playlists", colors)
                 results.playlists.forEach { entry ->
                     when (entry) {
                         is ForkSearchPlaylistEntry.Local -> ForkPlaylistStyleRow(

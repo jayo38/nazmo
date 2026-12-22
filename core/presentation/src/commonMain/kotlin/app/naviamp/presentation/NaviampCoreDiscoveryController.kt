@@ -498,6 +498,8 @@ class NaviampCoreDiscoveryController(
         openCatalogAlbum(album, callShowPage = false)
     }
 
+    override suspend fun forkRefreshRequests() { refreshAcquisitions() }
+
     suspend fun refreshAcquisitions(): DiscoveryAcquisitionSnapshot? {
         bindSource()
         val provider = providerSource.current() ?: return null

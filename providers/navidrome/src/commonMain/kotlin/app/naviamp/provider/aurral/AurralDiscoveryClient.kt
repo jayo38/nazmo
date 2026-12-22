@@ -288,7 +288,11 @@ internal class AurralDiscoveryClient(
                 trackName = item.text("trackName")?.takeIf(String::isNotBlank),
                 imageUrl = item.text("albumMbid")?.takeIf(MusicBrainzId::matches)?.let {
                     lazyReleaseCoverUrl(it, item.text("artistName").orEmpty(), item.text("albumName").orEmpty())
-                })
+                },
+                requestedAtMillis = item.text("requestedAt")?.let { at ->
+                    runCatching { kotlin.time.Instant.parse(at).toEpochMilliseconds() }.getOrNull()
+                },
+                canControl = item.flag("canControl") != false)
         })
     }
 
@@ -498,7 +502,9 @@ internal class AurralDiscoveryClient(
                         albumTitle = album, albumMbid = albumMbid,
                         durationMillis = (track["durationMs"] as? JsonPrimitive)?.doubleOrNull?.toLong()?.takeIf { it > 0L },
                         previewId = track.text("preview_url")?.let { ForkPreviewPath.find(it)?.groupValues?.get(1) }
-                            ?.takeIf { it.toLongOrNull()?.let { id -> id > 0 } == true }?.let(::DiscoveryDeezerPreviewId),
+                            ?.takeIf { it.toLongOrNull()?.let { id -> id > 0 } == true }
+                            ?: ForkAurralPreview.song(artist, title,
+                                (track["durationMs"] as? JsonPrimitive)?.doubleOrNull?.toLong()?.takeIf { it > 0L }),
                         imageUrl = track.text("artworkUrl")?.takeIf(String::isNotBlank)?.let { url ->
                             if (albumMbid != null) releaseCoverUrl(albumMbid, url, artist, album.orEmpty()) else imageUrl(url)
                         },
@@ -550,6 +556,47 @@ internal class AurralDiscoveryClient(
                 )
             }
         }
+
+    /** Un 409 ("ya no se puede reintentar") en una de las descargas no debe tapar que las demás sí entraron. */
+    override suspend fun forkRequestAction(jobIds: List<String>, action: ForkRequestAction): ProviderDiscoveryOperationStatus =
+        mutationMutex.withLock { nativeCall({ when (it) {
+            ProviderDiscoveryStatus.Forbidden -> ProviderDiscoveryOperationStatus.Forbidden
+            ProviderDiscoveryStatus.Unsupported -> ProviderDiscoveryOperationStatus.Unsupported
+            else -> ProviderDiscoveryOperationStatus.Unavailable
+        } }) {
+            val route = when (action) {
+                ForkRequestAction.Retry -> "retry"
+                ForkRequestAction.Keep -> "approve"
+                ForkRequestAction.FindAnother -> "deny"
+            }
+            var done = 0
+            var failure: NavidromeHttpException? = null
+            jobIds.distinct().filter(String::isNotBlank).take(50).forEach { id ->
+                try {
+                    http.postJson("$base/api/playlists/jobs/${id.urlEncode()}/$route", "{}", authorizedHeaders())
+                    done++
+                } catch (error: NavidromeHttpException) {
+                    failure = error
+                }
+            }
+            if (done == 0) throw failure ?: NavidromeHttpException(409)
+            ProviderDiscoveryOperationStatus.Queued
+        } }
+
+    /** Audio de una muestra por búsqueda o de un archivo en revisión. La sesión va en la cabecera; al redirigir a otro servidor se quita. */
+    suspend fun forkPreviewStream(id: String, rangeHeader: String?, headOnly: Boolean,
+        onResponse: suspend (ProviderMediaByteResponse) -> Unit,
+        writeChunk: suspend (ByteArray, Int) -> Unit,
+    ): Boolean {
+        val path = ForkAurralPreview.reviewJob(id)?.let { "/api/playlists/staging-stream/${it.urlEncode()}" }
+            ?: ForkAurralPreview.songParts(id)?.let { (artist, title, duration) ->
+                "/api/deezer/preview?artist=${artist.urlEncode()}&track=${title.urlEncode()}" +
+                    duration?.let { "&durationMs=$it" }.orEmpty()
+            } ?: return false
+        return nativeCall({ false }) {
+            http.stream("$base$path", authorizedHeaders() + listOfNotNull(rangeHeader?.let { "Range" to it }), headOnly, onResponse, writeChunk)
+        }
+    }
 
     private fun ForkAurralPlaylist.forkPath() = "/api/discover/playlists/${provider.urlEncode()}/${id.urlEncode()}"
     private fun JsonObject.forkPlaylistCards(field: String): List<ForkAurralPlaylist> = array(field).orEmpty()

@@ -13,6 +13,33 @@ data class ForkAurralPlaylist(
     val key: String get() = "$provider:$id"
 }
 
+/** Muestras que no tienen número de Deezer: Aurral las busca por artista y título. También el archivo que espera tu revisión. */
+object ForkAurralPreview {
+    private const val Song = "song:"
+    private const val Review = "review:"
+    private const val Separator = '\u001F'
+
+    fun song(artistName: String, title: String, durationMillis: Long? = null): String =
+        Song + listOf(artistName, title, durationMillis?.toString().orEmpty()).joinToString(Separator.toString()) { it.replace(Separator, ' ') }
+
+    fun review(jobId: String): String = Review + jobId
+
+    fun handles(id: String): Boolean = id.startsWith(Song) || id.startsWith(Review)
+
+    fun reviewJob(id: String): String? = id.takeIf { it.startsWith(Review) }?.removePrefix(Review)?.takeIf { it.isNotBlank() }
+
+    /** Artista, título y duración. */
+    fun songParts(id: String): Triple<String, String, Long?>? {
+        if (!id.startsWith(Song)) return null
+        val parts = id.removePrefix(Song).split(Separator)
+        if (parts.size != 3 || parts[0].isBlank() || parts[1].isBlank()) return null
+        return Triple(parts[0], parts[1], parts[2].toLongOrNull())
+    }
+}
+
+/** Lo que se puede hacer con una descarga desde Solicitudes. */
+enum class ForkRequestAction { Retry, Keep, FindAnother }
+
 data class ForkAurralPlaylistTrack(
     val key: String,
     val title: String,
@@ -22,7 +49,8 @@ data class ForkAurralPlaylistTrack(
     val albumTitle: String? = null,
     val albumMbid: String? = null,
     val durationMillis: Long? = null,
-    val previewId: DiscoveryDeezerPreviewId? = null,
+    /** Id de la muestra: el número de Deezer si viene, o una búsqueda por artista y título ([ForkAurralPreview]). */
+    val previewId: String? = null,
     val imageUrl: String? = null,
 )
 

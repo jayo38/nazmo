@@ -155,6 +155,7 @@ fun createNaviampCoreActions(
             onOpenDiscoveryArtist = { send(NaviampCoreCommand.Search.OpenDiscoveryArtist(it)) },
             onOpenDiscoveryAlbum = { send(NaviampCoreCommand.Search.OpenDiscoveryAlbum(it)) },
             onOpenAurralPlaylist = { send(NaviampCoreCommand.ForkPlaylist.Open(it)) },
+            onPreviewTrack = { send(NaviampCoreCommand.ForkPlaylist.PreviewSample(it.previewId, it.title, it.artistName, it.coverArtUrl)) },
         ),
         artistMixActions = SharedArtistMixBuilderActions(
             onQueryChanged = { send(NaviampCoreCommand.MixBuilder.Artist(NaviampCoreCommand.ArtistAction.ChangeQuery(it))) },
@@ -330,6 +331,8 @@ fun createNaviampCoreActions(
                 onPreview = { send(NaviampCoreCommand.ForkPlaylist.Preview(it)) },
                 onSave = { send(NaviampCoreCommand.ForkPlaylist.Save) },
                 onPlayRequested = { title, artist -> send(NaviampCoreCommand.ForkPlaylist.PlayRequested(title, artist)) },
+                onPreviewSample = { id, title, artist, image -> send(NaviampCoreCommand.ForkPlaylist.PreviewSample(id, title, artist, image)) },
+                onRequestAction = { row, jobs, action -> send(NaviampCoreCommand.ForkPlaylist.RequestAction(row, jobs, action)) },
             ),
             onDiscoveryLibraryArtist = { send(NaviampCoreCommand.Home.OpenDiscoveryLibraryArtist(it)) },
             onFavoriteArtistSortChanged = { send(NaviampCoreCommand.Settings.ChangeFavoriteArtistSort(it)) },

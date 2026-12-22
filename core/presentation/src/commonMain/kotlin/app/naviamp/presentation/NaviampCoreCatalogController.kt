@@ -51,6 +51,8 @@ interface ForkCatalogDiscoveryBridge {
     suspend fun requestSearchAlbum(item: ForkSearchAlbumEntry.Remote): ProviderDiscoveryOperation
     suspend fun openDiscoveryArtist(artist: ProviderDiscoveryArtist)
     suspend fun openDiscoveryAlbum(album: ProviderCatalogAlbum)
+    /** Fork: vuelve a leer Solicitudes del servidor. */
+    suspend fun forkRefreshRequests() {}
 }
 
 /** Owns Search and Library state, provider transactions, paging, and stale-result rejection. */

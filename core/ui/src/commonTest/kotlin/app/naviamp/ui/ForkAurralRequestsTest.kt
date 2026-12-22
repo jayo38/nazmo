@@ -43,6 +43,34 @@ class ForkAurralRequestsTest {
         assertEquals(rows.size, rows.map { it.id }.toSet().size)
     }
 
+    @Test fun newestIsFirstAndOnlyFixableRowsOfferActions() {
+        fun activity(id: String, status: String, at: Long, control: Boolean = true, job: String? = id) = ProviderDiscoveryActivity(id, status,
+            job?.let { ProviderDiscoveryRequestIdentity(jobIds = listOf(DiscoveryJobId(it))) }, artistName = "A", kind = "track_download",
+            trackName = id, requestedAtMillis = at, canControl = control)
+        val rows = forkRequestRows(listOf(record("mine", "Mía", DiscoveryAcquisitionPhase.Queued, at = 20L)), listOf(
+            activity("failed", "failed", 10L), activity("blocked", "blocked", 30L),
+            activity("ajena", "failed", 5L, control = false), activity("sin", "failed", 4L, job = null)))
+        assertEquals(listOf("blocked", "Mía", "failed", "ajena", "sin"), rows.map { it.title })
+        assertEquals(listOf("failed"), rows.filter { it.canRetry }.map { it.title })
+        assertEquals(listOf("blocked"), rows.filter { it.canReview }.map { it.title })
+    }
+
+    @Test fun sampleStateBelongsOnlyToItsOwnRow() {
+        val id = ForkAurralPreview.song("A", "B")
+        val playing = DiscoverySamplePlaybackUi(DiscoveryPreviewTrackPrefix + id, playing = true)
+        assertEquals(ForkSampleState.Playing, playing.forkSampleState(id))
+        assertEquals(ForkSampleState.Idle, playing.forkSampleState(ForkAurralPreview.song("A", "C")))
+        assertEquals(ForkSampleState.Failed, playing.copy(playing = false, failed = true).forkSampleState(id))
+        assertEquals(ForkSampleState.Loading, playing.copy(playing = false, canToggle = false).forkSampleState(id))
+    }
+
+    @Test fun audioMuseFingerprintIsRecognisedByName() {
+        val cloud = app.naviamp.domain.settings.ForkCloud
+        assertTrue(cloud.isAudioMuseFingerprint("Sonic Fingerprint (by AudioMuse-AI)"))
+        assertTrue(cloud.isAudioMuseFingerprint("sonic_fingerprint_automatic"))
+        assertTrue(!cloud.isAudioMuseFingerprint("Sonic Youth"))
+    }
+
     @Test fun knownMixNamesAreShownInSpanish() {
         fun name(value: String, provider: String = "mix") = ForkAurralPlaylist(provider, "1", value).spanishName()
         assertEquals("Nuevo para ti", name("New to You", "discovery"))

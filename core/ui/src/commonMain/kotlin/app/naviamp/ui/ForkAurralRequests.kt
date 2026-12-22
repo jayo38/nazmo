@@ -14,7 +14,25 @@ data class ForkRequestRowUi(
     val imageUrl: String?,
     val state: ForkAurralRequestVisualState,
     val isTrack: Boolean,
-)
+    val atMillis: Long = 0L,
+    /** Descargas del servidor detrás de la fila; vacío si no se puede actuar desde aquí. */
+    val jobIds: List<String> = emptyList(),
+    /** El archivo está descargado y espera que digas si vale. */
+    val awaitingReview: Boolean = false,
+) {
+    val canRetry: Boolean get() = state == ForkAurralRequestVisualState.Failed && jobIds.isNotEmpty()
+    val canReview: Boolean get() = state == ForkAurralRequestVisualState.Review && awaitingReview && jobIds.isNotEmpty()
+}
+
+/** Cuántas solicitudes se ven; se recuerda en el dispositivo. */
+internal object ForkRequestLimit {
+    val Options = listOf(10, 30, 50, 100)
+    private const val Default = 30
+    private const val Key = "naviamp.fork.aurral_requests_limit"
+
+    fun read(): Int = app.naviamp.domain.settings.ForkPrefs.read(Key)?.toIntOrNull()?.takeIf { it in Options } ?: Default
+    fun write(value: Int) = app.naviamp.domain.settings.ForkPrefs.write(Key, value.toString())
+}
 
 fun forkRequestVisualState(phase: DiscoveryAcquisitionPhase): ForkAurralRequestVisualState = when (phase) {
     DiscoveryAcquisitionPhase.Available,
@@ -70,6 +88,10 @@ internal fun forkRequestRows(
             imageUrl = server?.imageUrl,
             state = state,
             isTrack = !record.albumRequest,
+            atMillis = maxOf(record.createdAtMillis, server?.requestedAtMillis ?: 0L),
+            jobIds = if (server?.canControl == false) emptyList()
+                else (server?.identity ?: record.operation.identity)?.jobIds.orEmpty().map { it.value },
+            awaitingReview = server?.status == "blocked",
         )
     }
     val server = pending.map { item ->
@@ -81,10 +103,13 @@ internal fun forkRequestRows(
             imageUrl = item.imageUrl,
             state = forkRequestVisualState(acquisitionPhase(item.status)),
             isTrack = item.trackName != null,
+            atMillis = item.requestedAtMillis ?: 0L,
+            jobIds = if (item.canControl) item.identity?.jobIds.orEmpty().map { it.value } else emptyList(),
+            awaitingReview = item.status == "blocked",
         )
     }
     // Un id repetido por el servidor cerraría la app al pintar la lista.
-    return (mine + server).distinctBy { it.id }
+    return (mine + server).distinctBy { it.id }.sortedByDescending { it.atMillis }
 }
 
 private fun ProviderDiscoveryActivity.displayTitle(): String? = trackName ?: title?.takeIf { it.isNotBlank() }

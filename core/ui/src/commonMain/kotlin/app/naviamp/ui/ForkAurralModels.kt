@@ -49,6 +49,8 @@ data class ForkAurralPlaylistActions(
     val onSave: () -> Unit = {},
     /** Escuchar una canción ya descargada desde Solicitudes. */
     val onPlayRequested: (title: String, artistName: String) -> Unit = { _, _ -> },
+    val onPreviewSample: (previewId: String, title: String, artistName: String, imageUrl: String?) -> Unit = { _, _, _, _ -> },
+    val onRequestAction: (rowId: String, jobIds: List<String>, action: app.naviamp.domain.provider.ForkRequestAction) -> Unit = { _, _, _ -> },
 )
 
 sealed interface ForkSearchPlaylistEntry {
@@ -79,6 +81,7 @@ sealed interface ForkSearchTrackEntry {
         val requestState: ForkAurralRequestVisualState = ForkAurralRequestVisualState.Idle,
     ) : ForkSearchTrackEntry {
         override val id: String get() = "remote:$key"
+        val previewId: String get() = app.naviamp.domain.provider.ForkAurralPreview.song(artistName, title, durationMillis)
     }
 }
 

@@ -1,3 +1,9 @@
+## Nazmo 60 (v2.13.4-nz.060)
+- Escucha 30 segundos de las canciones de Aurral antes de pedirlas
+- Playlists de Aurral con su logo y el mismo aspecto que las tuyas
+- Solicitudes: reintentar, revisar y elegir cuántas ver
+- Biblioteca sin «Sonic Fingerprint»
+
 ## Nazmo 59 (v2.13.4-nz.059)
 - Inicio: playlists que te podrían gustar, abajo del todo (adiós a artistas y tendencias)
 - Buscar: solo canciones y playlists

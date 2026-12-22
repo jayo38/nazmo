@@ -134,8 +134,10 @@ internal fun ForkSearchRemoteTrackRow(
     colors: NaviampColors,
     onRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    onPreview: () -> Unit = {},
 ) {
-    val subtitle = listOfNotNull(
+    val sample = LocalForkSamplePlayback.current.forkSampleState(item.previewId)
+    val subtitle = if (sample == ForkSampleState.Failed) "No hay prueba de esta canción" else listOfNotNull(
         item.artistName.takeIf { it.isNotBlank() },
         item.albumTitle?.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
@@ -146,6 +148,7 @@ internal fun ForkSearchRemoteTrackRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(5.dp))
             .background(Color.Black.copy(alpha = 0.12f))
+            .forkSoftClick(onClick = onPreview)
             .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
         Box(modifier = Modifier.size(44.dp)) {
@@ -158,11 +161,12 @@ internal fun ForkSearchRemoteTrackRow(
                 diagnosticLabel = item.title,
             )
             ForkAurralCornerBadge(colors, Modifier.align(Alignment.BottomEnd).padding(2.dp))
+            ForkSampleOverlay(sample, 44.dp, 5.dp)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 text = naviampMediaText(item.title),
-                color = colors.primaryText,
+                color = if (sample == ForkSampleState.Playing) colors.accent else colors.primaryText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,

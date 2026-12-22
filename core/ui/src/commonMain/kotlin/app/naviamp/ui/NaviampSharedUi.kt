@@ -253,6 +253,7 @@ private fun NaviampSharedAppShellContent(
         LocalSquareAlbumArtwork provides interfaceSettings.squareAlbumArtwork,
         LocalTrackSwipeSettings provides interfaceSettings.trackSwipes,
         LocalNaviampTooltipsEnabled provides interfaceSettings.showDesktopTooltips,
+        LocalForkSamplePlayback provides home.samplePlayback,
     ) {
     NaviampApplicationUpdateEffect(
         enabled = supportsApplicationUpdates && interfaceSettings.checkForUpdates,
@@ -895,7 +896,7 @@ internal fun ConnectedContent(
         ForkRouteDest.DiscoveryRequests -> {
             val shown = home.providerDiscovery?.takeIf { it.requestsOpen } ?: lastDiscovery
             if (shown != null) {
-                ForkAurralRequestsPage(shown, home.forkRequestNotice, colors, homeActions)
+                ForkAurralRequestsPage(shown, home.forkRequestNotice, home.forkRequestBusy, colors, homeActions)
             }
         }
         is ForkRouteDest.AurralPlaylist -> {

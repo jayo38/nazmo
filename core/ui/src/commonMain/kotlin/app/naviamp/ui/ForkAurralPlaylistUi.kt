@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,8 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.naviamp.domain.provider.DiscoveryPreviewTrackPrefix
 import app.naviamp.domain.provider.ForkAurralPlaylist
+import app.naviamp.domain.provider.ForkAurralPlaylistTrack
 import app.naviamp.domain.provider.ProviderDiscoveryStatus
 import kotlinx.coroutines.launch
 
@@ -94,14 +95,17 @@ internal fun ForkAurralHomeContent(discovery: SharedProviderDiscoveryUi, colors:
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                     modifier = Modifier.width(ForkAurralCardWidth).forkSoftClick { onOpen(playlist) },
                 ) {
-                    NaviampCoverArt(
-                        url = playlist.imageUrl,
-                        colors = colors,
-                        size = ForkAurralCardWidth,
-                        cornerRadius = 7.dp,
-                        mediaKind = SharedMediaItemKind.Playlist,
-                        diagnosticLabel = playlist.name,
-                    )
+                    Box {
+                        NaviampCoverArt(
+                            url = playlist.imageUrl,
+                            colors = colors,
+                            size = ForkAurralCardWidth,
+                            cornerRadius = 7.dp,
+                            mediaKind = SharedMediaItemKind.Playlist,
+                            diagnosticLabel = playlist.name,
+                        )
+                        ForkAurralCornerBadge(colors, Modifier.align(Alignment.BottomEnd).padding(6.dp), badgeSize = 28.dp, iconSize = 19.dp)
+                    }
                     Text(
                         playlist.spanishName(),
                         color = colors.primaryText,
@@ -117,7 +121,7 @@ internal fun ForkAurralHomeContent(discovery: SharedProviderDiscoveryUi, colors:
     }
 }
 
-/** Playlist de Aurral abierta: como una playlist tuya, y además puedes pedir lo que te falte. */
+/** Playlist de Aurral abierta: igual que una tuya, con el logo de Aurral y "Solicitar" para pedir lo que falta. */
 @Composable
 internal fun ForkAurralPlaylistPage(
     page: ForkAurralPlaylistPageUi,
@@ -127,29 +131,37 @@ internal fun ForkAurralPlaylistPage(
 ) {
     val name = page.playlist.spanishName()
     val owned = page.availableKeys.size
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            ForkHeaderIcon(NaviampIcons.Back, "Atrás", colors, onClick = actions.onClose)
-            Text(name, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            IconButton(onClick = actions.onClose, modifier = Modifier.size(32.dp)) {
+                Icon(NaviampIcons.Back, "Atrás", Modifier.size(18.dp), tint = colors.primaryText)
+            }
+            Icon(NaviampIcons.Playlist, null, Modifier.size(18.dp), tint = colors.secondaryText)
+            Text(naviampMediaText(name), color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            NaviampCoverArt(url = page.playlist.imageUrl, colors = colors, size = 96.dp, cornerRadius = 4.dp,
-                mediaKind = SharedMediaItemKind.Playlist, diagnosticLabel = name)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                NaviampCoverArt(url = page.playlist.imageUrl, colors = colors, size = 96.dp, cornerRadius = 4.dp,
+                    mediaKind = SharedMediaItemKind.Playlist, diagnosticLabel = name)
+                ForkAurralCornerBadge(colors, Modifier.align(Alignment.BottomEnd).padding(4.dp), badgeSize = 24.dp, iconSize = 16.dp)
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     when {
                         page.loading -> "Cargando…"
-                        page.matching -> "Mirando cuáles tienes…"
+                        page.tracks.isEmpty() -> ""
+                        page.matching -> "${page.tracks.size} canciones • mirando cuáles tienes…"
                         else -> "Tienes $owned de ${page.tracks.size} canciones"
                     },
-                    color = colors.secondaryText, fontSize = 13.sp, maxLines = 2,
+                    color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    if (page.canSave && page.tracks.isNotEmpty()) ForkAurralSaveButton(page.saveState, colors, actions.onSave)
                     Box(Modifier.weight(1f))
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(48.dp).forkSoftClick(enabled = owned > 1) { actions.onPlay(null, true) },
+                        modifier = Modifier.size(44.dp).forkSoftClick(enabled = owned > 1) { actions.onPlay(null, true) },
                     ) {
                         Icon(NaviampTransportIcons.Shuffle, "Aleatorio", Modifier.size(26.dp),
                             tint = if (owned > 1) colors.primaryText else colors.mutedText)
@@ -168,7 +180,6 @@ internal fun ForkAurralPlaylistPage(
                 }
             }
         }
-        if (page.canSave && page.tracks.isNotEmpty()) ForkAurralSaveButton(page.saveState, colors, actions.onSave)
         if (!page.loading && page.tracks.isEmpty()) {
             Text(
                 if (page.status == ProviderDiscoveryStatus.Ready) "Esta playlist está vacía" else "No se ha podido abrir la playlist",
@@ -177,80 +188,101 @@ internal fun ForkAurralPlaylistPage(
         }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = ForkUi.bottomOverlay + 12.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = ForkUi.bottomOverlay + 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            items(page.tracks, key = { it.key }) { track ->
-                val available = track.key in page.availableKeys
-                val state = page.requestStates[track.key] ?: ForkAurralRequestVisualState.Idle
-                val previewId = track.previewId?.value
-                val sampling = previewId != null && playback.playing && playback.trackId == DiscoveryPreviewTrackPrefix + previewId
-                ForkPlaylistStyleRow(
-                    title = track.title,
-                    subtitle = track.artistName,
-                    imageUrl = track.imageUrl,
-                    mediaKind = SharedMediaItemKind.Track,
-                    colors = colors,
-                    coverSize = 52.dp,
-                    titleColor = when {
-                        sampling -> colors.accent
-                        available -> colors.primaryText
-                        else -> colors.mutedText
-                    },
-                    onClick = when {
-                        available -> ({ actions.onPlay(track.key, false) })
-                        previewId != null -> ({ actions.onPreview(track.key) })
-                        else -> null
-                    },
-                    trailing = when {
-                        available -> null
-                        state != ForkAurralRequestVisualState.Idle && !state.canRequestAgain -> ({ ForkRequestStateIcon(state, colors) })
-                        !page.canRequest || page.matching -> null
-                        else -> ({
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.size(48.dp).forkSoftClick { actions.onRequestTrack(track.key) },
-                            ) {
-                                if (state == ForkAurralRequestVisualState.Failed) ForkRequestStateIcon(state, colors)
-                                else Icon(NaviampIcons.Downloads, "Pedir canción", Modifier.size(24.dp), tint = colors.secondaryText)
-                            }
-                        })
-                    },
-                )
+            items(page.tracks, key = { it.key }) { track -> ForkAurralTrackRow(track, page, playback, colors, actions) }
+        }
+    }
+}
+
+/** Mismas medidas que las filas de tus playlists. Si no la tienes, al pulsar suena la prueba. */
+@Composable
+private fun ForkAurralTrackRow(
+    track: ForkAurralPlaylistTrack,
+    page: ForkAurralPlaylistPageUi,
+    playback: DiscoverySamplePlaybackUi,
+    colors: NaviampColors,
+    actions: ForkAurralPlaylistActions,
+) {
+    val available = track.key in page.availableKeys
+    val state = page.requestStates[track.key] ?: ForkAurralRequestVisualState.Idle
+    val sample = if (available) ForkSampleState.Idle else playback.forkSampleState(track.previewId)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .forkSoftClick { if (available) actions.onPlay(track.key, false) else actions.onPreview(track.key) }
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+    ) {
+        Box {
+            NaviampCoverArt(track.imageUrl, colors, 48.dp, 4.dp, mediaKind = SharedMediaItemKind.Track)
+            ForkSampleOverlay(sample, 48.dp, 4.dp)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                naviampMediaText(track.title),
+                color = if (sample == ForkSampleState.Playing) colors.accent else colors.primaryText,
+                fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (sample == ForkSampleState.Failed) "No hay prueba de esta canción" else naviampMediaText(track.artistName),
+                color = colors.secondaryText, fontSize = 13.sp, lineHeight = 16.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        track.durationMillis?.let { millis ->
+            val seconds = millis / 1000
+            Text("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}", color = colors.mutedText, fontSize = 12.5.sp)
+        }
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp)) {
+            when {
+                available -> Icon(NaviampIcons.Check, "Ya la tienes", Modifier.size(22.dp), tint = ForkStateGreen)
+                state != ForkAurralRequestVisualState.Idle && !state.canRequestAgain -> ForkRequestStateIcon(state, colors)
+                !page.canRequest || page.matching -> Unit
+                else -> Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(44.dp).forkSoftClick { actions.onRequestTrack(track.key) },
+                ) {
+                    if (state == ForkAurralRequestVisualState.Failed) ForkRequestStateIcon(state, colors)
+                    else Icon(NaviampIcons.Downloads, "Solicitar canción", Modifier.size(24.dp), tint = colors.secondaryText)
+                }
             }
         }
     }
 }
 
+/** Pide la playlist entera, incluidas las canciones que faltan. */
 @Composable
 private fun ForkAurralSaveButton(state: ForkAurralSaveState, colors: NaviampColors, onSave: () -> Unit) {
     val enabled = state == ForkAurralSaveState.Idle || state == ForkAurralSaveState.Failed
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(50))
             .background(colors.controlSurface)
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
             .forkSoftClick(enabled = enabled, onClick = onSave)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         when (state) {
-            ForkAurralSaveState.Saving -> CircularProgressIndicator(color = colors.accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-            ForkAurralSaveState.Saved -> Icon(NaviampIcons.Check, null, Modifier.size(20.dp), tint = ForkStateGreen)
-            ForkAurralSaveState.Failed, ForkAurralSaveState.Forbidden -> Icon(NaviampIcons.Close, null, Modifier.size(20.dp), tint = ForkStateRed)
-            ForkAurralSaveState.Idle -> Icon(NaviampIcons.Downloads, null, Modifier.size(20.dp), tint = colors.accent)
+            ForkAurralSaveState.Saving -> CircularProgressIndicator(color = colors.accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+            ForkAurralSaveState.Saved -> Icon(NaviampIcons.Check, null, Modifier.size(18.dp), tint = ForkStateGreen)
+            ForkAurralSaveState.Failed, ForkAurralSaveState.Forbidden -> Icon(NaviampIcons.Close, null, Modifier.size(18.dp), tint = ForkStateRed)
+            ForkAurralSaveState.Idle -> Icon(NaviampIcons.Downloads, null, Modifier.size(18.dp), tint = colors.accent)
         }
         Text(
             when (state) {
-                ForkAurralSaveState.Idle -> "Añadir y descargar lo que falta"
-                ForkAurralSaveState.Saving -> "Añadiendo…"
-                ForkAurralSaveState.Saved -> "Añadida en Aurral"
-                ForkAurralSaveState.Forbidden -> "Tu usuario de Aurral no tiene permiso"
-                ForkAurralSaveState.Failed -> "No se ha podido. Reintentar"
+                ForkAurralSaveState.Idle -> "Solicitar"
+                ForkAurralSaveState.Saving -> "Solicitando…"
+                ForkAurralSaveState.Saved -> "Solicitada"
+                ForkAurralSaveState.Forbidden -> "Sin permiso"
+                ForkAurralSaveState.Failed -> "Reintentar"
             },
-            color = colors.primaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            color = colors.primaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
         )
     }
 }
