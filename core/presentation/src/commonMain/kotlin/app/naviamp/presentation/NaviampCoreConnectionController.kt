@@ -275,10 +275,15 @@ class NaviampCoreConnectionController(
                     misses = 0
                     continue
                 }
-                // Al cambiar de wifi a datos el sistema avisa "sin red" un instante: esperar y volver a mirar.
-                if (app.naviamp.domain.network.ForkNetworkSignal.available == false) delay(1_500L)
+                // Al cambiar de wifi a datos o 5G↔4G el sistema avisa "sin red" un instante: esperar y volver a mirar.
+                if (app.naviamp.domain.network.ForkNetworkSignal.available == false) {
+                    delay(ForkServerProbe.NetworkLossGraceMillis)
+                }
                 val networkMissing = networkDisconnected()
-                val reachable = networkMissing.not() && (ForkServerProbe.probe?.invoke() ?: true)
+                // v57: si no hubo corte de red y el servidor respondió OK hace poco, no hace falta lanzar ping.
+                val recentSuccess = woke == null && !networkMissing &&
+                    (naviampNowEpochMillis() - app.naviamp.domain.network.ForkNetworkSignal.lastServerSuccessEpochMillis) in 0L until ForkServerProbe.IntervalMillis
+                val reachable = !networkMissing && (recentSuccess || (ForkServerProbe.probe?.invoke() ?: true))
                 misses = if (reachable) 0 else misses + 1
                 if (networkMissing || misses >= ForkServerProbe.MissesBeforeOffline) {
                     misses = 0

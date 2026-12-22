@@ -16,8 +16,17 @@ object ForkNetworkSignal {
     var available: Boolean? = null
         private set
 
+    /** Última respuesta OK del servidor (ms de sistema); evita sondear si ya hay tráfico vivo. */
+    @kotlin.concurrent.Volatile
+    var lastServerSuccessEpochMillis: Long = 0L
+        private set
+
     fun report(available: Boolean) {
         this.available = available
         mutableEvents.value = mutableEvents.value + 1
+    }
+
+    fun reportServerSuccess(nowEpochMillis: Long) {
+        lastServerSuccessEpochMillis = nowEpochMillis
     }
 }

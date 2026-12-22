@@ -97,6 +97,8 @@ object ForkUi {
     var settingsEntryTitle by mutableStateOf<String?>(null)
     /** v48: la subpágina se abrió directa (globo o buscador): Atrás vuelve a la lista principal. */
     var settingsDirect by mutableStateOf(false)
+    /** v57: acción para volver directo a portada de Ajustes sin pasar por la lista intermedia. */
+    var settingsDirectBack: (() -> Unit)? = null
     /** v48: qué parte de la antigua "Experiencia" se enseña: "Aspecto", "Reproductor" o null (todo). */
     var settingsExperienceMode by mutableStateOf<String?>(null)
     /** v48: desplazamiento de TODO Ajustes (cabecera, accesos y lista) al cambiar de pantalla. */

@@ -192,11 +192,13 @@ class KtorNavidromeHttpClient private constructor(
         success: Boolean,
         errorMessage: String?,
     ) {
+        val now = navidromeCurrentTimeMillis()
+        if (success) app.naviamp.domain.network.ForkNetworkSignal.reportServerSuccess(now)
         recordNavidromeApiCall(
             url = url,
             method = method,
             startedAt = startedAt,
-            durationMillis = (navidromeCurrentTimeMillis() - startedAt).coerceAtLeast(0),
+            durationMillis = (now - startedAt).coerceAtLeast(0),
             success = success,
             errorMessage = errorMessage,
         )

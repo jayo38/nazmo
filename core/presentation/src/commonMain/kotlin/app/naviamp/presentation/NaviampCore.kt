@@ -357,10 +357,11 @@ class NaviampCore private constructor(
             )
             // Fork (Nazmo): ¿sigue respondiendo el servidor? Solo cuenta como caído si no se alcanza
             // (red, DNS, tiempo agotado, 5xx); un fallo de usuario o contraseña no pasa a sin conexión.
+            // v57: usa pingServer() (1 petición ligera ping.view en vez de validateConnection() con 3 en serie).
             ForkServerProbe.probe = probe@{
                 val provider = services.content.providerSource.current() ?: return@probe true
                 val result = runCatching {
-                    kotlinx.coroutines.withTimeout(ForkServerProbe.TimeoutMillis) { provider.validateConnection() }
+                    kotlinx.coroutines.withTimeout(ForkServerProbe.TimeoutMillis) { provider.pingServer() }
                 }
                 val error = result.exceptionOrNull() ?: return@probe true
                 !app.naviamp.domain.source.connectionFailureAllowsOfflineRestoration(error)

@@ -358,6 +358,7 @@ fun NaviampSharedSettingsContent(
             ForkUi.settingsSubTitle = null
             ForkUi.settingsCategoryOpen = false
             ForkUi.settingsMiniPreview = false
+            ForkUi.settingsDirectBack = null
         }
     }
     LaunchedEffect(categoryRequest) {
@@ -415,33 +416,28 @@ fun NaviampSharedSettingsContent(
         selectedCategory = null
         if (ForkUi.settingsBackToDownloads) { ForkUi.settingsBackToDownloads = false; ForkUi.navigate(SharedRoute.Downloads) }
     }
+    androidx.compose.runtime.SideEffect { ForkUi.settingsDirectBack = forkCategoryBack }
     NaviampSystemBackHandler(enabled = selectedCategory != null && !djEditorOpen) { forkCategoryBack() }
     val languagePack = remember(interfaceSettings.language) {
         naviampLanguagePack(interfaceSettings.language)
     }
 
-    // v55.1: todo Ajustes (incluido el banner de accesos de la portada y las cabeceras) desliza en bloque por el lado.
+    // v57: transición estilo hoja/carátula opaca por encima, sin redimensionar desde abajo.
     AnimatedContent(
         targetState = selectedCategory,
         transitionSpec = {
-            val ease = ForkUi.transitionEasing
-            when {
-                initialState == null && targetState != null ->
-                    (slideInHorizontally(tween(250, easing = ease)) { it / 5 } + fadeIn(tween(220, easing = ease)))
-                        .togetherWith(slideOutHorizontally(tween(200, easing = ease)) { -it / 10 } + fadeOut(tween(150)))
-                initialState != null && targetState == null ->
-                    (slideInHorizontally(tween(250, easing = ease)) { -it / 10 } + fadeIn(tween(220, easing = ease)))
-                        .togetherWith(slideOutHorizontally(tween(200, easing = ease)) { it / 5 } + fadeOut(tween(150)))
-                else ->
-                    fadeIn(tween(200, easing = ease)).togetherWith(fadeOut(tween(140)))
-            }
+            forkSettingsSheetTransition(
+                forward = initialState == null && targetState != null,
+                back = initialState != null && targetState == null,
+            )
         },
         modifier = modifier.fillMaxSize(),
         label = "fork_settings_category",
     ) { shownCategory ->
     val categoryHasOwnSubHeader = shownCategory == NaviampSettingsCategory.Experience ||
         shownCategory == NaviampSettingsCategory.Playback
-    Column(modifier = Modifier.fillMaxSize()) {
+    val sheetBg = if (ForkUi.settingsLiveHomePreview) androidx.compose.ui.graphics.Color.Transparent else colors.background
+    Column(modifier = Modifier.fillMaxSize().background(sheetBg)) {
         if (shownCategory == null) {
             shortcutsContent?.invoke()
         }
@@ -450,7 +446,10 @@ fun NaviampSharedSettingsContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(colors.background.copy(alpha = 0.82f), RoundedCornerShape(12.dp))
+                .background(
+                    if (ForkUi.settingsLiveHomePreview) colors.background.copy(alpha = 0.82f) else colors.background,
+                    RoundedCornerShape(12.dp),
+                )
                 .padding(vertical = 4.dp),
         ) {
             if (shownCategory == null) {
@@ -977,7 +976,12 @@ fun NaviampExperienceSettingsSection(
     onPlaybackSettingsChanged: (PlaybackSettings) -> Unit,
     onCacheSettingsChanged: (CacheSettings) -> Unit,
 ) {
-    var selectedSection by rememberSaveable { mutableStateOf<ExperienceSettingsPage?>(null) }
+    var selectedSection by rememberSaveable {
+        mutableStateOf(
+            ForkUi.settingsJump?.let { j -> ExperienceSettingsPage.entries.firstOrNull { it.name == j } }
+                ?.also { ForkUi.settingsJump = null },
+        )
+    }
     // v55: activar vista previa en vivo de Inicio al ajustar fondo/colores o fuente.
     LaunchedEffect(selectedSection) {
         ForkUi.settingsLiveHomePreview =
@@ -991,31 +995,29 @@ fun NaviampExperienceSettingsSection(
     LaunchedEffect(ForkUi.settingsJump) {
         ForkUi.settingsJump?.let { j -> ExperienceSettingsPage.entries.firstOrNull { it.name == j }?.let { selectedSection = it; ForkUi.settingsJump = null } }
     }
-    NaviampSystemBackHandler(enabled = selectedSection != null) { selectedSection = null }
+    val experienceSectionBack: () -> Unit = {
+        if (ForkUi.settingsDirect && ForkUi.settingsDirectBack != null) ForkUi.settingsDirectBack?.invoke()
+        else selectedSection = null
+    }
+    NaviampSystemBackHandler(enabled = selectedSection != null) { experienceSectionBack() }
 
     AnimatedContent(
         targetState = selectedSection,
         transitionSpec = {
-            val ease = ForkUi.transitionEasing
-            when {
-                initialState == null && targetState != null ->
-                    (slideInHorizontally(tween(240, easing = ease)) { it / 5 } + fadeIn(tween(220, easing = ease)))
-                        .togetherWith(slideOutHorizontally(tween(190, easing = ease)) { -it / 10 } + fadeOut(tween(140)))
-                initialState != null && targetState == null ->
-                    (slideInHorizontally(tween(240, easing = ease)) { -it / 10 } + fadeIn(tween(220, easing = ease)))
-                        .togetherWith(slideOutHorizontally(tween(190, easing = ease)) { it / 5 } + fadeOut(tween(140)))
-                else ->
-                    fadeIn(tween(190, easing = ease)).togetherWith(fadeOut(tween(140)))
-            }
+            forkSettingsSheetTransition(
+                forward = initialState == null && targetState != null,
+                back = initialState != null && targetState == null,
+            )
         },
         label = "fork_experience_subsection",
     ) { shownSection ->
+    val subSheetBg = if (ForkUi.settingsLiveHomePreview) androidx.compose.ui.graphics.Color.Transparent else colors.background
     Column(
         verticalArrangement = Arrangement.spacedBy(SettingsDetailItemSpacing),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().background(subSheetBg),
     ) {
     shownSection?.let { section ->
-        SettingsSubsectionHeader(section.title(), section.subtitle(), colors) { selectedSection = null }
+        SettingsSubsectionHeader(section.title(), section.subtitle(), colors) { experienceSectionBack() }
         when (section) {
             ExperienceSettingsPage.Player -> PlayerExperienceSettings(
                 colors = colors,
@@ -2785,15 +2787,24 @@ fun NaviampAboutSettingsSection(
     colors: NaviampColors,
     about: NaviampAboutUi,
 ) {
-    var page by remember { mutableStateOf<AboutSettingsPage?>(null) }
+    var page by remember {
+        mutableStateOf(
+            ForkUi.settingsJump?.let { j -> AboutSettingsPage.entries.firstOrNull { it.name == j } }
+                ?.also { ForkUi.settingsJump = null },
+        )
+    }
     // v39: el buscador de Ajustes abre directamente la subpágina.
     LaunchedEffect(ForkUi.settingsJump) {
         ForkUi.settingsJump?.let { j -> AboutSettingsPage.entries.firstOrNull { it.name == j }?.let { page = it; ForkUi.settingsJump = null } }
     }
-    NaviampSystemBackHandler(enabled = page != null) { page = null }
+    val aboutPageBack: () -> Unit = {
+        if (ForkUi.settingsDirect && ForkUi.settingsDirectBack != null) ForkUi.settingsDirectBack?.invoke()
+        else page = null
+    }
+    NaviampSystemBackHandler(enabled = page != null) { aboutPageBack() }
 
     page?.let { selected ->
-        SettingsSubsectionHeader(selected.title(), selected.subtitle(), colors) { page = null }
+        SettingsSubsectionHeader(selected.title(), selected.subtitle(), colors) { aboutPageBack() }
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsRowHorizontalPadding),
@@ -4368,33 +4379,35 @@ fun NaviampPlaybackSettingsSection(
     showMobileNetworkQuality: Boolean = false,
     downloadBytes: Long = 0L,
 ) {
-    var selectedSection by rememberSaveable { mutableStateOf<NaviampPlaybackSettingsSection?>(null) }
+    var selectedSection by rememberSaveable {
+        mutableStateOf(
+            ForkUi.settingsJump?.let { j -> NaviampPlaybackSettingsSection.entries.firstOrNull { it.name == j } }
+                ?.also { ForkUi.settingsJump = null },
+        )
+    }
     // v39: el buscador de Ajustes abre directamente la subpágina.
     LaunchedEffect(ForkUi.settingsJump) {
         ForkUi.settingsJump?.let { j -> NaviampPlaybackSettingsSection.entries.firstOrNull { it.name == j }?.let { selectedSection = it; ForkUi.settingsJump = null } }
     }
-    NaviampSystemBackHandler(enabled = selectedSection != null && !djEditorOpen) { selectedSection = null }
+    val playbackSectionBack: () -> Unit = {
+        if (ForkUi.settingsDirect && ForkUi.settingsDirectBack != null) ForkUi.settingsDirectBack?.invoke()
+        else selectedSection = null
+    }
+    NaviampSystemBackHandler(enabled = selectedSection != null && !djEditorOpen) { playbackSectionBack() }
 
     AnimatedContent(
         targetState = selectedSection,
         transitionSpec = {
-            val ease = ForkUi.transitionEasing
-            when {
-                initialState == null && targetState != null ->
-                    (slideInHorizontally(tween(240, easing = ease)) { it / 5 } + fadeIn(tween(220, easing = ease)))
-                        .togetherWith(slideOutHorizontally(tween(190, easing = ease)) { -it / 10 } + fadeOut(tween(140)))
-                initialState != null && targetState == null ->
-                    (slideInHorizontally(tween(240, easing = ease)) { -it / 10 } + fadeIn(tween(220, easing = ease)))
-                        .togetherWith(slideOutHorizontally(tween(190, easing = ease)) { it / 5 } + fadeOut(tween(140)))
-                else ->
-                    fadeIn(tween(190, easing = ease)).togetherWith(fadeOut(tween(140)))
-            }
+            forkSettingsSheetTransition(
+                forward = initialState == null && targetState != null,
+                back = initialState != null && targetState == null,
+            )
         },
         label = "fork_playback_subsection",
     ) { shownSection ->
     Column(
         verticalArrangement = Arrangement.spacedBy(SettingsDetailItemSpacing),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().background(colors.background),
     ) {
     shownSection?.let { section ->
         if (section == NaviampPlaybackSettingsSection.AudioOutput) {
@@ -4405,11 +4418,11 @@ fun NaviampPlaybackSettingsSection(
                 supportsAudioDeviceSelection = supportsAudioOutputDeviceSelection,
                 supportsStereoDownmix = supportsStereoDownmix,
                 onPlaybackSettingsChanged = onPlaybackSettingsChanged,
-                onBack = { selectedSection = null },
+                onBack = { playbackSectionBack() },
             )
         } else {
         if (!(section == NaviampPlaybackSettingsSection.DjBuilder && djEditorOpen)) {
-            SettingsSubsectionHeader(section.title(), section.subtitle(), colors) { selectedSection = null }
+            SettingsSubsectionHeader(section.title(), section.subtitle(), colors) { playbackSectionBack() }
         }
         when (section) {
             NaviampPlaybackSettingsSection.AudioOutput -> Unit
@@ -4946,6 +4959,36 @@ private fun QualityBitrateOptions(
     }
 }
 
+/** v57: transición estilo hoja/carátula opaca por encima, sin redimensionar desde abajo. */
+private fun forkSettingsSheetTransition(
+    forward: Boolean,
+    back: Boolean,
+): androidx.compose.animation.ContentTransform {
+    val ease = ForkUi.transitionEasing
+    return when {
+        forward -> androidx.compose.animation.ContentTransform(
+            targetContentEnter = slideInHorizontally(tween(260, easing = ease)) { it },
+            initialContentExit = slideOutHorizontally(tween(260, easing = ease)) { -it / 4 } +
+                fadeOut(tween(260, easing = ease), targetAlpha = 0.65f),
+            targetContentZIndex = 1f,
+            sizeTransform = null,
+        )
+        back -> androidx.compose.animation.ContentTransform(
+            targetContentEnter = slideInHorizontally(tween(240, easing = ease)) { -it / 4 } +
+                fadeIn(tween(240, easing = ease), initialAlpha = 0.65f),
+            initialContentExit = slideOutHorizontally(tween(240, easing = ease)) { it },
+            targetContentZIndex = -1f,
+            sizeTransform = null,
+        )
+        else -> androidx.compose.animation.ContentTransform(
+            targetContentEnter = fadeIn(tween(180, easing = ease)),
+            initialContentExit = fadeOut(tween(140)),
+            targetContentZIndex = 0f,
+            sizeTransform = null,
+        )
+    }
+}
+
 @Composable
 private fun SettingsSubsectionHeader(
     title: String,
@@ -4954,7 +4997,14 @@ private fun SettingsSubsectionHeader(
     onBack: () -> Unit,
 ) {
     // v55.1: dibuja su propia barra y explicación DENTRO de la subpágina para que todo el bloque deslice junto.
-    val forkBack by androidx.compose.runtime.rememberUpdatedState(onBack)
+    val effectiveBack: () -> Unit = {
+        if (ForkUi.settingsDirect && ForkUi.settingsDirectBack != null) {
+            ForkUi.settingsDirectBack?.invoke()
+        } else {
+            onBack()
+        }
+    }
+    val forkBack by androidx.compose.runtime.rememberUpdatedState(effectiveBack)
     val forkCallback = remember { { forkBack() } }
     androidx.compose.runtime.SideEffect {
         if (ForkUi.settingsSubTitle != title || ForkUi.settingsSubBack !== forkCallback) {
@@ -4979,7 +5029,7 @@ private fun SettingsSubsectionHeader(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = effectiveBack, modifier = Modifier.size(44.dp)) {
                 Icon(NaviampIcons.Back, contentDescription = stringResource(Res.string.common_back), tint = colors.primaryText)
             }
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {

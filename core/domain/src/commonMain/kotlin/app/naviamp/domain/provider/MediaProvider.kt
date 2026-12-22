@@ -54,6 +54,10 @@ interface MediaProvider {
     fun recentApiCalls(limit: Int = 50): List<ProviderApiCallDiagnostic> = emptyList()
 
     suspend fun validateConnection(): ConnectionValidation
+    /** Fork (Nazmo): comprobación ligera de vida (1 petición ping); por defecto usa validateConnection(). */
+    suspend fun pingServer() {
+        validateConnection()
+    }
     suspend fun libraryScanStatus(): LibraryScanStatus? = null
     suspend fun libraries(): List<MediaLibrary> = emptyList()
     suspend fun recentlyAddedAlbums(limit: Int = 20): List<Album>

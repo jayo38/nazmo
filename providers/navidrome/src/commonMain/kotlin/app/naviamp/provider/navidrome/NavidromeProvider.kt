@@ -225,6 +225,10 @@ class NavidromeProvider(
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    override suspend fun pingServer() {
+        get("ping.view").subsonicResponse()
+    }
+
     override suspend fun validateConnection(): ConnectionValidation {
         val response = get("ping.view")
         val root = response.subsonicResponse()

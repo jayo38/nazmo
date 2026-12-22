@@ -1,3 +1,8 @@
+## Nazmo 57 (v2.13.4-nz.057)
+- Conexión más estable en datos móviles: ping ligero y sin saltos bruscos a modo sin conexión
+- Ajustes: volver atrás desde accesos directos va directo a portada sin pantallas intermedias
+- Ajustes: animaciones más suaves estilo hoja opaca por encima
+
 ## Nazmo 56 (v2.13.4-nz.056)
 - Base Naviamp v2.13.4: playlists grandes más rápidas, sin cortes en datos móviles ni tirones en aleatorio, y Smart Playlists editables
 - Ajustes: toda la pantalla (incluido el banner superior y cabeceras) desliza en bloque sin saltos

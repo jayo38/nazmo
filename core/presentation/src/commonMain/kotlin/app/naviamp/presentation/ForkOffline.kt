@@ -9,9 +9,12 @@ internal object ForkServerProbe {
     /** Devuelve false solo si el servidor no se alcanza (red, DNS, tiempo agotado, 5xx). */
     var probe: (suspend () -> Boolean)? = null
 
-    const val IntervalMillis = 8_000L
-    const val TimeoutMillis = 6_000L
+    const val IntervalMillis = 15_000L
+    const val TimeoutMillis = 12_000L
 
-    /** Fallos seguidos antes de pasar a sin conexión (evita saltos por un corte de un segundo). */
-    const val MissesBeforeOffline = 2
+    /** Fallos seguidos antes de pasar a sin conexión (evita saltos por red lenta o cortes breves). */
+    const val MissesBeforeOffline = 3
+
+    /** Espera tras aviso de pérdida de red (cambio 5G↔4G o wifi↔datos) antes de darla por perdida. */
+    const val NetworkLossGraceMillis = 4_000L
 }
