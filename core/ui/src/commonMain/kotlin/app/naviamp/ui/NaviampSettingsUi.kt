@@ -269,6 +269,7 @@ enum class NaviampSettingsCategory(
 fun NaviampSharedSettingsContent(
     colors: NaviampColors,
     modifier: Modifier = Modifier,
+    shortcutsContent: (@Composable () -> Unit)? = null,
     interfaceSettings: InterfaceSettings = InterfaceSettings(),
     playbackSettings: PlaybackSettings,
     cacheSettings: CacheSettings = CacheSettings(),
@@ -419,71 +420,60 @@ fun NaviampSharedSettingsContent(
         naviampLanguagePack(interfaceSettings.language)
     }
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.background.copy(alpha = 0.82f), RoundedCornerShape(12.dp))
-            .padding(vertical = 4.dp),
-    ) {
-        AnimatedContent(
-            targetState = Triple(selectedCategory, djEditorOpen, ForkUi.settingsSubTitle),
-            transitionSpec = {
-                val ease = ForkUi.transitionEasing
-                fadeIn(tween(200, easing = ease)).togetherWith(fadeOut(tween(140)))
-            },
-            label = "fork_settings_header",
-        ) { (cat, djOpen, _) ->
-            if (cat == null) {
+    // v55.1: todo Ajustes (incluido el banner de accesos de la portada y las cabeceras) desliza en bloque por el lado.
+    AnimatedContent(
+        targetState = selectedCategory,
+        transitionSpec = {
+            val ease = ForkUi.transitionEasing
+            when {
+                initialState == null && targetState != null ->
+                    (slideInHorizontally(tween(250, easing = ease)) { it / 5 } + fadeIn(tween(220, easing = ease)))
+                        .togetherWith(slideOutHorizontally(tween(200, easing = ease)) { -it / 10 } + fadeOut(tween(150)))
+                initialState != null && targetState == null ->
+                    (slideInHorizontally(tween(250, easing = ease)) { -it / 10 } + fadeIn(tween(220, easing = ease)))
+                        .togetherWith(slideOutHorizontally(tween(200, easing = ease)) { it / 5 } + fadeOut(tween(150)))
+                else ->
+                    fadeIn(tween(200, easing = ease)).togetherWith(fadeOut(tween(140)))
+            }
+        },
+        modifier = modifier.fillMaxSize(),
+        label = "fork_settings_category",
+    ) { shownCategory ->
+    val categoryHasOwnSubHeader = shownCategory == NaviampSettingsCategory.Experience ||
+        shownCategory == NaviampSettingsCategory.Playback
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (shownCategory == null) {
+            shortcutsContent?.invoke()
+        }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(colors.background.copy(alpha = 0.82f), RoundedCornerShape(12.dp))
+                .padding(vertical = 4.dp),
+        ) {
+            if (shownCategory == null) {
                 NaviampPageTitle(languagePack.settingsTitle(), colors)
-            } else if (!djOpen) {
+            } else if (!djEditorOpen && !categoryHasOwnSubHeader) {
                 SettingsDetailHeader(
-                    category = cat,
+                    category = shownCategory,
                     languagePack = languagePack,
                     colors = colors,
                     onBack = forkCategoryBack,
                 )
             }
-        }
-        AnimatedContent(
-            targetState = selectedCategory,
-            transitionSpec = {
-                val ease = ForkUi.transitionEasing
-                when {
-                    initialState == null && targetState != null ->
-                        (slideInHorizontally(tween(250, easing = ease)) { it / 5 } + fadeIn(tween(220, easing = ease)))
-                            .togetherWith(slideOutHorizontally(tween(200, easing = ease)) { -it / 10 } + fadeOut(tween(150)))
-                    initialState != null && targetState == null ->
-                        (slideInHorizontally(tween(250, easing = ease)) { -it / 10 } + fadeIn(tween(220, easing = ease)))
-                            .togetherWith(slideOutHorizontally(tween(200, easing = ease)) { it / 5 } + fadeOut(tween(150)))
-                    else ->
-                        fadeIn(tween(200, easing = ease)).togetherWith(fadeOut(tween(140)))
-                }
-            },
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            label = "fork_settings_category",
-        ) { shownCategory ->
-        Column(
-            verticalArrangement = Arrangement.spacedBy(
-                if (shownCategory == null) 2.dp else SettingsDetailItemSpacing,
-            ),
-            modifier = Modifier
-                .fillMaxSize()
-                .onGloballyPositioned { contentViewport = it.boundsInRoot() }
-                .verticalScroll(contentScrollState).padding(bottom = ForkUi.bottomOverlay + 32.dp),
-        ) {
-        ForkUi.settingsSubTitle?.let { ForkUi.settingsSubtitles[it] }?.takeIf { it.isNotBlank() }?.let { forkExplain ->
-            Text(
-                forkExplain,
-                color = colors.secondaryText,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(horizontal = SettingsRowHorizontalPadding, vertical = 6.dp),
-            )
-        }
-        shownCategory?.let { category ->
+            Column(
+                verticalArrangement = Arrangement.spacedBy(
+                    if (shownCategory == null) 2.dp else SettingsDetailItemSpacing,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .onGloballyPositioned { contentViewport = it.boundsInRoot() }
+                    .verticalScroll(contentScrollState).padding(bottom = ForkUi.bottomOverlay + 32.dp),
+            ) {
+            shownCategory?.let { category ->
             when (category) {
                 NaviampSettingsCategory.Source -> {
                     NaviampConnectionsSettingsSection(
@@ -529,6 +519,14 @@ fun NaviampSharedSettingsContent(
                 )
                 NaviampSettingsCategory.Experience -> NaviampExperienceSettingsSection(
                     colors = colors,
+                    categoryHeader = {
+                        SettingsDetailHeader(
+                            category = NaviampSettingsCategory.Experience,
+                            languagePack = languagePack,
+                            colors = colors,
+                            onBack = forkCategoryBack,
+                        )
+                    },
                     scrollState = contentScrollState,
                     viewportBounds = contentViewport,
                     installedVersion = about.version,
@@ -551,6 +549,16 @@ fun NaviampSharedSettingsContent(
                 )
                 NaviampSettingsCategory.Playback -> NaviampPlaybackSettingsSection(
                     colors = colors,
+                    categoryHeader = if (!djEditorOpen) {
+                        {
+                            SettingsDetailHeader(
+                                category = NaviampSettingsCategory.Playback,
+                                languagePack = languagePack,
+                                colors = colors,
+                                onBack = forkCategoryBack,
+                            )
+                        }
+                    } else null,
                     playbackSettings = playbackSettings,
                     djEditorOpen = djEditorOpen,
                     onDjEditorOpenChanged = { djEditorOpen = it },
@@ -762,9 +770,10 @@ fun NaviampSharedSettingsContent(
                     }
                 }
             }
+            }
         }
         }
-        }
+    }
     }
 }
 
@@ -947,6 +956,7 @@ private fun SettingsPlaceholderSection(
 @Composable
 fun NaviampExperienceSettingsSection(
     colors: NaviampColors,
+    categoryHeader: (@Composable () -> Unit)? = null,
     scrollState: ScrollState? = null,
     viewportBounds: Rect = Rect.Zero,
     installedVersion: String,
@@ -1081,6 +1091,7 @@ fun NaviampExperienceSettingsSection(
             )
         }
     } ?: run {
+        categoryHeader?.invoke()
         // v48: "Aspecto" y "Reproductor" son páginas propias; Radio y actualizaciones tienen su globo.
         val forkMode = ForkUi.settingsExperienceMode
         val forkPlayer = forkMode != "Aspecto"
@@ -2675,26 +2686,23 @@ private fun SettingsDetailHeader(
     colors: NaviampColors,
     onBack: () -> Unit,
 ) {
-    // v31b: una sola barra, siempre del mismo alto (sin saltos): ← + ruta pequeña + título de lo abierto.
-    // v48: el título es el del globo pulsado ("Aspecto", "Reproductor"…), nunca "Experiencia".
+    // v31b/v55.1: una sola barra estable por categoría (las subpáginas dibujan su propia barra dentro de su slide).
     val forkCategory = ForkUi.settingsEntryTitle
         ?: if (category == NaviampSettingsCategory.Experience) "Aspecto" else languagePack.categoryLabel(category)
-    val forkDirect = ForkUi.settingsDirect
-    val forkSubTitle = ForkUi.settingsSubTitle?.let { sub -> if (forkDirect && ForkUi.settingsEntryTitle != null) ForkUi.settingsEntryTitle else sub }
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        IconButton(onClick = { (ForkUi.settingsSubBack ?: onBack)() }, modifier = Modifier.size(44.dp)) {
+        IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
             Icon(NaviampIcons.Back, contentDescription = stringResource(Res.string.common_back), tint = colors.primaryText)
         }
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
-                if (forkSubTitle != null && !forkDirect) "Ajustes › $forkCategory" else "Ajustes",
+                "Ajustes",
                 color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(forkSubTitle ?: forkCategory, color = colors.primaryText, fontSize = SettingsCategoryTitleSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(forkCategory, color = colors.primaryText, fontSize = SettingsCategoryTitleSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -4338,6 +4346,7 @@ private fun SharedLocalDataAction.confirmLabel(): String =
 @Composable
 fun NaviampPlaybackSettingsSection(
     colors: NaviampColors,
+    categoryHeader: (@Composable () -> Unit)? = null,
     playbackSettings: PlaybackSettings,
     djEditorOpen: Boolean = false,
     onDjEditorOpenChanged: (Boolean) -> Unit = {},
@@ -4438,6 +4447,7 @@ fun NaviampPlaybackSettingsSection(
         }
         }
     } ?: run {
+        categoryHeader?.invoke()
         playbackSettingsSections(showReplayGain, showCrossfade).forEach { section ->
             SettingsRow(
                 title = section.title(),
@@ -4943,7 +4953,7 @@ private fun SettingsSubsectionHeader(
     colors: NaviampColors,
     onBack: () -> Unit,
 ) {
-    // v31b: no dibuja nada: publica su título y su "atrás" para la barra única de arriba (sin saltos).
+    // v55.1: dibuja su propia barra y explicación DENTRO de la subpágina para que todo el bloque deslice junto.
     val forkBack by androidx.compose.runtime.rememberUpdatedState(onBack)
     val forkCallback = remember { { forkBack() } }
     androidx.compose.runtime.SideEffect {
@@ -4958,6 +4968,39 @@ private fun SettingsSubsectionHeader(
                 ForkUi.settingsSubTitle = null
                 ForkUi.settingsSubBack = null
             }
+        }
+    }
+    val forkDirect = ForkUi.settingsDirect
+    val forkCategory = ForkUi.settingsEntryTitle ?: "Aspecto"
+    val shownTitle = if (forkDirect && ForkUi.settingsEntryTitle != null) ForkUi.settingsEntryTitle!! else title
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                Icon(NaviampIcons.Back, contentDescription = stringResource(Res.string.common_back), tint = colors.primaryText)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    if (!forkDirect) "Ajustes › $forkCategory" else "Ajustes",
+                    color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    shownTitle,
+                    color = colors.primaryText, fontSize = SettingsCategoryTitleSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        ForkUi.settingsSubtitles[title]?.takeIf { it.isNotBlank() }?.let { forkExplain ->
+            Text(
+                forkExplain,
+                color = colors.secondaryText,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.padding(horizontal = SettingsRowHorizontalPadding, vertical = 6.dp),
+            )
         }
     }
 }

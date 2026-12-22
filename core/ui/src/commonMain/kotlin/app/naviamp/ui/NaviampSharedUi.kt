@@ -929,33 +929,26 @@ internal fun ConnectedContent(
         }
         is ForkRouteDest.Tab -> if (dest.route == SharedRoute.Settings) routeStateHolder.SaveableStateProvider(SharedRoute.Settings.name) {
           val settingsPanel: @Composable (Modifier) -> Unit = { panelModifier ->
-            Column(modifier = panelModifier) {
-              // v31: los accesos solo en la portada de Ajustes, no dentro de cada apartado.
-              // v55: transición suave al entrar y salir de categorías.
-              AnimatedVisibility(
-                  visible = !ForkUi.settingsCategoryOpen && ForkUi.settingsShortcuts,
-                  enter = fadeIn(tween(200, easing = ForkUi.transitionEasing)) + expandVertically(tween(220, easing = ForkUi.transitionEasing)),
-                  exit = fadeOut(tween(140)) + shrinkVertically(tween(180, easing = ForkUi.transitionEasing)),
-              ) {
-                  ForkSettingsShortcuts(colors) { route -> actions.navigationActions.onRouteSelected(route) }
-              }
-              NaviampSettingsContent(
-                  colors = colors,
-                  desktopShortcutPlatform = uiState.capabilities.desktopShortcutPlatform,
-                  connectionSettings = connectionSettings,
-                  general = general,
-                  playback = playback,
-                  cache = cache,
-                  settingsSync = settingsSync,
-                  connectionActions = connectionActions,
-                  syncActions = syncActions,
-                  valueActions = valueActions,
-                  maintenanceActions = maintenanceActions,
-                  connect = uiState.connect,
-                  connectActions = actions.connectActions,
-                  debugLog = uiState.debugLog,
-              )
-            }
+            NaviampSettingsContent(
+                colors = colors,
+                modifier = panelModifier,
+                desktopShortcutPlatform = uiState.capabilities.desktopShortcutPlatform,
+                connectionSettings = connectionSettings,
+                general = general,
+                playback = playback,
+                cache = cache,
+                settingsSync = settingsSync,
+                connectionActions = connectionActions,
+                syncActions = syncActions,
+                valueActions = valueActions,
+                maintenanceActions = maintenanceActions,
+                connect = uiState.connect,
+                connectActions = actions.connectActions,
+                debugLog = uiState.debugLog,
+                shortcutsContent = if (ForkUi.settingsShortcuts) {
+                    { ForkSettingsShortcuts(colors) { route -> actions.navigationActions.onRouteSelected(route) } }
+                } else null,
+            )
           }
           // v55: vista previa en vivo de Inicio al ajustar apariencia/colores/fuente en Ajustes.
           BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1447,6 +1440,21 @@ private fun PullToRefreshRoute(
     scrollState: androidx.compose.foundation.ScrollState = rememberScrollState(),
     content: @Composable () -> Unit,
 ) {
+    // v55.1 (Nazmo): en PC no existe gesto de estirar para recargar; evitar el indicador fantasma.
+    if (LocalNaviampWindowController.current != null) {
+        if (useScrollContainer) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState).padding(bottom = ForkUi.bottomOverlay),
+            ) {
+                content()
+            }
+        } else {
+            Box(modifier = Modifier.fillMaxSize()) { content() }
+        }
+        return
+    }
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
@@ -1524,11 +1532,13 @@ fun NaviampSettingsContent(
     connect: NaviampConnectSettingsUi = NaviampConnectSettingsUi(),
     connectActions: NaviampConnectSettingsActions? = null,
     debugLog: NaviampDebugLogSummaryUi = NaviampDebugLogSummaryUi(),
+    shortcutsContent: (@Composable () -> Unit)? = null,
 ) {
     val connection = connectionSettings.connection
     NaviampSharedSettingsContent(
         colors = colors,
         modifier = modifier,
+        shortcutsContent = shortcutsContent,
         interfaceSettings = general.interfaceSettings,
         playbackSettings = playback.settings,
         cacheSettings = cache.settings,

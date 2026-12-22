@@ -148,32 +148,50 @@ private fun PlaylistsContent(
             modifier = Modifier.fillMaxWidth(),
         ) {
             NaviampPageTitle(stringResource(Res.string.playlists_title), colors)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconButton(
-                    onClick = smartPlaylistEditor::create,
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Icon(
-                        NaviampIcons.Brain,
+            val isDesktop = LocalNaviampWindowController.current != null
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isDesktop) {
+                    NaviampTooltip(stringResource(Res.string.library_refresh), colors) {
+                        LibraryHeaderCircleButton(
+                            icon = NaviampIcons.Refresh,
+                            contentDescription = stringResource(Res.string.library_refresh),
+                            selected = false,
+                            enabled = !refreshing,
+                            colors = colors,
+                            onClick = onRefresh,
+                        )
+                    }
+                }
+                NaviampTooltip(stringResource(Res.string.playlists_create_smart), colors) {
+                    LibraryHeaderCircleButton(
+                        icon = NaviampIcons.Brain,
                         contentDescription = stringResource(Res.string.playlists_create_smart),
-                        tint = colors.primaryText,
-                        modifier = Modifier.size(24.dp),
+                        selected = false,
+                        colors = colors,
+                        onClick = smartPlaylistEditor::create,
                     )
                 }
                 SharedPlaylistSortMode.entries.forEach { mode ->
-                    PlaylistSortIconButton(
-                        mode = mode,
-                        selected = sortMode == mode,
+                    NaviampTooltip(stringResource(mode.labelResource), colors) {
+                        PlaylistSortIconButton(
+                            mode = mode,
+                            selected = sortMode == mode,
+                            colors = colors,
+                            onClick = { onSortModeChanged(mode) },
+                        )
+                    }
+                }
+                if (!isDesktop) {
+                    NaviampRowOverflowMenu(
                         colors = colors,
-                        onClick = { onSortModeChanged(mode) },
+                        items = listOf(
+                            NaviampRowMenuItem(stringResource(Res.string.library_refresh), NaviampIcons.Refresh, onRefresh, enabled = !refreshing),
+                        ),
                     )
                 }
-                NaviampRowOverflowMenu(
-                    colors = colors,
-                    items = listOf(
-                        NaviampRowMenuItem(stringResource(Res.string.library_refresh), NaviampIcons.Refresh, onRefresh, enabled = !refreshing),
-                    ),
-                )
             }
         }
         ForkLibrarySearchField(forkQuery, colors) { forkQuery = it }
@@ -295,6 +313,43 @@ private fun List<SharedMediaItemUi>.forkSortedForPlaylistScreen(
 }
 
 @Composable
+private fun LibraryHeaderCircleButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    selected: Boolean,
+    colors: NaviampColors,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(
+                if (selected) colors.accent
+                else colors.controlSurface.copy(alpha = 0.90f),
+            )
+            .then(
+                if (selected) Modifier
+                else Modifier.border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp)),
+            )
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = when {
+                selected -> colors.onAccent
+                enabled -> colors.primaryText
+                else -> colors.secondaryText.copy(alpha = 0.45f)
+            },
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
 private fun PlaylistSortIconButton(
     mode: SharedPlaylistSortMode,
     selected: Boolean,
@@ -305,21 +360,13 @@ private fun PlaylistSortIconButton(
         SharedPlaylistSortMode.Alphabetical -> NaviampIcons.Alphabetical
         SharedPlaylistSortMode.RecentlyPlayed -> NaviampIcons.Clock
     }
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(if (selected) colors.accent else colors.controlSurface.copy(alpha = 0.72f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = stringResource(mode.labelResource),
-            tint = if (selected) colors.onAccent else colors.secondaryText,
-            modifier = Modifier.size(22.dp),
-        )
-    }
+    LibraryHeaderCircleButton(
+        icon = icon,
+        contentDescription = stringResource(mode.labelResource),
+        selected = selected,
+        colors = colors,
+        onClick = onClick,
+    )
 }
 
 @Composable

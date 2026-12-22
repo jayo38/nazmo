@@ -2,6 +2,7 @@ package app.naviamp.ui
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.awt.ComposeDialog
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.window.DialogWindow
@@ -32,8 +33,9 @@ internal class DesktopOwnedDialogSurface(private val owner: Window) : NaviampOwn
         val close = rememberUpdatedState(onCloseRequest)
         val requestedSize = rememberUpdatedState(size)
         val requestedOffset = rememberUpdatedState(offset)
-        // v54 (Nazmo): cuando es un popup de pantalla completa (menús/diálogos), usar el tamaño real de `owner`
-        // para que el escalado LocalDensity (1.15x en PC) no encoja el diálogo ni desplace los menús a la izquierda.
+        val composeDensity = LocalDensity.current.density
+        // v54/v55 (Nazmo): LocalDensity en PC está escalado (1.15x) respecto a la escala AWT de `owner`.
+        // Para popups posicionados (tooltips), convertir Dp de Compose a coordenadas lógicas de AWT con `density / awtScale`.
         fun targetBounds(): Rectangle = if (fullOwner) {
             Rectangle(
                 owner.x + owner.insets.left,
@@ -42,10 +44,13 @@ internal class DesktopOwnedDialogSurface(private val owner: Window) : NaviampOwn
                 (owner.height - owner.insets.top - owner.insets.bottom).coerceAtLeast(1),
             )
         } else {
+            val awtScale = (owner.graphicsConfiguration?.defaultTransform?.scaleX ?: 1.0).toFloat().coerceAtLeast(0.5f)
+            val toAwt = composeDensity / awtScale
             Rectangle(
-                owner.x + owner.insets.left + requestedOffset.value.x.value.roundToInt(),
-                owner.y + owner.insets.top + requestedOffset.value.y.value.roundToInt(),
-                requestedSize.value.width.value.roundToInt(), requestedSize.value.height.value.roundToInt(),
+                owner.x + owner.insets.left + (requestedOffset.value.x.value * toAwt).roundToInt(),
+                owner.y + owner.insets.top + (requestedOffset.value.y.value * toAwt).roundToInt(),
+                (requestedSize.value.width.value * toAwt).roundToInt().coerceAtLeast(1),
+                (requestedSize.value.height.value * toAwt).roundToInt().coerceAtLeast(1),
             )
         }
         DialogWindow(

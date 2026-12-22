@@ -3503,7 +3503,18 @@ fun TrackPlaylistMembershipDialog(
     var creatingPlaylist by remember(membership.trackId) { mutableStateOf(false) }
     val changed = membership.rows.any { !it.ruleBased && it.selected != it.originallySelected }
     val listState = rememberLazyListState()
-    val orderedRows = remember(membership.rows) { membership.rows.sortedByDescending { it.originallySelected } }
+    // v55.1 (Nazmo): mostrar solo las listas reales de Tu biblioteca (sin radios, sin "Nazmo Datos", sin listas de otros).
+    val libraryIds = remember(ForkUi.allPlaylists) { ForkUi.allPlaylists.map { it.id }.toSet() }
+    val orderedRows = remember(membership.rows, libraryIds) {
+        membership.rows.filter { row ->
+            val id = row.playlist.id
+            val isRadio = id in app.naviamp.domain.settings.ForkCloud.radios ||
+                row.playlist.name.startsWith("Radio ", ignoreCase = true)
+            val isData = row.playlist.name.equals("Nazmo Datos", ignoreCase = true)
+            val inLibrary = libraryIds.isEmpty() || id in libraryIds
+            !isRadio && !isData && inLibrary && !app.naviamp.domain.settings.ForkCloud.isDeleted(id)
+        }.sortedByDescending { it.originallySelected }
+    }
     var creationPending by remember(membership.trackId) { mutableStateOf(false) }
     var rowsBeforeCreate by remember(membership.trackId) { mutableStateOf(0) }
     var playlistIdsBeforeCreate by remember(membership.trackId) { mutableStateOf(emptySet<String>()) }
