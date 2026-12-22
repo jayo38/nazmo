@@ -5,10 +5,13 @@ import app.naviamp.domain.settings.*
 import kotlin.test.*
 
 class NaviampAurralHomeSettingsTest {
-    @Test fun addingAurralToAnExistingHomeOrderDefaultsToTopButPreservesAnExplicitPosition() {
+    @Test fun addingAurralToAnExistingHomeOrderDefaultsToTheBottomButPreservesAnExplicitPosition() {
         val previousOrder = listOf(HomeSectionIds.RecentRadio, HomeSectionIds.FavoriteArtists)
         val settings = InterfaceSettings(homeSectionOrder = previousOrder)
-        assertEquals(listOf(HomeSectionIds.Aurral) + previousOrder, settings.resolvedHomeSectionOrder().take(3))
+        assertEquals(previousOrder, settings.resolvedHomeSectionOrder().take(2))
+        assertEquals(HomeSectionIds.Aurral, settings.resolvedHomeSectionOrder().last())
+        // Quien ya tenía guardado el "aurral" antiguo arriba del todo también lo ve abajo.
+        assertEquals(HomeSectionIds.Aurral, InterfaceSettings(homeSectionOrder = listOf("aurral") + previousOrder).resolvedHomeSectionOrder().last())
         val moved = settings.withHomeSectionOrder(previousOrder + HomeSectionIds.Aurral)
         assertEquals(previousOrder + HomeSectionIds.Aurral, moved.resolvedHomeSectionOrder().take(3))
     }
@@ -16,7 +19,7 @@ class NaviampAurralHomeSettingsTest {
     @Test fun aurralIsVisibleByDefaultForOldSettingsAndUsesTheSamePortableHomePreferences() {
         val old = SettingsSyncJson.decode("""{"preferences":{"interfaceSettings":{}}}""").preferences.interfaceSettings
         assertTrue(old.homeSectionPresentation(HomeSectionIds.Aurral).visible)
-        assertEquals(HomeSectionIds.Aurral, old.resolvedHomeSectionOrder().first())
+        assertEquals(HomeSectionIds.Aurral, old.resolvedHomeSectionOrder().last())
         val settings = old.withHomeScreenSectionVisible(HomeSectionIds.Aurral, false)
             .withHomeSectionOrder(listOf(HomeSectionIds.RecentAlbums, HomeSectionIds.Aurral, "future-section"))
         val restored = SettingsSyncJson.decode(SettingsSyncJson.encode(SettingsSyncDocument(
@@ -36,7 +39,7 @@ class NaviampAurralHomeSettingsTest {
     @Test fun discoveryUsesTheSharedOrderAndVisibilityWithoutFabricatingMediaItems() {
         val collection = SharedHomeCollectionSectionUi(id = HomeSectionIds.RecentAlbums, title = "Albums", items = emptyList())
         val home = SharedHomeUi(collectionSections = listOf(collection))
-        assertEquals(listOf(HomeSectionIds.Aurral, HomeSectionIds.RecentAlbums), home.homeScreenSlots(true).map { it.id })
+        assertEquals(listOf(HomeSectionIds.RecentAlbums, HomeSectionIds.Aurral), home.homeScreenSlots(true).map { it.id })
         val moved = home.copy(homeSectionOrder = listOf(HomeSectionIds.RecentAlbums, HomeSectionIds.Aurral))
         assertEquals(listOf(HomeSectionIds.RecentAlbums, HomeSectionIds.Aurral), moved.homeScreenSlots(true).map { it.id })
         assertNull(moved.homeScreenSlots(true).last().collection)

@@ -292,9 +292,10 @@ fun InterfaceSettings.withHomeSectionPresentation(
 fun InterfaceSettings.resolvedHomeSectionOrder(
     availableSectionIds: List<String> = DefaultHomeSectionOrder,
 ): List<String> {
-    val newAurralEntry = if (HomeSectionIds.Aurral in availableSectionIds && HomeSectionIds.Aurral !in homeSectionOrder)
-        listOf(HomeSectionIds.Aurral) else emptyList()
-    return (newAurralEntry + homeSectionOrder + availableSectionIds).distinct()
+    // Fork: las playlists de Aurral van abajo del todo salvo que las muevas a mano en Ajustes.
+    val known = (homeSectionOrder + availableSectionIds).distinct()
+    return if (HomeSectionIds.Aurral in homeSectionOrder || HomeSectionIds.Aurral !in availableSectionIds) known
+    else known - HomeSectionIds.Aurral + HomeSectionIds.Aurral
 }
 
 fun InterfaceSettings.withHomeSectionOrder(order: List<String>): InterfaceSettings =
@@ -304,9 +305,8 @@ fun InterfaceSettings.withHomeSectionOrder(order: List<String>): InterfaceSettin
 enum class FavoriteArtistSort { Name, DateFavorited, LastRadioPlayed }
 
 object HomeSectionIds {
-    const val Aurral = "aurral"
-    const val AurralForYou = "aurral-for-you"
-    const val AurralTrending = "aurral-trending"
+    // Fork (v59): id nuevo para que el orden guardado con "aurral" arriba no lo deje arriba.
+    const val Aurral = "aurral-playlists"
     const val FavoriteArtists = "favorite-artists"
     const val MixesForYou = "mixes-for-you"
     const val NavibeatMixes = "navibeat-mixes"
@@ -328,7 +328,6 @@ object HomeSectionIds {
 }
 
 val DefaultHomeSectionOrder = listOf(
-    HomeSectionIds.Aurral,
     HomeSectionIds.FavoriteArtists,
     HomeSectionIds.MixesForYou,
     HomeSectionIds.NavibeatMixes,
@@ -347,6 +346,7 @@ val DefaultHomeSectionOrder = listOf(
     HomeSectionIds.RandomAlbums,
     HomeSectionIds.GenreSpotlight,
     HomeSectionIds.Decade,
+    HomeSectionIds.Aurral,
 )
 
 @Serializable
@@ -1238,7 +1238,6 @@ val ForkDefaultHomeSectionPresentations: Map<String, HomeSectionPresentationSett
 
 val ForkDefaultHomeSectionOrder: List<String> = listOf(
     HomeSectionIds.RecentPlaylists,
-    HomeSectionIds.Aurral,
     HomeSectionIds.RecentlyPlayed,
     HomeSectionIds.MoreLikeRecentPlays,
     HomeSectionIds.FavoriteArtists,
@@ -1255,4 +1254,5 @@ val ForkDefaultHomeSectionOrder: List<String> = listOf(
     HomeSectionIds.RandomAlbums,
     HomeSectionIds.GenreSpotlight,
     HomeSectionIds.Decade,
+    HomeSectionIds.Aurral,
 )

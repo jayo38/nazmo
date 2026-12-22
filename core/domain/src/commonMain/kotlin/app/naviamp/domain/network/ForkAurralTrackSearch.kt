@@ -21,6 +21,7 @@ data class ForkMusicBrainzTrack(
     val releaseMbid: String? = null,
     val durationMillis: Long? = null,
     val coverArtUrl: String? = null,
+    val inLibrary: Boolean = false,
 )
 
 fun interface ForkMusicBrainzTrackSearcher {

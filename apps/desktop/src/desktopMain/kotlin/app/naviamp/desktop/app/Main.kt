@@ -225,7 +225,8 @@ private fun installWindowsUpdateInBackground(
         try {
             var currentUrl: String = initialUrl
             var conn: java.net.HttpURLConnection? = null
-            repeat(6) {
+            // v59: parar en cuanto responde de verdad (antes volvía a abrir la descarga hasta 6 veces).
+            for (attempt in 0 until 6) {
                 val c = (java.net.URI(currentUrl).toURL().openConnection() as java.net.HttpURLConnection).apply {
                     instanceFollowRedirects = false
                     connectTimeout = 15_000
@@ -239,13 +240,14 @@ private fun installWindowsUpdateInBackground(
                     currentUrl = java.net.URI(currentUrl).resolve(loc).toString()
                 } else {
                     conn = c
-                    return@repeat
+                    break
                 }
             }
             val activeConn = conn ?: error("Demasiadas redirecciones")
             if (activeConn.responseCode !in 200..299) error("HTTP ${activeConn.responseCode}")
             val total = activeConn.contentLengthLong
-            val isMsi = currentUrl.substringBefore('?').endsWith(".msi", ignoreCase = true)
+            // v59: mirar el enlace original; GitHub redirige a una dirección sin ".msi" y se guardaba como .exe.
+            val isMsi = initialUrl.substringBefore('?').endsWith(".msi", ignoreCase = true)
             val ext = if (isMsi) ".msi" else ".exe"
             val target = java.io.File(System.getProperty("java.io.tmpdir"), "nazmo-update-${System.currentTimeMillis()}$ext")
             activeConn.inputStream.use { input ->

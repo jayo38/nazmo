@@ -7,10 +7,13 @@ import app.naviamp.domain.provider.ProviderCatalogAlbum
 import app.naviamp.domain.provider.ProviderDiscoveryAction
 import app.naviamp.domain.provider.ProviderDiscoveryArtist
 import app.naviamp.domain.provider.ProviderDiscoveryOperationStatus
+import app.naviamp.ui.ForkAurralPlaylistPageUi
 import app.naviamp.ui.ForkAurralRequestVisualState
 import app.naviamp.ui.ForkSearchAlbumEntry
 import app.naviamp.ui.ForkSearchArtistEntry
+import app.naviamp.ui.ForkSearchPlaylistEntry
 import app.naviamp.ui.ForkSearchTrackEntry
+import app.naviamp.ui.forkRequestVisualState
 import app.naviamp.ui.SharedMediaItemUi
 import app.naviamp.ui.SharedSearchResultsUi
 import app.naviamp.ui.SharedTrackRowUi
@@ -84,7 +87,7 @@ object ForkUnifiedSearch {
             if (!seenRemote.add(dedupeKey)) return@forEachIndexed
             val state = trackStates[mb.recordingMbid]
                 ?: trackStates[dedupeKey]
-                ?: ForkAurralRequestVisualState.Idle
+                ?: if (mb.inLibrary) ForkAurralRequestVisualState.Available else ForkAurralRequestVisualState.Idle
             val entry = ForkSearchTrackEntry.Remote(
                 key = mb.recordingMbid,
                 recordingMbid = mb.recordingMbid,
@@ -205,6 +208,30 @@ object ForkUnifiedSearch {
         )
     }
 
+    /** Igual que en Buscar, para las filas de una playlist de Aurral abierta. */
+    fun applyAcquisitions(page: ForkAurralPlaylistPageUi, acquisitions: List<DiscoveryAcquisitionRecord>): ForkAurralPlaylistPageUi {
+        if (page.tracks.isEmpty() || acquisitions.isEmpty()) return page
+        val states = buildTrackStateMap(acquisitions, emptySet())
+        val updated = page.tracks.mapNotNull { track ->
+            // Mientras se envía la solicitud manda su propio estado.
+            if (page.requestStates[track.key] == ForkAurralRequestVisualState.Requesting) return@mapNotNull null
+            (track.trackMbid?.let(states::get) ?: states[trackDedupeKey(track.title, track.artistName)])?.let { track.key to it }
+        }
+        return if (updated.all { (key, state) -> page.requestStates[key] == state }) page
+        else page.copy(requestStates = page.requestStates + updated)
+    }
+
+    /** Playlists tuyas (por nombre) primero y luego las de Aurral, sin repetir nombre. */
+    fun mergePlaylists(query: String, local: List<SharedMediaItemUi>, remote: List<app.naviamp.domain.provider.ForkAurralPlaylist> = emptyList()): List<ForkSearchPlaylistEntry> {
+        val words = normalizeForScore(query).split(' ').filter { it.isNotEmpty() }
+        if (words.isEmpty()) return emptyList()
+        val mine = local.filter { item -> normalizeForScore(item.title).let { title -> words.all { it in title } } }
+            .sortedByDescending { matchScore(query, it.title) }
+        val names = mine.mapTo(mutableSetOf()) { normalizeForScore(it.title) }
+        return mine.map(ForkSearchPlaylistEntry::Local) +
+            remote.filter { normalizeForScore(it.name) !in names }.distinctBy { it.key }.map(ForkSearchPlaylistEntry::Remote)
+    }
+
     private fun buildTrackStateMap(
         acquisitions: List<DiscoveryAcquisitionRecord>,
         pendingTrackKeys: Set<String>,
@@ -253,18 +280,9 @@ object ForkUnifiedSearch {
         DiscoveryAcquisitionPhase.Queued,
         DiscoveryAcquisitionPhase.Saved,
         DiscoveryAcquisitionPhase.WaitingForRelease,
-        DiscoveryAcquisitionPhase.Partial,
         -> ForkAurralRequestVisualState.Requested
 
-        DiscoveryAcquisitionPhase.Failed,
-        DiscoveryAcquisitionPhase.Rejected,
-        DiscoveryAcquisitionPhase.Conflict,
-        DiscoveryAcquisitionPhase.Blocked,
-        DiscoveryAcquisitionPhase.Cancelled,
-        DiscoveryAcquisitionPhase.MissingSource,
-        DiscoveryAcquisitionPhase.Uncertain,
-        DiscoveryAcquisitionPhase.Unknown,
-        -> ForkAurralRequestVisualState.Failed
+        else -> forkRequestVisualState(phase)
     }
 
     fun visualStateFor(status: ProviderDiscoveryOperationStatus): ForkAurralRequestVisualState = when (status) {
@@ -274,6 +292,11 @@ object ForkUnifiedSearch {
         ProviderDiscoveryOperationStatus.Saved,
         ProviderDiscoveryOperationStatus.WaitingForRelease,
         -> ForkAurralRequestVisualState.Requested
+
+        ProviderDiscoveryOperationStatus.MissingSource,
+        ProviderDiscoveryOperationStatus.Conflict,
+        ProviderDiscoveryOperationStatus.Uncertain,
+        -> ForkAurralRequestVisualState.Review
 
         else -> ForkAurralRequestVisualState.Failed
     }

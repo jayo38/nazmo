@@ -1335,7 +1335,11 @@ fun SharedHomeRoute(
 ) {
     val collectionScrollState = remember(home.collectionPage?.section?.id) { ScrollState(0) }
     home.providerDiscovery?.takeIf { it.requestsOpen }?.let {
-        NaviampDiscoveryRequestsUi(it, colors, actions)
+        ForkAurralRequestsPage(it, home.forkRequestNotice, colors, actions)
+        return
+    }
+    home.aurralPlaylist?.let {
+        ForkAurralPlaylistPage(it, discoveryPlayback, colors, actions.forkPlaylist)
         return
     }
     home.providerDiscovery?.takeIf { it.artistPage && it.artistDetail != null }?.let {
@@ -1457,11 +1461,7 @@ fun SharedHomeRoute(
                                     playback = discoveryPlayback,
                                     onRequests = actions.onDiscoveryRequests,
                                     onBrowse = actions.onDiscoveryBrowse,
-                                    showForYou = home.content.aurralForYouVisible,
-                                    showTrending = home.content.aurralTrendingVisible,
-                                    onChartPreview = actions.onDiscoveryChartPreview,
-                                    onChartRequestTrack = actions.onDiscoveryChartRequestTrack,
-                                    onChartOpenAlbum = actions.onDiscoveryChartOpenAlbum,
+                                    onOpenForkPlaylist = actions.forkPlaylist.onOpen,
                                 )
                             }
                         },
@@ -1662,59 +1662,6 @@ fun NaviampSearchContent(
     val query = screen.query
     val results = screen.results
     val searchFocusRequester = remember { FocusRequester() }
-    val labelText = rememberNaviampLabelText()
-    val mediaMenuItems: (SharedMediaItemUi, SharedMediaItemKind, List<NaviampActionSpec>) -> List<NaviampRowMenuItem> =
-        { item, kind, specs ->
-            specs.mapNotNull { spec ->
-                val command = when (kind) {
-                    SharedMediaItemKind.Artist -> spec.action.artistMediaCommandOrNull()?.let(NaviampMediaItemCommand::Artist)
-                    SharedMediaItemKind.Album -> spec.action.albumMediaCommandOrNull()?.let(NaviampMediaItemCommand::Album)
-                    else -> null
-                }
-                command?.let {
-                    NaviampRowMenuItem(
-                        label = labelText(spec.label),
-                        icon = spec.icon,
-                        onClick = { mediaActions.onMediaItemAction(NaviampMediaItemActionRequest(item, it)) },
-                        enabled = spec.enabled,
-                    )
-                }
-            }
-        }
-    val sharedMediaRow: @Composable (SharedMediaItemUi, SharedMediaItemKind) -> Unit = { item, kind ->
-        val specs = when (kind) {
-            SharedMediaItemKind.Artist -> artistRowActions(
-                canStartRadio = NaviampSharedMediaCapabilities.artist.canStartRadio,
-                canAddToQueue = NaviampSharedMediaCapabilities.artist.canAddToQueue,
-                canAddToPlaylist = NaviampSharedMediaCapabilities.artist.canAddToPlaylist,
-                canFavorite = NaviampSharedMediaCapabilities.artist.canToggleFavorite && item.canFavorite,
-                favoriteActive = item.favoriteActive,
-            )
-            SharedMediaItemKind.Album -> albumRowActions(
-                canStartRadio = NaviampSharedMediaCapabilities.album.canStartRadio,
-                canDownload = NaviampSharedMediaCapabilities.album.canDownload,
-                canAddToQueue = NaviampSharedMediaCapabilities.album.canAddToQueue,
-                canAddToPlaylist = NaviampSharedMediaCapabilities.album.canAddToPlaylist,
-                canFavorite = NaviampSharedMediaCapabilities.album.canToggleFavorite && item.canFavorite,
-                favoriteActive = item.favoriteActive,
-            )
-            else -> emptyList()
-        }
-        SharedMediaRow(
-            item = item,
-            mediaKind = kind,
-            colors = colors,
-            menuItems = mediaMenuItems(item, kind, specs),
-            onClick = {
-                val command = when (kind) {
-                    SharedMediaItemKind.Artist -> NaviampMediaItemCommand.Artist(NaviampArtistMediaCommand.Select)
-                    SharedMediaItemKind.Album -> NaviampMediaItemCommand.Album(NaviampArtistAlbumCommand.Select)
-                    else -> null
-                }
-                command?.let { mediaActions.onMediaItemAction(NaviampMediaItemActionRequest(item, it)) }
-            },
-        )
-    }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize(),
@@ -1792,12 +1739,6 @@ fun NaviampSearchContent(
             val displayTracks: List<ForkSearchTrackEntry> = results.unifiedTracks.ifEmpty {
                 results.tracks.map(ForkSearchTrackEntry::Local)
             }
-            val displayArtists: List<ForkSearchArtistEntry> = results.unifiedArtists.ifEmpty {
-                results.artists.map(ForkSearchArtistEntry::Local)
-            }
-            val displayAlbums: List<ForkSearchAlbumEntry> = results.unifiedAlbums.ifEmpty {
-                results.albums.map(ForkSearchAlbumEntry::Local)
-            }
             if (displayTracks.isNotEmpty()) {
                 ForkAccentSectionHeader(stringResource(Res.string.search_tracks_section), colors)
                 displayTracks.forEach { entry ->
@@ -1822,29 +1763,30 @@ fun NaviampSearchContent(
                     }
                 }
             }
-            if (displayArtists.isNotEmpty()) {
-                ForkAccentSectionHeader(stringResource(Res.string.search_artists), colors)
-                displayArtists.forEach { entry ->
+            // Fork (v59): en Buscar solo canciones y playlists; ni artistas ni álbumes.
+            if (results.playlists.isNotEmpty()) {
+                ForkAccentSectionHeader(stringResource(Res.string.playlists_title), colors)
+                results.playlists.forEach { entry ->
                     when (entry) {
-                        is ForkSearchArtistEntry.Local -> sharedMediaRow(entry.artist, SharedMediaItemKind.Artist)
-                        is ForkSearchArtistEntry.Remote -> ForkSearchRemoteArtistRow(
-                            item = entry,
+                        is ForkSearchPlaylistEntry.Local -> ForkPlaylistStyleRow(
+                            title = entry.playlist.title,
+                            subtitle = entry.playlist.trackCount?.let { "Lista • $it canciones" } ?: "Lista",
+                            imageUrl = entry.playlist.coverArtUrl ?: entry.playlist.coverArtUrls.firstOrNull(),
+                            mediaKind = SharedMediaItemKind.Playlist,
                             colors = colors,
-                            onClick = { actions.onOpenDiscoveryArtist(entry.artist) },
+                            onClick = {
+                                mediaActions.onMediaItemAction(NaviampMediaItemActionRequest(entry.playlist,
+                                    NaviampMediaItemCommand.Playlist(NaviampPlaylistMediaCommand.Select)))
+                            },
                         )
-                    }
-                }
-            }
-            if (displayAlbums.isNotEmpty()) {
-                ForkAccentSectionHeader(stringResource(Res.string.search_albums), colors)
-                displayAlbums.forEach { entry ->
-                    when (entry) {
-                        is ForkSearchAlbumEntry.Local -> sharedMediaRow(entry.album, SharedMediaItemKind.Album)
-                        is ForkSearchAlbumEntry.Remote -> ForkSearchRemoteAlbumRow(
-                            item = entry,
+                        is ForkSearchPlaylistEntry.Remote -> ForkPlaylistStyleRow(
+                            title = entry.playlist.spanishName(),
+                            subtitle = entry.playlist.rowSubtitle(),
+                            imageUrl = entry.playlist.imageUrl,
+                            mediaKind = SharedMediaItemKind.Playlist,
                             colors = colors,
-                            onOpen = { actions.onOpenDiscoveryAlbum(entry.album) },
-                            onRequest = { actions.onRequestAlbum(entry) },
+                            badge = true,
+                            onClick = { actions.onOpenAurralPlaylist(entry.playlist) },
                         )
                     }
                 }

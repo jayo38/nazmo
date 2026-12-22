@@ -187,7 +187,8 @@ internal suspend fun checkForNaviampUpdate(
         releaseUrl = releaseJson["html_url"]?.jsonPrimitive?.content ?: NaviampReleasesUrl,
         apkUrl = releaseJson.forkAssetUrl(".apk"),
         windowsUrl = releaseJson.forkAssetUrl(".msi") ?: releaseJson.forkAssetUrl(".exe"),
-        windowsPortableUrl = releaseJson.forkAssetUrl(".exe"),
+        // v59: la Release lleva dos .exe (instalador y portable); coger el portable de verdad.
+        windowsPortableUrl = releaseJson.forkAssetUrl("portable-windows-x64.exe") ?: releaseJson.forkAssetUrl(".exe"),
     )
 }
 

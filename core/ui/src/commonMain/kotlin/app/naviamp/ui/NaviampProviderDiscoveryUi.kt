@@ -61,28 +61,12 @@ internal fun NaviampProviderDiscoveryContent(
     playback: DiscoverySamplePlaybackUi = DiscoverySamplePlaybackUi(),
     onRequests: () -> Unit = {},
     onBrowse: (DiscoveryBrowseAction) -> Unit = {},
-    showForYou: Boolean = true,
-    showTrending: Boolean = true,
-    onChartPreview: (DiscoveryChartSong) -> Unit = {},
-    onChartRequestTrack: (DiscoveryChartSong) -> Unit = {},
-    onChartOpenAlbum: (DiscoveryChartAlbum) -> Unit = {},
+    onOpenForkPlaylist: (ForkAurralPlaylist) -> Unit = {},
     television: Boolean = false,
 ) {
     val providerName = localizedProviderName(discovery.providerId)
     if (discovery.providerId == ProviderIdAurral && !television) {
-        ForkAurralHomeContent(
-            discovery = discovery,
-            showForYou = showForYou,
-            showTrending = showTrending,
-            colors = colors,
-            playback = playback,
-            onArtistDetails = onArtistDetails,
-            onArtistExternal = onArtistSelected,
-            onBrowse = onBrowse,
-            onChartPreview = onChartPreview,
-            onChartRequestTrack = onChartRequestTrack,
-            onChartOpenAlbum = onChartOpenAlbum,
-        )
+        ForkAurralHomeContent(discovery, colors, onOpenForkPlaylist)
     } else if (discovery.providerId == ProviderIdAurral) {
         NaviampAurralHomeEntry(discovery, colors) { onBrowse(DiscoveryBrowseAction.Open(DiscoveryBrowsePage.Hub)) }
     } else Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

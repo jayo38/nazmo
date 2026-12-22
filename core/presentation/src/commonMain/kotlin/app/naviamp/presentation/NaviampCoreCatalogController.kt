@@ -211,75 +211,50 @@ class NaviampCoreCatalogController(
             canFavoriteAlbums = provider.capabilities.supportsAlbumFavorites,
         )
         val localUnified = ForkUnifiedSearch.localOnly(normalized, localMapped)
+            .copy(playlists = ForkUnifiedSearch.mergePlaylists(normalized, forkLibraryPlaylists()))
+        // Solo cuentan canciones y playlists, que es lo que se ve.
+        val localCount = localUnified.unifiedTracks.size + localUnified.playlists.size
+        val localStatus = when {
+            update.status is SearchStatus.Failed -> update.status
+            localCount > 0 -> SearchStatus.Matches(localCount)
+            else -> SearchStatus.NoMatches
+        }
         mediaRegistry.updateSearch(update.results)
         updateSearchState { current ->
             current.copy(
                 results = localUnified,
-                status = if (discovery != null && update.status == SearchStatus.NoMatches) SearchStatus.Searching else update.status,
+                status = if (discovery != null && localStatus == SearchStatus.NoMatches) SearchStatus.Searching else localStatus,
                 searching = false,
                 aurralSearching = discovery != null,
             )
         }
         if (discovery == null) return
 
-        val (artistsPage, albumsPage, mbTracks) = coroutineScope {
-            val artistsDeferred = async {
-                try {
-                    discovery.searchCatalog(normalized, ProviderCatalogScope.Artist, offset = 0, limit = 12)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    null
-                }
-            }
-            val albumsDeferred = async {
-                try {
-                    discovery.searchCatalog(normalized, ProviderCatalogScope.Album, offset = 0, limit = 12)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    null
-                }
-            }
+        // Fork: canciones y playlists. Ni artistas ni álbumes de fuera de tu biblioteca.
+        val (remoteTracks, remotePlaylists) = coroutineScope {
             val tracksDeferred = async {
-                try {
-                    trackSearcher?.search(normalized, 8).orEmpty()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    emptyList()
-                }
+                forkOrNull { discovery.forkSearchTracks(normalized, 12) }?.takeIf { it.isNotEmpty() }
+                    ?: forkOrNull { trackSearcher?.search(normalized, 8) }.orEmpty()
             }
-            Triple(artistsDeferred.await(), albumsDeferred.await(), tracksDeferred.await())
+            val playlistsDeferred = async { forkOrNull { discovery.forkSearchPlaylists(normalized) }?.playlists.orEmpty() }
+            tracksDeferred.await() to playlistsDeferred.await()
         }
         if (generation != searchGeneration || !providerSource.isCurrent(provider)) return
 
-        val remoteArtists = artistsPage?.takeIf { it.status == ProviderDiscoveryStatus.Ready }?.artists.orEmpty()
-        val remoteAlbums = albumsPage?.takeIf { it.status == ProviderDiscoveryStatus.Ready }?.albums.orEmpty()
-        val canRequest = artistsPage?.canRequest == true ||
-            albumsPage?.canRequest == true ||
-            stateStore.state.value.shell.home.providerDiscovery?.feed?.canRequest == true ||
-            ((mbTracks.isNotEmpty() || remoteAlbums.isNotEmpty()) && try {
-                discovery.canRequest()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                false
-            })
+        val canRequest = stateStore.state.value.shell.home.providerDiscovery?.feed?.canRequest == true ||
+            (remoteTracks.isNotEmpty() && forkOrNull { discovery.canRequest() } == true)
         if (generation != searchGeneration || !providerSource.isCurrent(provider)) return
 
         val merged = ForkUnifiedSearch.merge(
             query = normalized,
             local = localMapped,
-            remoteArtists = remoteArtists,
-            remoteAlbums = remoteAlbums,
-            remoteTracks = mbTracks,
+            remoteTracks = remoteTracks,
             canRequest = canRequest,
             acquisitions = discoveryBridge?.currentAcquisitions().orEmpty(),
             pendingTrackKeys = pendingTrackKeys.toSet(),
             pendingAlbumIds = pendingAlbumIds.toSet(),
-        )
-        val totalUnified = merged.unifiedTracks.size + merged.unifiedArtists.size + merged.unifiedAlbums.size
+        ).copy(playlists = ForkUnifiedSearch.mergePlaylists(normalized, forkLibraryPlaylists(), remotePlaylists))
+        val totalUnified = merged.unifiedTracks.size + merged.playlists.size
         val mergedStatus = when {
             totalUnified > 0 -> SearchStatus.Matches(totalUnified)
             update.status is SearchStatus.Failed -> update.status
@@ -293,6 +268,18 @@ class NaviampCoreCatalogController(
                 aurralSearching = false,
             )
         }
+    }
+
+    /** Tus playlists ya cargadas; las radios solo si las guardaste en Tu biblioteca. */
+    private fun forkLibraryPlaylists() = stateStore.state.value.shell.playlists.playlists
+        .filter { app.naviamp.domain.settings.ForkCloud.showInLibrary(it.id) }
+
+    private suspend fun <T> forkOrNull(block: suspend () -> T): T? = try {
+        block()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Throwable) {
+        null
     }
 
     private suspend fun executeSearchTrackRequest(item: ForkSearchTrackEntry.Remote) {

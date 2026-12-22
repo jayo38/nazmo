@@ -64,6 +64,12 @@ fun interface ProviderDiscovery {
         durationMillis: Long? = null,
     ): ProviderDiscoveryOperation = ProviderDiscoveryOperation()
     suspend fun canRequest(): Boolean = false
+    /** Fork: playlists a tu gusto, buscador de playlists y de canciones, y su detalle. */
+    suspend fun forkPlaylistsForYou(): ForkAurralPlaylists = ForkAurralPlaylists()
+    suspend fun forkSearchPlaylists(query: String): ForkAurralPlaylists = ForkAurralPlaylists()
+    suspend fun forkPlaylistDetail(playlist: ForkAurralPlaylist): ForkAurralPlaylistDetail = ForkAurralPlaylistDetail()
+    suspend fun forkSavePlaylist(playlist: ForkAurralPlaylist): ProviderDiscoveryOperationStatus = ProviderDiscoveryOperationStatus.Unsupported
+    suspend fun forkSearchTracks(query: String, limit: Int = 12): List<app.naviamp.domain.network.ForkMusicBrainzTrack> = emptyList()
     suspend fun setMonitoring(artist: ProviderDiscoveryArtist, enabled: Boolean): ProviderDiscoveryOperation = ProviderDiscoveryOperation()
     suspend fun toggleFeedback(artist: ProviderDiscoveryArtist, action: ProviderDiscoveryFeedbackAction): ProviderDiscoveryFeedbackResult =
         ProviderDiscoveryFeedbackResult(ProviderDiscoveryStatus.Unsupported)

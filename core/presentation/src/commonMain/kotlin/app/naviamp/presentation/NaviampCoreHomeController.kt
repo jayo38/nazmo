@@ -154,7 +154,6 @@ class NaviampCoreHomeController(
     private val openLibraryAlbum: suspend (app.naviamp.domain.Album) -> Unit = {},
     acquisitionRepository: app.naviamp.domain.provider.DiscoveryAcquisitionRepository = app.naviamp.domain.provider.MemoryDiscoveryAcquisitionRepository(),
     nowMillis: () -> Long = { 0L },
-    trackSearcher: app.naviamp.domain.network.ForkMusicBrainzTrackSearcher? = null,
 ) : NaviampCoreCommandController {
     private val recentHistoryMutex = Mutex()
     private var recentHistoryRevision = 0L
@@ -198,7 +197,6 @@ class NaviampCoreHomeController(
         openLibraryAlbum = openLibraryAlbum,
         acquisitionRepository = acquisitionRepository,
         nowMillis = nowMillis,
-        trackSearcher = trackSearcher,
     )
 
     val discoveryBridge: ForkCatalogDiscoveryBridge get() = discoveryController
@@ -343,19 +341,20 @@ class NaviampCoreHomeController(
         stateStore.updateShell { shell -> shell.copy(home = shell.home.copy(
             providerDiscovery = (shell.home.providerDiscovery ?: SharedProviderDiscoveryUi(provider.effectiveDiscoveryProviderId.value, isCompanion = provider.effectiveDiscoveryProviderId != provider.id)).copy(feed = feed, loading = false),
         )) }
-        if (feed.chartsAvailable && feed.status in setOf(ProviderDiscoveryStatus.Ready, ProviderDiscoveryStatus.Building)) {
-            val charts = try {
-                discovery.charts()
+        // Fork: nada de tendencias ni artistas; solo playlists hechas a tu gusto.
+        if (feed.status in setOf(ProviderDiscoveryStatus.Ready, ProviderDiscoveryStatus.Building)) {
+            val forYou = try {
+                discovery.forkPlaylistsForYou()
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 null
             }
-            if (charts != null && charts.status == ProviderDiscoveryStatus.Ready &&
+            if (forYou != null && forYou.status == ProviderDiscoveryStatus.Ready &&
                 generation == refreshGeneration && feedGeneration == discoveryFeedGeneration &&
                 providerSource.isCurrentDiscovery(provider)
             ) {
                 stateStore.updateShell { shell -> shell.copy(home = shell.home.copy(
-                    providerDiscovery = shell.home.providerDiscovery?.copy(homeCharts = charts),
+                    providerDiscovery = shell.home.providerDiscovery?.copy(forYouPlaylists = forYou.playlists),
                 )) }
             }
         }
@@ -364,7 +363,7 @@ class NaviampCoreHomeController(
 
     suspend fun refreshAfterCompanionChange() {
         discoveryController.resetForSourceChange()
-        stateStore.updateShell { it.copy(home = it.home.copy(providerDiscovery = null)) }
+        stateStore.updateShell { it.copy(home = it.home.copy(providerDiscovery = null, aurralPlaylist = null)) }
         providerSource.current()?.let { refreshProviderDiscovery(it, refreshGeneration) }
     }
 
@@ -434,8 +433,6 @@ class NaviampCoreHomeController(
                         collectionSections = sections,
                         homeSectionOrder = settings.resolvedHomeSectionOrder(),
                         aurralHomeVisible = settings.homeSectionPresentation(app.naviamp.domain.settings.HomeSectionIds.Aurral).visible,
-                        aurralForYouVisible = settings.homeSectionPresentation(app.naviamp.domain.settings.HomeSectionIds.AurralForYou).visible,
-                        aurralTrendingVisible = settings.homeSectionPresentation(app.naviamp.domain.settings.HomeSectionIds.AurralTrending).visible,
                     ),
                     collectionPage = currentPage,
                 ),

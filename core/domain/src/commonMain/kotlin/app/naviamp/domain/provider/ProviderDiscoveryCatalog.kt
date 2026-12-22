@@ -131,6 +131,9 @@ data class ProviderDiscoveryActivity(
     val title: String? = null,
     val artistName: String? = null,
     val kind: String? = null,
+    /** Fork: nombre limpio de la canción y carátula, para la pantalla de Solicitudes. */
+    val trackName: String? = null,
+    val imageUrl: String? = null,
 )
 data class ProviderDiscoveryActivities(
     val status: ProviderDiscoveryStatus = ProviderDiscoveryStatus.Unsupported,

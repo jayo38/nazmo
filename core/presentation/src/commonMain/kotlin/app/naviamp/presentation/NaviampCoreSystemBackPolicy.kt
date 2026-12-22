@@ -16,6 +16,7 @@ fun NaviampCoreState.systemBackCommand(): NaviampCoreCommand? = when {
         app.naviamp.ui.NaviampBackTarget.Playlist -> NaviampCoreCommand.Navigation.BackFromPlaylist
         app.naviamp.ui.NaviampBackTarget.Album -> NaviampCoreCommand.Navigation.BackFromAlbum
         app.naviamp.ui.NaviampBackTarget.Artist -> NaviampCoreCommand.Navigation.BackFromArtist
+        app.naviamp.ui.NaviampBackTarget.AurralPlaylist -> NaviampCoreCommand.ForkPlaylist.Close
         app.naviamp.ui.NaviampBackTarget.ToSettings -> NaviampCoreCommand.Navigation.SelectRoute(app.naviamp.ui.SharedRoute.Settings)
         app.naviamp.ui.NaviampBackTarget.ToHome -> NaviampCoreCommand.Navigation.SelectRoute(app.naviamp.ui.SharedRoute.Home)
         null -> null

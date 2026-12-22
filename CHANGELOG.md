@@ -1,3 +1,9 @@
+## Nazmo 59 (v2.13.4-nz.059)
+- Inicio: playlists que te podrían gustar, abajo del todo (adiós a artistas y tendencias)
+- Buscar: solo canciones y playlists
+- Solicitudes: pantalla nueva por filas, con iconos de estado
+- PC: arreglo de la actualización automática
+
 ## Nazmo 58 (v2.13.4-nz.058)
 - Aurral integrado de forma nativa sin el menú gigante «Aurral complementario»
 - Buscar unificado: Navidrome + Aurral + búsqueda por pista, deduplicado, ordenado por parecido y con botón Solicitar en vivo

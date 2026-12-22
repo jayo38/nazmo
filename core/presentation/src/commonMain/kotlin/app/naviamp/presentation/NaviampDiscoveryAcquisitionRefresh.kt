@@ -25,9 +25,10 @@ internal fun NaviampDiscoveryAcquisitionRefresh(core: NaviampCore, state: Naviam
                 it.requestState in setOf(app.naviamp.ui.ForkAurralRequestVisualState.Requested, app.naviamp.ui.ForkAurralRequestVisualState.Downloading)
         }
     )
-    val visible = discovery?.requestsOpen == true || discovery?.artistPage == true || searchHasActiveRequests
+    val visible = discovery?.requestsOpen == true || discovery?.artistPage == true || searchHasActiveRequests ||
+        state.shell.home.aurralPlaylist?.requestStates?.values?.any { it.inProgress } == true
     LaunchedEffect(core, started, visible, discovery?.sourceGeneration, discovery?.requestsOpen, discovery?.artistDetail?.artist?.id,
-        discovery?.releasePage?.release?.id, discovery?.artistDetail?.actionBusy, searchHasActiveRequests) {
+        discovery?.releasePage?.release?.id, discovery?.artistDetail?.actionBusy, searchHasActiveRequests, visible) {
         if (started && visible && discovery?.artistDetail?.actionBusy != true) core.maintainDiscoveryAcquisitions()
     }
 }

@@ -436,7 +436,16 @@ class NaviampCore private constructor(
                 stopDiscoverySample = samplePlayback::stop,
                 acquisitionRepository = services.content.discoveryAcquisitions,
                 nowMillis = services.clockEpochMillis,
-                trackSearcher = aurralTrackSearcher,
+            )
+            // Fork: playlists de Aurral; el reproductor se crea más abajo.
+            var forkPlayTracks: (List<app.naviamp.domain.Track>, Int, Boolean) -> Unit = { _, _, _ -> }
+            val forkAurralPlaylists = ForkAurralPlaylistController(
+                stateStore,
+                providerSource,
+                home.discoveryBridge,
+                playTracks = { tracks, index, shuffle -> forkPlayTracks(tracks, index, shuffle) },
+                playSample = { samplePlayback.toggle(it) },
+                stopSample = samplePlayback::stop,
             )
             var persistLibraryAlbumSortOrder: (app.naviamp.domain.settings.LibraryAlbumSortOrder) -> Unit = {}
             val catalog = NaviampCoreCatalogController(
@@ -547,6 +556,7 @@ class NaviampCore private constructor(
                 profiles = services.playback.profiles,
                 undo = queueUndo,
             )
+            forkPlayTracks = { tracks, index, shuffle -> samplePlayback.stop(); queuePlayback.play(tracks, index, shuffle) }
             val downloads = NaviampCoreDownloadsController(
                 scope,
                 stateStore,
@@ -953,6 +963,7 @@ class NaviampCore private constructor(
                     collectionActions,
                     somethingNew,
                     noticeLifetimes,
+                    forkAurralPlaylists,
                 ),
                 onAsyncFailure = onAsyncFailure,
             )

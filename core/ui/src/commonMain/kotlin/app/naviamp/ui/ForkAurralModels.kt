@@ -1,7 +1,10 @@
 package app.naviamp.ui
 
+import app.naviamp.domain.provider.ForkAurralPlaylist
+import app.naviamp.domain.provider.ForkAurralPlaylistTrack
 import app.naviamp.domain.provider.ProviderCatalogAlbum
 import app.naviamp.domain.provider.ProviderDiscoveryArtist
+import app.naviamp.domain.provider.ProviderDiscoveryStatus
 
 /** Estado visual en vivo de una solicitud de Aurral dentro de Buscar o Inicio. */
 enum class ForkAurralRequestVisualState {
@@ -10,7 +13,47 @@ enum class ForkAurralRequestVisualState {
     Requested,
     Downloading,
     Available,
+    /** Necesita que lo mires tú en Aurral (icono amarillo). */
+    Review,
     Failed,
+    ;
+
+    val canRequestAgain: Boolean get() = this == Idle || this == Failed
+    val inProgress: Boolean get() = this == Requesting || this == Requested || this == Downloading
+}
+
+enum class ForkAurralSaveState { Idle, Saving, Saved, Forbidden, Failed }
+
+/** Página abierta de una playlist de Aurral. */
+data class ForkAurralPlaylistPageUi(
+    val playlist: ForkAurralPlaylist,
+    val loading: Boolean = true,
+    val status: ProviderDiscoveryStatus = ProviderDiscoveryStatus.Ready,
+    val tracks: List<ForkAurralPlaylistTrack> = emptyList(),
+    /** Canciones que ya están en tu biblioteca. */
+    val availableKeys: Set<String> = emptySet(),
+    /** Aún se está mirando cuáles tienes. */
+    val matching: Boolean = false,
+    val requestStates: Map<String, ForkAurralRequestVisualState> = emptyMap(),
+    val saveState: ForkAurralSaveState = ForkAurralSaveState.Idle,
+    val canSave: Boolean = false,
+    val canRequest: Boolean = false,
+)
+
+data class ForkAurralPlaylistActions(
+    val onOpen: (ForkAurralPlaylist) -> Unit = {},
+    val onClose: () -> Unit = {},
+    val onPlay: (trackKey: String?, shuffle: Boolean) -> Unit = { _, _ -> },
+    val onRequestTrack: (String) -> Unit = {},
+    val onPreview: (String) -> Unit = {},
+    val onSave: () -> Unit = {},
+    /** Escuchar una canción ya descargada desde Solicitudes. */
+    val onPlayRequested: (title: String, artistName: String) -> Unit = { _, _ -> },
+)
+
+sealed interface ForkSearchPlaylistEntry {
+    data class Local(val playlist: SharedMediaItemUi) : ForkSearchPlaylistEntry
+    data class Remote(val playlist: ForkAurralPlaylist) : ForkSearchPlaylistEntry
 }
 
 sealed interface ForkSearchTrackEntry {

@@ -284,7 +284,11 @@ internal class AurralDiscoveryClient(
             val id = item.text("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             ProviderDiscoveryActivity(id, item.text("status"), item.requestIdentity(),
                 item.text("albumMbid")?.takeIf(MusicBrainzId::matches)?.let(::DiscoveryReleaseGroupMbid),
-                item.text("title") ?: item.text("albumName"), item.text("artistName"), item.text("kind"))
+                item.text("title") ?: item.text("albumName"), item.text("artistName"), item.text("kind"),
+                trackName = item.text("trackName")?.takeIf(String::isNotBlank),
+                imageUrl = item.text("albumMbid")?.takeIf(MusicBrainzId::matches)?.let {
+                    lazyReleaseCoverUrl(it, item.text("artistName").orEmpty(), item.text("albumName").orEmpty())
+                })
         })
     }
 
@@ -460,6 +464,105 @@ internal class AurralDiscoveryClient(
 
     override suspend fun canRequest(): Boolean = nativeCall({ false }) {
         hasPermission("addAlbum")
+    }
+
+    override suspend fun forkPlaylistsForYou(): ForkAurralPlaylists = nativeCall({ ForkAurralPlaylists(it) }) {
+        val payload = get("/api/discover/playlists/made-for-you")
+        ForkAurralPlaylists(ProviderDiscoveryStatus.Ready,
+            (payload.forkPlaylistCards("discovery") + payload.forkPlaylistCards("mixes")).distinctBy { it.key })
+    }
+
+    override suspend fun forkSearchPlaylists(query: String): ForkAurralPlaylists = nativeCall({ ForkAurralPlaylists(it) }) {
+        val payload = get("/api/search/playlists?q=${query.trim().urlEncode()}")
+        ForkAurralPlaylists(ProviderDiscoveryStatus.Ready, payload.forkPlaylistCards("playlists").distinctBy { it.key })
+    }
+
+    override suspend fun forkPlaylistDetail(playlist: ForkAurralPlaylist): ForkAurralPlaylistDetail =
+        nativeCall({ ForkAurralPlaylistDetail(it) }, notFoundStatus = ProviderDiscoveryStatus.Unavailable) {
+            val payload = get(playlist.forkPath())
+            ForkAurralPlaylistDetail(
+                status = ProviderDiscoveryStatus.Ready,
+                playlist = payload.forkPlaylistCard(playlist.provider)?.let {
+                    it.copy(imageUrl = it.imageUrl ?: playlist.imageUrl, curator = it.curator ?: playlist.curator)
+                } ?: playlist,
+                tracks = payload.array("tracks").orEmpty().take(500).mapIndexedNotNull { index, row ->
+                    val track = row as? JsonObject ?: return@mapIndexedNotNull null
+                    val title = track.text("trackName")?.takeIf(String::isNotBlank) ?: return@mapIndexedNotNull null
+                    val artist = track.text("artistName")?.takeIf(String::isNotBlank) ?: return@mapIndexedNotNull null
+                    val album = track.text("albumName")?.takeIf(String::isNotBlank)
+                    val albumMbid = track.text("albumMbid")?.takeIf(MusicBrainzId::matches)
+                    ForkAurralPlaylistTrack(
+                        key = "$index:$title|$artist", title = title, artistName = artist,
+                        artistMbid = track.text("artistMbid")?.takeIf(MusicBrainzId::matches),
+                        trackMbid = track.text("trackMbid")?.takeIf(MusicBrainzId::matches),
+                        albumTitle = album, albumMbid = albumMbid,
+                        durationMillis = (track["durationMs"] as? JsonPrimitive)?.doubleOrNull?.toLong()?.takeIf { it > 0L },
+                        previewId = track.text("preview_url")?.let { ForkPreviewPath.find(it)?.groupValues?.get(1) }
+                            ?.takeIf { it.toLongOrNull()?.let { id -> id > 0 } == true }?.let(::DiscoveryDeezerPreviewId),
+                        imageUrl = track.text("artworkUrl")?.takeIf(String::isNotBlank)?.let { url ->
+                            if (albumMbid != null) releaseCoverUrl(albumMbid, url, artist, album.orEmpty()) else imageUrl(url)
+                        },
+                    )
+                },
+                savedPlaylistId = payload.text("libraryPlaylistId")?.takeIf(String::isNotBlank),
+                canSave = hasPermission("accessPlaylists"),
+                canRequest = hasPermission("addAlbum"),
+            )
+        }
+
+    /** El servidor no duplica: si ya estaba añadida devuelve la misma. */
+    override suspend fun forkSavePlaylist(playlist: ForkAurralPlaylist): ProviderDiscoveryOperationStatus =
+        mutationMutex.withLock { nativeCall({ when (it) {
+            ProviderDiscoveryStatus.Forbidden -> ProviderDiscoveryOperationStatus.Forbidden
+            ProviderDiscoveryStatus.Unsupported -> ProviderDiscoveryOperationStatus.Unsupported
+            else -> ProviderDiscoveryOperationStatus.Unavailable
+        } }) {
+            if (!hasPermission("accessPlaylists")) return@nativeCall ProviderDiscoveryOperationStatus.Forbidden
+            val result = post("${playlist.forkPath()}/library", buildJsonObject {})
+            check(!result.text("playlistId").isNullOrBlank())
+            ProviderDiscoveryOperationStatus.Saved
+        } }
+
+    override suspend fun forkSearchTracks(query: String, limit: Int): List<app.naviamp.domain.network.ForkMusicBrainzTrack> =
+        nativeCall({ emptyList() }) {
+            val payload = get("/api/search/unified?q=${query.trim().urlEncode()}&limit=${limit.coerceIn(1, 24)}")
+            payload.array("tracks").orEmpty().take(limit).mapNotNull { row ->
+                val track = row as? JsonObject ?: return@mapNotNull null
+                val title = track.text("title")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                val artist = track.text("artistName")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                val album = track.text("albumTitle")?.takeIf(String::isNotBlank)
+                val albumMbid = track.text("albumMbid")?.takeIf(MusicBrainzId::matches)
+                val cover = track.text("coverUrl")?.takeIf(String::isNotBlank)
+                app.naviamp.domain.network.ForkMusicBrainzTrack(
+                    recordingMbid = track.text("trackMbid")?.takeIf(MusicBrainzId::matches)
+                        ?: "aurral:${track.text("key") ?: track.text("id") ?: "$title|$artist"}",
+                    title = title, artistName = artist,
+                    artistMbid = track.text("artistMbid")?.takeIf(MusicBrainzId::matches),
+                    albumTitle = album, releaseGroupMbid = albumMbid,
+                    durationMillis = (track["durationMs"] as? JsonPrimitive)?.doubleOrNull?.toLong()?.takeIf { it > 0L },
+                    coverArtUrl = when {
+                        cover != null && albumMbid != null -> releaseCoverUrl(albumMbid, cover, artist, album.orEmpty())
+                        cover != null -> imageUrl(cover)
+                        albumMbid != null -> lazyReleaseCoverUrl(albumMbid, artist, album.orEmpty())
+                        else -> null
+                    },
+                    inLibrary = track.flag("inLibrary") == true,
+                )
+            }
+        }
+
+    private fun ForkAurralPlaylist.forkPath() = "/api/discover/playlists/${provider.urlEncode()}/${id.urlEncode()}"
+    private fun JsonObject.forkPlaylistCards(field: String): List<ForkAurralPlaylist> = array(field).orEmpty()
+        .mapNotNull { (it as? JsonObject)?.forkPlaylistCard(null) }
+    private fun JsonObject.forkPlaylistCard(fallbackProvider: String?): ForkAurralPlaylist? {
+        val provider = (text("provider") ?: text("source") ?: fallbackProvider)?.takeIf { it in ForkPlaylistProviders } ?: return null
+        val id = text("id")?.takeIf(String::isNotBlank) ?: return null
+        val name = text("name")?.takeIf(String::isNotBlank) ?: return null
+        val count = nonNegativeInt("trackCount")
+        if (count == 0) return null
+        return ForkAurralPlaylist(provider, id, name, text("description")?.takeIf(String::isNotBlank),
+            text("curator")?.takeIf(String::isNotBlank),
+            (text("artworkUrl") ?: text("coverUrl"))?.takeIf(String::isNotBlank)?.let(::imageUrl), count)
     }
 
     override suspend fun setMonitoring(artist: ProviderDiscoveryArtist, enabled: Boolean) = operation {
@@ -726,6 +829,7 @@ internal class AurralDiscoveryClient(
 
     /** A cover endpoint returns JSON; resolve it lazily through the provider artwork boundary. */
     fun ownsDiscoveryCoverUrl(url: String): Boolean {
+        if (isForkPlaylistCover(url)) return true
         val prefix = "$base/api/artists/"
         if (!url.startsWith(prefix)) return false
         val path = url.removePrefix(prefix).removePrefix("release-group/")
@@ -733,8 +837,13 @@ internal class AurralDiscoveryClient(
             path.substringAfter('/', "").startsWith("cover?artistName=")
     }
 
+    private fun isForkPlaylistCover(url: String): Boolean =
+        url.startsWith("$base/") && ForkPlaylistCoverPath.matches(url.removePrefix(base))
+
     suspend fun discoveryCoverBytes(url: String): ByteArray? {
         require(ownsDiscoveryCoverUrl(url))
+        // Fork: la portada de una playlist es la imagen directa, pero pide la sesión.
+        if (isForkPlaylistCover(url)) return nativeCall<ByteArray?>({ null }) { http.getBytes(url, headers = authorizedHeaders()) }
         val resolved = nativeCall<Pair<String, Map<String, String>>?>({ null }) {
             val images = get(url.removePrefix(base)).array("images").orEmpty()
                 .mapNotNull { it as? JsonObject }
@@ -783,6 +892,9 @@ internal class AurralDiscoveryClient(
     private companion object {
         /** Aurral 3.x. Version 1 (Aurral 2.x) used different identity and route names. */
         const val AppApiVersion = 2
+        val ForkPlaylistProviders = setOf("discovery", "mix", "deezer", "community", "listenbrainz")
+        val ForkPreviewPath = Regex("/api/deezer/preview/(\\d{1,18})\\.mp3$")
+        val ForkPlaylistCoverPath = Regex("/api/discover/playlists/[a-z-]+/[^/?#]+/cover(\\?[^#]*)?")
         val MusicBrainzId = Regex("[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}")
     }
 }

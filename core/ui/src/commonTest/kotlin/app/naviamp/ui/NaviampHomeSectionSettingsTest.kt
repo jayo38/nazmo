@@ -14,8 +14,8 @@ class NaviampHomeSectionSettingsTest {
         val options = InterfaceSettings().orderedHomeScreenSectionOptions()
 
         assertEquals(19, options.size)
-        assertEquals(HomeSectionIds.Aurral, options.first().id)
-        assertEquals(HomeSectionIds.Decade, options.last().id)
+        assertEquals(HomeSectionIds.RecentPlaylists, options.first().id)
+        assertEquals(HomeSectionIds.Aurral, options.last().id)
     }
 
     @Test

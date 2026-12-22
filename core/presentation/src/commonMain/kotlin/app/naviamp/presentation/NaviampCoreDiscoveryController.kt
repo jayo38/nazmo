@@ -1,9 +1,7 @@
 package app.naviamp.presentation
 
 import app.naviamp.domain.Track
-import app.naviamp.domain.network.ForkMusicBrainzTrackSearcher
 import app.naviamp.domain.provider.*
-import app.naviamp.ui.ForkAurralRequestVisualState
 import app.naviamp.ui.ForkSearchAlbumEntry
 import app.naviamp.ui.ForkSearchTrackEntry
 import app.naviamp.ui.SharedProviderDiscoveryUi
@@ -29,7 +27,6 @@ class NaviampCoreDiscoveryController(
     private val openLibraryAlbum: suspend (app.naviamp.domain.Album) -> Unit = {},
     acquisitionRepository: DiscoveryAcquisitionRepository = MemoryDiscoveryAcquisitionRepository(),
     nowMillis: () -> Long = { 0L },
-    private val trackSearcher: ForkMusicBrainzTrackSearcher? = null,
 ) : NaviampCoreCommandController, ForkCatalogDiscoveryBridge {
     private val browser = NaviampDiscoveryBrowserController(
         { stateStore.state.value.shell.home.providerDiscovery }, ::updateDiscovery, providerSource::current, nowMillis, showPage, stopDiscoverySample, ::openCatalogAlbum, externalUri::open, playDiscoverySample, refreshFeed, { providerSource.isCurrentDiscovery(it) })
@@ -88,6 +85,7 @@ class NaviampCoreDiscoveryController(
                 ensureProviderDiscoveryInitialized()
                 publishAcquisitions()
                 updateDiscovery { it.copy(requestsOpen = true) }
+                stateStore.updateShell { it.copy(home = it.home.copy(forkRequestNotice = null)) }
                 NaviampCoreImmediateCommandResult.Handled()
             }
             NaviampCoreCommand.Home.DismissDiscoveryRequests -> {
@@ -95,22 +93,7 @@ class NaviampCoreDiscoveryController(
                 NaviampCoreImmediateCommandResult.Handled()
             }
             NaviampCoreCommand.Home.RefreshDiscoveryRequests,
-            is NaviampCoreCommand.Home.OpenDiscoveryRequest,
-            is NaviampCoreCommand.Home.PlayDiscoveryChartPreview,
-            is NaviampCoreCommand.Home.OpenDiscoveryChartAlbum -> NaviampCoreImmediateCommandResult.Deferred
-            is NaviampCoreCommand.Home.RequestDiscoveryChartTrack -> {
-                val existing = stateStore.state.value.shell.home.providerDiscovery?.homeTrackRequests?.get(home.song.key)
-                if (existing == ForkAurralRequestVisualState.Requesting ||
-                    existing == ForkAurralRequestVisualState.Requested ||
-                    existing == ForkAurralRequestVisualState.Downloading ||
-                    existing == ForkAurralRequestVisualState.Available
-                ) {
-                    NaviampCoreImmediateCommandResult.Handled()
-                } else {
-                    updateDiscovery { it.copy(homeTrackRequests = it.homeTrackRequests + (home.song.key to ForkAurralRequestVisualState.Requesting)) }
-                    NaviampCoreImmediateCommandResult.Deferred
-                }
-            }
+            is NaviampCoreCommand.Home.OpenDiscoveryRequest -> NaviampCoreImmediateCommandResult.Deferred
             is NaviampCoreCommand.Home.OpenDiscoveryRequestsExternal -> {
                 val page = stateStore.state.value.shell.home.providerDiscovery
                 if (home.sourceId == sourceId() && home.generation == page?.sourceGeneration)
@@ -238,17 +221,6 @@ class NaviampCoreDiscoveryController(
             NaviampCoreCommand.Home.RefreshDiscoveryRequests -> refreshAcquisitions()
             NaviampCoreCommand.Home.ShowDiscoveryRequests -> Unit
             NaviampCoreCommand.Home.DismissDiscoveryRequests -> Unit
-            is NaviampCoreCommand.Home.PlayDiscoveryChartPreview -> {
-                val preview = command.song.previewId
-                if (preview != null) {
-                    playDiscoverySample(
-                        ProviderDiscoverySample(preview.value, command.song.title, command.song.albumTitle, command.song.imageUrl)
-                            .playbackTrack(command.song.artistName),
-                    )
-                }
-            }
-            is NaviampCoreCommand.Home.RequestDiscoveryChartTrack -> executeChartTrackRequest(command.song)
-            is NaviampCoreCommand.Home.OpenDiscoveryChartAlbum -> executeOpenChartAlbum(command.album)
             is NaviampCoreCommand.Home.OpenDiscoveryRequest -> {
                 val provider = providerSource.current()
                 val page = stateStore.state.value.shell.home.providerDiscovery
@@ -432,8 +404,9 @@ class NaviampCoreDiscoveryController(
     private fun syncSearchAcquisitions(records: List<DiscoveryAcquisitionRecord>) {
         stateStore.updateShell { shell ->
             val updated = ForkUnifiedSearch.applyAcquisitions(shell.search.results, records)
-            if (updated === shell.search.results) shell
-            else shell.copy(search = shell.search.copy(results = updated))
+            val playlist = shell.home.aurralPlaylist?.let { ForkUnifiedSearch.applyAcquisitions(it, records) }
+            if (updated === shell.search.results && playlist == shell.home.aurralPlaylist) shell
+            else shell.copy(search = shell.search.copy(results = updated), home = shell.home.copy(aurralPlaylist = playlist))
         }
     }
 
@@ -523,75 +496,6 @@ class NaviampCoreDiscoveryController(
         bindSource()
         ensureProviderDiscoveryInitialized()
         openCatalogAlbum(album, callShowPage = false)
-    }
-
-    private suspend fun executeChartTrackRequest(song: DiscoveryChartSong) {
-        bindSource()
-        val provider = providerSource.current() ?: run {
-            updateDiscovery { it.copy(homeTrackRequests = it.homeTrackRequests + (song.key to ForkAurralRequestVisualState.Failed)) }
-            return
-        }
-        val discovery = provider.discovery ?: run {
-            updateDiscovery { it.copy(homeTrackRequests = it.homeTrackRequests + (song.key to ForkAurralRequestVisualState.Failed)) }
-            return
-        }
-        val mbMatch = try {
-            trackSearcher?.search("${song.title} ${song.artistName}", 5)
-                ?.firstOrNull { candidate ->
-                    ForkUnifiedSearch.normalizeForDedupe(candidate.title) == ForkUnifiedSearch.normalizeForDedupe(song.title)
-                }
-                ?: trackSearcher?.search("${song.title} ${song.artistName}", 3)?.firstOrNull()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            null
-        }
-        val artistId = mbMatch?.artistMbid ?: "chart:${ForkUnifiedSearch.normalizeForDedupe(song.artistName)}"
-        val artist = ProviderDiscoveryArtist(artistId, song.artistName)
-        val trackActionId = mbMatch?.recordingMbid ?: "chart-song:${song.key}"
-        val release = mbMatch?.releaseGroupMbid?.let { mbid ->
-            ProviderDiscoveryRelease(mbid, mbMatch.albumTitle ?: song.albumTitle ?: song.title, imageUrl = song.imageUrl)
-        }
-        val action = ProviderDiscoveryAction.RequestTrack(trackActionId)
-        val op = acquisitions.submit(acquisitionScope(provider), artist, action, release, song.title) {
-            if (!providerSource.isCurrentDiscovery(provider)) throw CancellationException("Discovery source changed")
-            discovery.requestSearchTrack(
-                artistName = song.artistName,
-                artistMbid = mbMatch?.artistMbid,
-                trackName = song.title,
-                trackMbid = mbMatch?.recordingMbid,
-                albumName = song.albumTitle ?: mbMatch?.albumTitle,
-                albumMbid = mbMatch?.releaseGroupMbid,
-                releaseMbid = mbMatch?.releaseMbid,
-                durationMillis = mbMatch?.durationMillis,
-            )
-        }
-        recordRequest(artistId, action, op)
-        updateDiscovery { it.copy(homeTrackRequests = it.homeTrackRequests + (song.key to ForkUnifiedSearch.visualStateFor(op.status))) }
-        publishAcquisitions()
-    }
-
-    private suspend fun executeOpenChartAlbum(album: DiscoveryChartAlbum) {
-        bindSource()
-        val provider = providerSource.current() ?: return
-        val discovery = provider.discovery ?: return
-        val generation = sourceGeneration
-        val page = try {
-            discovery.searchCatalog(album.title, ProviderCatalogScope.Album, offset = 0, limit = 8)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            return
-        }
-        if (generation != sourceGeneration || !providerSource.isCurrentDiscovery(provider)) return
-        val targetArtist = ForkUnifiedSearch.normalizeForDedupe(album.artistName)
-        val match = page.albums.firstOrNull { candidate ->
-            candidate.release.releaseGroupMbid != null &&
-                ForkUnifiedSearch.normalizeForDedupe(candidate.artistName) == targetArtist
-        } ?: page.albums.firstOrNull { it.release.releaseGroupMbid != null }
-        if (match != null) {
-            openCatalogAlbum(match, callShowPage = false)
-        }
     }
 
     suspend fun refreshAcquisitions(): DiscoveryAcquisitionSnapshot? {
@@ -858,7 +762,8 @@ class NaviampCoreDiscoveryController(
         sourceGeneration++
         requestLedger.clear()
         browser.reset()
-        updateDiscovery { it.copy(feed = ProviderDiscoveryFeed(), loading = false, homeCharts = null, homeTrackRequests = emptyMap(),
+        stateStore.updateShell { it.copy(home = it.home.copy(aurralPlaylist = null, forkRequestNotice = null)) }
+        updateDiscovery { it.copy(feed = ProviderDiscoveryFeed(), loading = false, forYouPlaylists = emptyList(),
             sourceGeneration = sourceGeneration, acquisitions = emptyList(), requestActivity = ProviderDiscoveryActivities(),
             requestsOpen = false, requestsLoading = false, requestsStatus = null) }
     }

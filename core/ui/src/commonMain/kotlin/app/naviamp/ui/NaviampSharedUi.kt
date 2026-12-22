@@ -850,6 +850,8 @@ internal fun ConnectedContent(
     if (artistDetail.selectedArtist != null) lastArtistDetail = artistDetail
     var lastPlaylistDetail by remember { mutableStateOf(playlistDetail) }
     if (playlistDetail.selectedPlaylist != null) lastPlaylistDetail = playlistDetail
+    var lastAurralPlaylist by remember { mutableStateOf(home.aurralPlaylist) }
+    if (home.aurralPlaylist != null) lastAurralPlaylist = home.aurralPlaylist
     var lastDiscovery by remember { mutableStateOf(home.providerDiscovery) }
     if (home.providerDiscovery != null) lastDiscovery = home.providerDiscovery
 
@@ -861,6 +863,7 @@ internal fun ConnectedContent(
         albumDetail.selectedAlbum != null -> ForkRouteDest.Album(albumDetail.selectedAlbum.id)
         artistDetail.selectedArtist != null -> ForkRouteDest.Artist(artistDetail.selectedArtist.id)
         playlistDetail.selectedPlaylist != null -> ForkRouteDest.Playlist(playlistDetail.selectedPlaylist.id)
+        home.aurralPlaylist != null -> ForkRouteDest.AurralPlaylist(home.aurralPlaylist.playlist.provider + home.aurralPlaylist.playlist.id)
         else -> ForkRouteDest.Tab(selectedRoute)
     }
 
@@ -892,7 +895,12 @@ internal fun ConnectedContent(
         ForkRouteDest.DiscoveryRequests -> {
             val shown = home.providerDiscovery?.takeIf { it.requestsOpen } ?: lastDiscovery
             if (shown != null) {
-                NaviampDiscoveryRequestsUi(shown.copy(requestsOpen = true), colors, homeActions)
+                ForkAurralRequestsPage(shown, home.forkRequestNotice, colors, homeActions)
+            }
+        }
+        is ForkRouteDest.AurralPlaylist -> {
+            (home.aurralPlaylist ?: lastAurralPlaylist)?.let {
+                ForkAurralPlaylistPage(it, home.samplePlayback, colors, homeActions.forkPlaylist)
             }
         }
         is ForkRouteDest.DiscoveryArtist -> {
@@ -1850,11 +1858,12 @@ private sealed interface ForkRouteDest {
     data class Album(val id: String) : ForkRouteDest
     data class Artist(val id: String) : ForkRouteDest
     data class Playlist(val id: String) : ForkRouteDest
+    data class AurralPlaylist(val id: String) : ForkRouteDest
     data class Tab(val route: SharedRoute) : ForkRouteDest
 
     fun depth(): Int = when (this) {
         DiscoveryRequests -> 3
-        is DiscoveryArtist, is DiscoveryBrowser, is Album, is Artist, is Playlist -> 2
+        is DiscoveryArtist, is DiscoveryBrowser, is Album, is Artist, is Playlist, is AurralPlaylist -> 2
         is Tab -> when (route) {
             SharedRoute.Home, SharedRoute.Search, SharedRoute.Playlists, SharedRoute.Settings -> 0
             else -> 1

@@ -203,6 +203,17 @@ sealed interface NaviampCoreCommand {
         data class ItemAction(val request: NaviampMediaItemActionRequest) : Media
     }
 
+    /** Fork: playlists de Aurral. */
+    sealed interface ForkPlaylist : NaviampCoreCommand {
+        data class Open(val playlist: app.naviamp.domain.provider.ForkAurralPlaylist) : ForkPlaylist
+        data object Close : ForkPlaylist
+        data class Play(val trackKey: String?, val shuffle: Boolean) : ForkPlaylist
+        data class RequestTrack(val trackKey: String) : ForkPlaylist
+        data class Preview(val trackKey: String) : ForkPlaylist
+        data object Save : ForkPlaylist
+        data class PlayRequested(val title: String, val artistName: String) : ForkPlaylist
+    }
+
     sealed interface Home : NaviampCoreCommand {
         data class Browse(val action: app.naviamp.domain.provider.DiscoveryBrowseAction) : Home
         data object ShowDiscoveryRequests : Home
@@ -210,9 +221,6 @@ sealed interface NaviampCoreCommand {
         data object RefreshDiscoveryRequests : Home
         data class OpenDiscoveryRequest(val sourceId: String?, val generation: Long, val id: String) : Home
         data class OpenDiscoveryRequestsExternal(val sourceId: String?, val generation: Long) : Home
-        data class PlayDiscoveryChartPreview(val song: app.naviamp.domain.provider.DiscoveryChartSong) : Home
-        data class RequestDiscoveryChartTrack(val song: app.naviamp.domain.provider.DiscoveryChartSong) : Home
-        data class OpenDiscoveryChartAlbum(val album: app.naviamp.domain.provider.DiscoveryChartAlbum) : Home
         data object Refresh : Home
         data class OpenDiscoveryArtist(val id: String) : Home
         data class SelectDiscoveryArtist(val id: String) : Home
