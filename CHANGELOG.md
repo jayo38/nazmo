@@ -1,3 +1,9 @@
+## Nazmo 56 (v2.13.4-nz.056)
+- Base Naviamp v2.13.4: playlists grandes más rápidas, sin cortes en datos móviles ni tirones en aleatorio, y Smart Playlists editables
+- Ajustes: toda la pantalla (incluido el banner superior y cabeceras) desliza en bloque sin saltos
+- Corazón: añadir a lista muestra solo tus listas reales de Biblioteca (sin radios ni listas ajenas)
+- PC: tooltips en su sitio, botón recargar en Biblioteca sin recarga fantasma y botones circulares uniformes
+
 ## Nazmo 55 (v2.13.1-nz.055)
 - Vista previa en vivo de Inicio al cambiar colores, fondo o fuente en Ajustes
 - Transiciones suaves en toda la app y en los menús de Ajustes

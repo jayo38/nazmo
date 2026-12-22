@@ -3514,8 +3514,8 @@ private val DefaultNaviampChangelog = listOf(
     NaviampChangelogSectionUi(
         title = "Bug fixes",
         entries = listOf(
-            "Artist pages show the artist's top tracks from Navidrome and Jellyfin again, and similar artists and artist mixes use your server's suggestions. Offline, top tracks you already loaded still appear, and the page says when they are unavailable instead of reporting no matches.",
-            "In a narrow Now Playing screen, the bottom buttons sit closer together and no longer crowd the collapse button.",
+            "Opening a very large playlist, such as one with several thousand songs, no longer closes Naviamp on Android. Naviamp now prepares only the songs near the screen, so large playlists also open faster.",
+            "On Linux with KDE Plasma on Wayland, clicking Naviamp in the taskbar brings it to the front again when another window is covering it.",
         ),
     ),
     NaviampChangelogSectionUi(

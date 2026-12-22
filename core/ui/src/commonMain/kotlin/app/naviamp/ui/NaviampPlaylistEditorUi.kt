@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,14 +29,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.Layout
+
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +94,14 @@ fun playlistDragTargetIndex(
     (fromIndex + (dragOffsetY / rowStepPx).roundToInt()).coerceIn(0, lastIndex)
 }
 
+/**
+ * How far a dragged row is from its slot, measured among the rows. [dragOffsetY] is how far it has
+ * moved on screen plus how far the page scrolled; the rows themselves moved by the change in
+ * [rowShiftPx] less than that scroll.
+ */
+fun playlistDragRowOffset(dragOffsetY: Float, rowShiftPx: Int, dragStartRowShiftPx: Int): Float =
+    dragOffsetY - (rowShiftPx - dragStartRowShiftPx)
+
 fun playlistDragGapOffset(
     rowIndex: Int,
     fromIndex: Int,
@@ -118,6 +126,20 @@ internal fun playlistManagementRowStepPx(
     (PlaylistTrackTitleLineHeight.value + PlaylistTrackSubtitleLineHeight.value) * density * fontScale +
         PlaylistManagementVerticalPadding.value * 2f * density,
 )
+
+/**
+ * Distance between the tops of consecutive rows in a playlist that is not being edited. Every row
+ * has this pitch whether or not its track has a subtitle, so the list can place a row without
+ * building the rows before it.
+ */
+internal fun playlistReadOnlyRowPitch(fontScale: Float): Dp = maxOf(
+    PlaylistReadOnlyRowMenuSize.value,
+    (PlaylistTrackTitleLineHeight.value + PlaylistTrackSubtitleLineHeight.value) * fontScale,
+).dp + PlaylistReadOnlyRowVerticalPadding * 2 + PlaylistReadOnlyRowSpacing
+
+internal val PlaylistReadOnlyRowVerticalPadding = 5.dp
+internal val PlaylistReadOnlyRowSpacing = 2.dp
+private val PlaylistReadOnlyRowMenuSize = 28.dp
 
 internal fun playlistTrackSubtitle(track: SharedTrackRowUi): String? =
     track.subtitle.trim().takeIf(String::isNotEmpty)
@@ -299,12 +321,13 @@ fun StandardPlaylistManagementList(
     var draggingIndex by remember(initialTrackIds) { mutableStateOf<Int?>(null) }
     var dragOffsetY by remember { mutableStateOf(0f) }
     var dragPointerY by remember { mutableStateOf(Float.NaN) }
-    // Fork: el arrastre se calcula con posiciones absolutas (dedo en pantalla + desplazamiento de la
-    // lista), no sumando pasos: así la fila no "salta" a un sitio al azar.
-    var forkDragStartWindowY by remember { mutableStateOf(0f) }
-    var forkDragStartScroll by remember { mutableStateOf(0) }
-    var forkListCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val forkHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // Where the list has put its rows relative to their natural slots, now and when the drag began.
+    var rowShiftPx by remember { mutableStateOf(0) }
+    var dragStartRowShiftPx by remember { mutableStateOf(0) }
+    // dragOffsetY follows the pointer on screen. Among the rows the dragged one has also travelled
+    // by however far the list moved them under it, which is more than it scrolled in a list taller
+    // than a layout may be.
+    fun dragRowOffsetY() = playlistDragRowOffset(dragOffsetY, rowShiftPx, dragStartRowShiftPx)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val autoScrollEdgePx = with(density) { PlaylistDragAutoScrollEdge.toPx() }
@@ -314,7 +337,7 @@ fun StandardPlaylistManagementList(
     val trackNumberWidth = trackNumberColumnWidth(entries.size)
     val updateFailedMessage = stringResource(Res.string.ui2_playlist_update_failed)
     val dragTargetIndex = draggingIndex?.let { fromIndex ->
-        playlistDragTargetIndex(fromIndex, dragOffsetY, rowStepPx, entries.lastIndex)
+        playlistDragTargetIndex(fromIndex, dragRowOffsetY(), rowStepPx, entries.lastIndex)
     }
     val autoScrollDelta = when {
         draggingIndex == null ||
@@ -334,12 +357,10 @@ fun StandardPlaylistManagementList(
         else -> 0f
     }
 
-    fun updateDrag(@Suppress("UNUSED_PARAMETER") deltaY: Float, pointerY: Float = dragPointerY) {
+    fun updateDrag(deltaY: Float, pointerY: Float = dragPointerY) {
         if (draggingIndex == null) return
+        dragOffsetY += deltaY
         dragPointerY = pointerY
-        if (!pointerY.isNaN()) {
-            dragOffsetY = (pointerY - forkDragStartWindowY) + ((scrollState?.value ?: 0) - forkDragStartScroll)
-        }
     }
 
     LaunchedEffect(scrollState?.value, scrollState?.maxValue, entries.size, forkShown) {
@@ -373,7 +394,7 @@ fun StandardPlaylistManagementList(
     fun finishDrag(rowStepPx: Float) {
         val fromIndex = draggingIndex
         if (fromIndex != null && rowStepPx > 0f) {
-            val toIndex = playlistDragTargetIndex(fromIndex, dragOffsetY, rowStepPx, entries.lastIndex)
+            val toIndex = playlistDragTargetIndex(fromIndex, dragRowOffsetY(), rowStepPx, entries.lastIndex)
             if (toIndex != fromIndex) {
                 undoEntries = entries
                 entries = entries.moveItem(fromIndex, toIndex)
@@ -434,41 +455,28 @@ fun StandardPlaylistManagementList(
                 Text(message, color = colors.secondaryText, fontSize = 12.sp)
             }
         }
-        Layout(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onGloballyPositioned { forkListCoords = it }
-                .then(
-                    if (!saving) Modifier.pointerInput(entries.size, forkShown, rowStepPx) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = { offset ->
-                                val visible = minOf(forkShown, entries.size)
-                                if (visible > 0 && rowStepPx > 0f) {
-                                    draggingIndex = (offset.y / rowStepPx).toInt().coerceIn(0, visible - 1)
-                                    forkDragStartWindowY = forkListCoords?.localToWindow(offset)?.y ?: offset.y
-                                    forkDragStartScroll = scrollState?.value ?: 0
-                                    dragOffsetY = 0f
-                                    dragPointerY = forkDragStartWindowY
-                                    forkHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                }
-                            },
-                            onDrag = { change, _ ->
-                                change.consume()
-                                val windowY = forkListCoords?.localToWindow(change.position)?.y ?: return@detectDragGesturesAfterLongPress
-                                updateDrag(0f, windowY)
-                            },
-                            onDragEnd = { finishDrag(rowStepPx) },
-                            onDragCancel = {
-                                draggingIndex = null
-                                dragOffsetY = 0f
-                                dragPointerY = Float.NaN
-                            },
-                        )
-                    } else Modifier,
-                ),
-            content = {
-                entries.take(forkShown).forEachIndexed { index, entry ->
-                    key(entry.key) {
+        val rowHeight = rowStepPx.roundToInt().coerceAtLeast(1)
+        NaviampWindowedRows(
+            count = entries.size,
+            rowPitchPx = rowHeight,
+            key = { index -> entries[index].key },
+            modifier = Modifier.fillMaxWidth(),
+            pinnedIndex = draggingIndex,
+            onRowShiftPx = { rowShiftPx = it },
+            rowOffsetPx = { index ->
+                if (index == draggingIndex) {
+                    dragRowOffsetY().roundToInt()
+                } else {
+                    playlistDragGapOffset(
+                        rowIndex = index,
+                        fromIndex = draggingIndex ?: index,
+                        targetIndex = dragTargetIndex ?: index,
+                        rowStepPx = rowHeight.toFloat(),
+                    ).roundToInt()
+                }
+            },
+        ) { index ->
+                    val entry = entries[index]
                     val swipeSettings = LocalTrackSwipeSettings.current
                     val isDragging = draggingIndex == index
                     SwipeActionContainer(
@@ -492,7 +500,7 @@ fun StandardPlaylistManagementList(
                             rowStepPx = rowStepPx,
                             modifier = swipeModifier,
                             isDragging = isDragging,
-                            dragEnabled = false,
+                            dragEnabled = !saving,
                             menu = {
                                 PlaylistTrackOverflowMenu(
                                     colors, currentTracksById[entry.track.id] ?: entry.track, capabilities, onTrackAction,
@@ -512,6 +520,7 @@ fun StandardPlaylistManagementList(
                             onTrackSelected = { onTrackSelected(entry.track) },
                             onDragStart = {
                                 draggingIndex = index
+                                dragStartRowShiftPx = rowShiftPx
                                 dragOffsetY = 0f
                             },
                             onDrag = { deltaY, pointerY ->
@@ -525,28 +534,6 @@ fun StandardPlaylistManagementList(
                             },
                         )
                     }
-                    }
-                }
-            },
-        ) { measurables, constraints ->
-            val rowHeight = rowStepPx.roundToInt().coerceAtLeast(1)
-            val rowConstraints = constraints.copy(minHeight = 0, maxHeight = rowHeight)
-            val placeables = measurables.map { measurable -> measurable.measure(rowConstraints) }
-            layout(constraints.maxWidth, rowHeight * placeables.size) {
-                placeables.forEachIndexed { index, placeable ->
-                    val y = if (index == draggingIndex) {
-                        index * rowHeight + dragOffsetY.roundToInt()
-                    } else {
-                        index * rowHeight + playlistDragGapOffset(
-                            rowIndex = index,
-                            fromIndex = draggingIndex ?: index,
-                            targetIndex = dragTargetIndex ?: index,
-                            rowStepPx = rowHeight.toFloat(),
-                        ).roundToInt()
-                    }
-                    placeable.placeRelative(0, y)
-                }
-            }
         }
     }
     positionEntryKey?.let { entryKey ->
@@ -586,11 +573,17 @@ fun SmartPlaylistTrackList(
             color = colors.secondaryText,
             fontSize = 12.sp,
         )
-        var forkShownSmart by remember(tracks.size) { mutableStateOf(80) }
-        tracks.take(forkShownSmart).forEachIndexed { index, track ->
+        val rowPitch = playlistReadOnlyRowPitch(LocalDensity.current.fontScale)
+        NaviampWindowedRows(
+            count = tracks.size,
+            rowPitchPx = with(LocalDensity.current) { rowPitch.roundToPx() },
+            key = { index -> index },
+        ) { index ->
+            val track = tracks[index]
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(rowPitch - PlaylistReadOnlyRowSpacing)
                     .background(if (track.id == ForkUi.nowPlayingId) Color.White.copy(alpha = 0.10f) else Color.Transparent)
                     .clickable { onTrackSelected(track) }
                     .padding(horizontal = 6.dp, vertical = 5.dp),
@@ -605,18 +598,6 @@ fun SmartPlaylistTrackList(
                 Text(track.meta, color = colors.mutedText, fontSize = 12.5.sp)
                 PlaylistTrackOverflowMenu(colors, track, capabilities, onTrackAction, playlistChoices = playlistChoices)
             }
-        }
-        if (forkShownSmart < tracks.size) {
-            Text(
-                "Ver más (${tracks.size - forkShownSmart})",
-                color = colors.accent,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { forkShownSmart = minOf(tracks.size, forkShownSmart + 100) }
-                    .padding(vertical = 12.dp, horizontal = 8.dp),
-            )
         }
     }
 }

@@ -684,6 +684,7 @@ fun NaviampPlaylistDetailContent(
         onSmartPlaylistUpdateWithPassword = playlistsActions.smartPlaylist.onUpdateWithPassword,
         onSmartPlaylistLoad = playlistsActions.smartPlaylist.onInspect,
         onSmartPlaylistLoadWithPassword = playlistsActions.smartPlaylist.onInspectWithPassword,
+        onReconnectSmartPlaylists = playlistsActions.smartPlaylist.onReconnect,
         onTrackSelected = { track ->
             actions.onTrackAction(SharedTrackRowActionRequest(track, SharedTrackRowAction.Select))
         },
@@ -725,6 +726,7 @@ private fun PlaylistDetailContent(
     onSmartPlaylistLoadWithPassword: suspend (SharedMediaItemUi, String) -> SmartPlaylistEditingResult,
     onTrackSelected: (SharedTrackRowUi) -> Unit,
     playlistChoices: List<NaviampPlaylistChoiceUi>,
+    onReconnectSmartPlaylists: suspend (String) -> Unit = {},
     availableLibraries: List<ConnectionFormMusicFolder> = emptyList(),
     selectedConnectionLibraryIds: List<String> = emptyList(),
     genreCatalog: List<app.naviamp.domain.smartplaylist.SmartPlaylistGenreOption> = emptyList(),
@@ -734,6 +736,7 @@ private fun PlaylistDetailContent(
 ) {
     var renameOpen by remember { mutableStateOf(false) }
     var deleteOpen by remember { mutableStateOf(false) }
+    var reconnectOpen by remember(detail.playlist.id) { mutableStateOf(false) }
     var addToPlaylistOpen by remember { mutableStateOf(false) }
     var bulkToolsOpen by remember { mutableStateOf(false) }
     var playbackProfileOpen by remember(detail.playlist.id) { mutableStateOf(false) }
@@ -836,6 +839,9 @@ private fun PlaylistDetailContent(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
+                if (offline == null && detail.playlist.playlistKindUnresolved) {
+                    Text(stringResource(Res.string.playlists_kind_unresolved), color = colors.secondaryText, fontSize = 11.sp)
+                }
                 if (offline != null) Text(offlinePlaylistSavedCopyNote(), color = colors.secondaryText, fontSize = 11.sp)
                 // Fork (Nazmo): Play grande (verde, icono negro) y Aleatorio a la derecha; el resto en el ⋮.
                 val forkCanPlay = if (offline != null) offline.availableCount > 0 else detail.tracks.isNotEmpty()
@@ -1023,6 +1029,14 @@ private fun PlaylistDetailContent(
                 renameOpen = false
                 onRenamePlaylist(detail.playlist, name)
             },
+        )
+    }
+    if (reconnectOpen) {
+        SmartPlaylistReconnectPasswordDialog(
+            colors = colors,
+            onDismissRequest = { reconnectOpen = false },
+            onReconnect = onReconnectSmartPlaylists,
+            onReconnected = { reconnectOpen = false },
         )
     }
     if (deleteOpen) {

@@ -1,8 +1,8 @@
-name: Nazmo · v55
+name: Nazmo · v56
 
-# VERSIÓN DEL WORKFLOW: v55  (sube en cada entrega: 54, 54.1, 55…)
+# VERSIÓN DEL WORKFLOW: v56  (sube en cada entrega: 54, 54.1, 55…)
 
-# Nazmo: desde la v34 el repo lleva el CÓDIGO COMPLETO (Naviamp v2.13.1 de goosepod + cambios de Nazmo).
+# Nazmo: desde la v34 el repo lleva el CÓDIGO COMPLETO (Naviamp v2.13.4 de goosepod + cambios de Nazmo).
 # El workflow compila este mismo repo (Android + Windows) y lo publica en Releases.
 # "Run workflow" a mano compila siempre.
 on:
@@ -35,8 +35,8 @@ jobs:
       - name: Buscar la última versión del original
         id: check
         run: |
-          # Base de Nazmo: Naviamp v2.13.1 (el código ya está en este repo).
-          TAG=v2.13.1
+          # Base de Nazmo: Naviamp v2.13.4 (el código ya está en este repo).
+          TAG=v2.13.4
           echo "Última versión del original: $TAG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           SKIP=false
@@ -47,7 +47,7 @@ jobs:
           fi
           echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
           # Desde la v54: soporta versión entera (54 -> -nz.054) y parches (54.1 -> -nz.054.1).
-          NUM="55"  # = versión del workflow
+          NUM="56"  # = versión del workflow
           MAJOR="${NUM%%.*}"
           MINOR="0"
           if [[ "$NUM" == *.* ]]; then MINOR="${NUM#*.}"; fi
