@@ -935,7 +935,7 @@ class NaviampCorePlaybackControllerTest {
     }
 
     @Test
-    fun nativeQueueEndReportsSonicProblemsWithoutSubstitution() = runTest {
+    fun nativeQueueEndReportsSonicProblemsWhenNothingElseIsAvailable() = runTest {
         for ((mode, outcome) in listOf("empty" to app.naviamp.domain.radio.RadioBuildOutcome.Empty,
             "failed" to app.naviamp.domain.radio.RadioBuildOutcome.Failed,
             "timeout" to app.naviamp.domain.radio.RadioBuildOutcome.TimedOut)) {
@@ -949,16 +949,53 @@ class NaviampCorePlaybackControllerTest {
                     "timeout" -> kotlinx.coroutines.delay(60_000)
                 }
             }
-            fixture.provider.radioTracksBySeed["five"] = listOf(playbackTrack("regular"))
             fixture.controller.attachNativePlayback()
             fixture.effects.observer?.onStateChanged(PlaybackState.Finished)
             advanceUntilIdle()
-            assertEquals(emptyList(), fixture.provider.radioRequests)
             assertEquals(expectedQueue, fixture.live.state.value.queue)
             assertEquals(emptyList(), fixture.effects.navigation)
             assertEquals(app.naviamp.domain.radio.RadioBuildDiagnostics(outcome, autoplay = true),
                 fixture.store.state.value.overlays.radioNotice)
         }
+    }
+
+    // Nazmo (v62): cola inteligente. Una canción suelta nunca debe dejar la música parada.
+    @Test
+    fun smartQueueContinuesALooseTrackThatSonicAnalysisDoesNotKnow() = runTest {
+        for (mode in listOf("empty", "failed", "timeout")) {
+            val fixture = playbackFixture(this)
+            fixture.enableSonicAutoplay()
+            fixture.playLooseTrack("loose")
+            fixture.provider.beforeSonicRequest = {
+                when (mode) {
+                    "failed" -> error("AudioMuse unavailable")
+                    "timeout" -> kotlinx.coroutines.delay(60_000)
+                }
+            }
+            fixture.provider.radioTracksBySeed["loose"] = listOf(playbackTrack("similar"))
+            fixture.controller.attachNativePlayback()
+            fixture.effects.observer?.onStateChanged(PlaybackState.Finished)
+            advanceUntilIdle()
+            assertEquals("similar", fixture.live.state.value.currentTrack?.id?.value, mode)
+            assertEquals(listOf<PlaybackQueueNavigationCommand>(PlaybackQueueNavigationCommand.Next),
+                fixture.effects.navigation, mode)
+        }
+    }
+
+    @Test
+    fun smartQueueContinuesWhenTheTrackEndsWhileSimilarTracksAreStillLoading() = runTest {
+        val fixture = playbackFixture(this)
+        fixture.enableSonicAutoplay()
+        fixture.playLooseTrack("loose")
+        fixture.provider.beforeSonicRequest = { kotlinx.coroutines.delay(5_000) }
+        fixture.provider.sonicMatchesBySeed["loose"] = listOf(SonicSimilarTrack(playbackTrack("similar"), similarity = 0.9))
+        fixture.controller.attachNativePlayback()
+        fixture.effects.observer?.onStateChanged(PlaybackState.Playing)
+        testScheduler.advanceTimeBy(2_000)
+        fixture.effects.observer?.onStateChanged(PlaybackState.Finished)
+        advanceUntilIdle()
+        assertEquals("similar", fixture.live.state.value.currentTrack?.id?.value)
+        assertEquals(listOf<PlaybackQueueNavigationCommand>(PlaybackQueueNavigationCommand.Next), fixture.effects.navigation)
     }
 
     @Test
@@ -1811,6 +1848,12 @@ private fun PlaybackFixture.enableSonicAutoplay() {
             ),
         )
     }
+}
+
+private fun PlaybackFixture.playLooseTrack(id: String) {
+    val track = playbackTrack(id)
+    live.replace(live.state.value.copy(currentTrack = track, queue = PlaybackQueue(listOf(track), 0),
+        playbackState = PlaybackState.Loading))
 }
 
 private fun PlaybackFixture.moveToQueueEnd() {

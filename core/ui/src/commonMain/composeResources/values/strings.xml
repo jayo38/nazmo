@@ -329,8 +329,8 @@
 
     <string name="settings_related_sonic_similarity">Sonic Similarity</string>
     <string name="settings_related_sonic_similarity_subtitle">Find similar-sounding tracks using the server’s Sonic Similarity service. Requires server support.</string>
-    <string name="settings_related_sonic_autoplay">Radio Autoplay</string>
-    <string name="settings_related_sonic_autoplay_subtitle">Continue playback when the queue ends using the selected Radio method.</string>
+    <string name="settings_related_sonic_autoplay">Smart queue</string>
+    <string name="settings_related_sonic_autoplay_subtitle">When a song or list ends, music continues with similar songs.</string>
     <string name="settings_related_requires_support">Sonic Similarity is unavailable on this server. Select Instant Mix or use the diagnostic test.</string>
     <string name="settings_debug_logging">Debug logging</string>
 
@@ -1085,7 +1085,7 @@
     <string name="similarity_admin_plugin_enabled">Enabled</string>
     <string name="similarity_admin_plugin_disabled">Disabled</string>
     <string name="similarity_admin_plugin_error">The server reports a plugin error. Check the Navidrome plugin settings and logs.</string>
-    <string name="settings_related_autoplay_minimum">Autoplay batch size</string>
+    <string name="settings_related_autoplay_minimum">Songs added by the smart queue</string>
     <string name="settings_related_autoplay_minimum_subtitle">New tracks requested when the queue ends. Fewer tracks may be returned.</string>
     <string name="settings_related_radio_minimum">Radio batch size</string>
     <string name="settings_related_radio_minimum_subtitle">Related tracks requested when starting Radio. Fewer tracks may be returned.</string>

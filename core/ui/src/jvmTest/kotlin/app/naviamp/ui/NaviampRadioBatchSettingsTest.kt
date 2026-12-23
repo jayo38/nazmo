@@ -33,21 +33,21 @@ class NaviampRadioBatchSettingsTest {
             }
         }
         onNodeWithText("Radio").performScrollTo().performClick()
-        onNodeWithText("Autoplay batch size").assertIsDisplayed()
+        onNodeWithText("Songs added by the smart queue").assertIsDisplayed()
         onNodeWithText("Radio batch size").assertIsDisplayed()
         val sliders = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
         sliders.assertCountEquals(2)
         val radio = sliders[0]
         val autoplay = sliders[1]
         val similarityBounds = onNodeWithText("Sonic Similarity").fetchSemanticsNode().boundsInRoot
-        val autoplayBounds = onNodeWithText("Radio Autoplay").fetchSemanticsNode().boundsInRoot
+        val autoplayBounds = onNodeWithText("Smart queue").fetchSemanticsNode().boundsInRoot
         assertTrue(similarityBounds.bottom < radio.fetchSemanticsNode().boundsInRoot.top)
         assertTrue(radio.fetchSemanticsNode().boundsInRoot.bottom < autoplayBounds.top)
         assertTrue(autoplayBounds.bottom < autoplay.fetchSemanticsNode().boundsInRoot.top)
         // Slider nodes include extra non-drawing interaction space; inspect their tracks in captures.
         // The labels, values and descriptions share the same inset as the visible slider groups.
         for (node in listOf(
-            onNodeWithText("Radio batch size"), onNodeWithText("Autoplay batch size"),
+            onNodeWithText("Radio batch size"), onNodeWithText("Songs added by the smart queue"),
             onNodeWithText("20 tracks"), onNodeWithText("50 tracks"),
             onNodeWithText("Related tracks requested when starting Radio.", substring = true),
             onNodeWithText("New tracks requested when the queue ends.", substring = true))) {
@@ -71,7 +71,7 @@ class NaviampRadioBatchSettingsTest {
             val image = org.jetbrains.skia.Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap())
             java.io.File(directory, "radio-batch-settings.png").writeBytes(image.encodeToData()!!.bytes)
         }
-        onNodeWithText("Radio Autoplay").performClick()
+        onNodeWithText("Smart queue").performClick()
         autoplay.assertIsNotEnabled()
         radio.assertIsEnabled()
     }

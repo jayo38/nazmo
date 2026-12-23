@@ -35,7 +35,7 @@ class NaviampTelevisionAcceptanceSettingsTest {
         radio.performKeyInput { pressKey(Key.DirectionLeft) }
         runOnIdle { assertEquals(10, settings.value.radioMinimumTracks) }
 
-        val autoplay = onNodeWithContentDescription("Autoplay batch size")
+        val autoplay = onNodeWithContentDescription("Songs added by the smart queue")
         autoplay.performSemanticsAction(SemanticsActions.RequestFocus)
         autoplay.performKeyInput { pressKey(Key.DirectionRight) }
         runOnIdle { assertEquals(20, settings.value.sonicAutoplayMinimumTracks) }

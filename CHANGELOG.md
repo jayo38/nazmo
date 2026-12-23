@@ -1,3 +1,7 @@
+## Nazmo 62 (v2.13.4-nz.062)
+- Cola inteligente: al acabar una canción, la música sigue sola con parecidas
+- Nuevo nombre en Ajustes: «Cola inteligente»
+
 ## Nazmo 61 (v2.13.4-nz.061)
 - Buscar ya no repite canciones que tienes
 - Más playlists en español al buscar

@@ -314,8 +314,8 @@
     <string name="settings_radio_artist_blocks">%1$d mismo / %2$d otros</string>
     <string name="settings_related_sonic_similarity">Similitud sónica</string>
     <string name="settings_related_sonic_similarity_subtitle">Busca canciones con sonido similar mediante Sonic Similarity del servidor. Requiere compatibilidad del servidor.</string>
-    <string name="settings_related_sonic_autoplay">Reproducción automática de Radio</string>
-    <string name="settings_related_sonic_autoplay_subtitle">Continúa al terminar la cola con el método de Radio seleccionado.</string>
+    <string name="settings_related_sonic_autoplay">Cola inteligente</string>
+    <string name="settings_related_sonic_autoplay_subtitle">Al acabar una canción o una lista, la música sigue sola con canciones parecidas.</string>
     <string name="settings_related_requires_support">Sonic Similarity no está disponible en este servidor. Selecciona Instant Mix o usa la prueba de diagnóstico.</string>
     <string name="settings_debug_logging">Registro de depuración</string>
     <string name="settings_equalizer_no_profiles">No hay perfiles guardados.</string>
@@ -1029,7 +1029,7 @@
     <string name="similarity_admin_plugin_enabled">Activado</string>
     <string name="similarity_admin_plugin_disabled">Desactivado</string>
     <string name="similarity_admin_plugin_error">El servidor informa de un error del complemento. Revisa la configuración y los registros de complementos de Navidrome.</string>
-    <string name="settings_related_autoplay_minimum">Tamaño del lote de reproducción automática</string>
+    <string name="settings_related_autoplay_minimum">Canciones que añade la cola inteligente</string>
     <string name="settings_related_autoplay_minimum_subtitle">Canciones nuevas solicitadas al terminar la cola. Puede devolver menos canciones.</string>
     <string name="settings_related_radio_minimum">Tamaño del lote de Radio</string>
     <string name="settings_related_radio_minimum_subtitle">Canciones relacionadas solicitadas al iniciar Radio. Puede devolver menos canciones.</string>

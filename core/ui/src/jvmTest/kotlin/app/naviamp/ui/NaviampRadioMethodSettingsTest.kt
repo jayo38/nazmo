@@ -29,9 +29,9 @@ class NaviampRadioMethodSettingsTest {
         onNodeWithText("Radio").performScrollTo().performClick()
         onNodeWithText("Sonic Similarity").assertIsNotEnabled()
         onNodeWithText("Instant Mix").assertIsSelected().assertIsEnabled()
-        onNodeWithText("Radio Autoplay").performScrollTo().performClick()
+        onNodeWithText("Smart queue").performScrollTo().performClick()
         runOnIdle { assertTrue(settings.value.sonicAutoplayEnabled); assertFalse(settings.value.sonicSimilarityEnabled) }
-        onNodeWithText("Autoplay batch size").assertIsDisplayed()
+        onNodeWithText("Songs added by the smart queue").assertIsDisplayed()
     }
 
     @Test fun methodsAreExclusiveAndCapabilityLossSelectsInstantMixWithoutLosingTheSavedPreference() = runDesktopComposeUiTest(480, 800) {

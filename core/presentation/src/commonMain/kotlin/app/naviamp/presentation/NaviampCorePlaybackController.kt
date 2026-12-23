@@ -42,7 +42,7 @@ import app.naviamp.domain.queue.PlaybackQueue
 import app.naviamp.domain.queue.RepeatMode
 import app.naviamp.domain.queue.groupAt
 import app.naviamp.domain.queue.groupForTransition
-import app.naviamp.domain.sonicautoplay.SonicAutoplayService
+import app.naviamp.domain.sonicautoplay.ForkSmartQueue
 import app.naviamp.ui.NowPlayingPlaybackAction
 import app.naviamp.ui.NowPlayingPlaybackActionRequest
 import app.naviamp.ui.NowPlayingQueueAction
@@ -99,7 +99,7 @@ class NaviampCorePlaybackController(
     private var streamMetadataTrackId: app.naviamp.domain.TrackId? = null
     private var observedPlaybackTrackId = playback.state.value.currentTrack?.id
     private var sonicAutoplayJob: Job? = null
-    private val sonicAutoplay = SonicAutoplayService(providerSource::current)
+    private val smartQueue = ForkSmartQueue(providerSource::current)
     private var persistedQueue = PlaybackQueue()
     private var persistedStationId: String? = null
     private var persistedSeekGeneration = 0L
@@ -642,8 +642,8 @@ class NaviampCorePlaybackController(
             } else emptyList()
             val tracks = radioTracks.ifEmpty {
                 runCatching {
-                    sonicAutoplay.continuationTracks(expectedQueue,
-                        limit = settings.sonicAutoplayMinimumTracks, preferSonicSimilarity = preferSonic)
+                    smartQueue.continuationTracks(expectedQueue,
+                        limit = settings.sonicAutoplayMinimumTracks, preferSonic = preferSonic)
                 }.getOrDefault(emptyList())
             }
             if (tracks.isEmpty() || playback.state.value.queue.current?.id != currentId ||
@@ -702,6 +702,9 @@ class NaviampCorePlaybackController(
         // Continuation tracks come from the server; offline, the queue just ends.
         if (stateStore.state.value.shell.connectionSettings.connection.offline) return
 
+        // v62 (Nazmo): si el adelanto sigue pidiendo canciones, ya no debe añadirlas: cambiaría la cola
+        // a medias, esta petición se daría por vieja y la música se quedaría parada.
+        forkPrefetchJob?.cancel()
         sonicAutoplayJob?.cancel()
         sonicAutoplayJob = scope.launch {
             var diagnostics: app.naviamp.domain.radio.RadioBuildDiagnostics? = null
@@ -728,9 +731,9 @@ class NaviampCorePlaybackController(
                 } else emptyList()
             } else emptyList()
             val tracks = forkTracks.ifEmpty {
-                sonicAutoplay.continuationTracks(expectedQueue,
+                smartQueue.continuationTracks(expectedQueue,
                     limit = expectedSettings.sonicAutoplayMinimumTracks,
-                    preferSonicSimilarity = expectedSettings.effectiveSonicSimilarityEnabled(),
+                    preferSonic = expectedSettings.effectiveSonicSimilarityEnabled(),
                     onResult = { diagnostics = it.radioDiagnostics(autoplay = true) })
             }
             val currentState = playback.state.value
@@ -746,7 +749,7 @@ class NaviampCorePlaybackController(
             if (!requestIsCurrent) return@launch
 
             stateStore.update { state ->
-                val notice = diagnostics?.whileOffline(state.shell.connectionSettings.connection.offline)
+                val notice = diagnostics.takeIf { tracks.isEmpty() }?.whileOffline(state.shell.connectionSettings.connection.offline)
                 state.copy(
                     shell = state.shell.copy(playback = state.shell.playback.copy(radioDiagnostics = notice)),
                     overlays = state.overlays.copy(radioNotice = notice),
