@@ -7,13 +7,13 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { logoutAurral, useAurralAvailable, useAurralSession } from './aurral-api';
 import { AurralLogin, normalize } from './aurral-ui';
 import { openNazmoAbout } from './nazmo-about';
+import { canPickOutput, headsetPrefs, useOutputs } from './nazmo-headset';
 import { isSwipeEnabled, setSwipeEnabled } from './nazmo-swipe';
 import { NAZMO_ROUTES, RoundButton, SearchField } from './nazmo-ui';
 import styles from './nazmo.module.css';
 
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
-import { AppRoute } from '/@/renderer/router/routes';
 import {
     useAuthStoreActions,
     useCurrentServer,
@@ -27,6 +27,7 @@ import {
 } from '/@/renderer/store/settings.store';
 import { AppIcon, Icon } from '/@/shared/components/icon/icon';
 import { Switch } from '/@/shared/components/switch/switch';
+import { toast } from '/@/shared/components/toast/toast';
 import { PlayerStyle } from '/@/shared/types/types';
 
 type IconName = keyof typeof AppIcon;
@@ -39,14 +40,6 @@ const QUALITIES = [
 ];
 const FADES = [3, 5, 8, 12];
 const LOTS = [5, 10, 20, 40];
-
-const LIBRARY = [
-    { icon: 'album', title: 'Álbumes', to: AppRoute.LIBRARY_ALBUMS },
-    { icon: 'artist', title: 'Artistas', to: AppRoute.LIBRARY_ALBUM_ARTISTS },
-    { icon: 'track', title: 'Canciones', to: AppRoute.LIBRARY_SONGS },
-    { icon: 'genre', title: 'Géneros', to: AppRoute.LIBRARY_GENRES },
-    { icon: 'folder', title: 'Carpetas', to: AppRoute.LIBRARY_FOLDERS },
-] as const;
 
 const Entry = ({
     children,
@@ -272,25 +265,96 @@ const Player = () => {
     );
 };
 
-const Library = () => {
-    const navigate = useNavigate();
+const Headset = () => {
+    const { setSettings } = useSettingsStoreActions();
+    const playback = usePlaybackSettings();
+    const { allow, outputs } = useOutputs();
+    const [pause, setPause] = useState(headsetPrefs.pause);
+    const [resume, setResume] = useState(headsetPrefs.resume);
+    const active = playback.audioDeviceId || 'default';
+    const search = () =>
+        allow().catch(() =>
+            toast.error({ message: 'Sin ese permiso no se pueden ver los dispositivos' }),
+        );
+
     return (
-        <div className={styles.globe}>
-            {LIBRARY.map((item) => (
+        <>
+            <div className={styles.globe}>
                 <Entry
-                    color="#1db954"
-                    icon={item.icon}
-                    key={item.to}
-                    onClick={() => navigate(item.to)}
-                    title={item.title}
+                    subtitle="Reproducir, pausa, siguiente y anterior funcionan desde los cascos y desde las teclas multimedia."
+                    title="Botones de los cascos"
                 />
-            ))}
-        </div>
+            </div>
+            {!canPickOutput() && (
+                <p className={styles.muted}>
+                    {window.isSecureContext
+                        ? 'Este navegador no deja elegir por dónde suena: se cambia en el propio aparato.'
+                        : 'Para elegir por dónde suena hay que entrar con https.'}
+                </p>
+            )}
+            {canPickOutput() && outputs.length === 0 && (
+                <div className={styles.globe}>
+                    <Entry
+                        subtitle="El navegador pide permiso para el micrófono para enseñar los nombres. No se graba nada."
+                        title="Elegir por dónde suena"
+                    >
+                        <button className={styles.chip} onClick={search} type="button">
+                            Buscar
+                        </button>
+                    </Entry>
+                </div>
+            )}
+            {outputs.length > 0 && (
+                <>
+                    <div className={styles.globe}>
+                        {outputs.map((device) => (
+                            <Entry
+                                icon="volumeNormal"
+                                key={device.deviceId}
+                                onClick={() =>
+                                    setSettings({ playback: { audioDeviceId: device.deviceId } })
+                                }
+                                subtitle={device.deviceId === active ? 'Suena por aquí' : undefined}
+                                title={device.label}
+                            />
+                        ))}
+                    </div>
+                    <div className={styles.globe}>
+                        <Entry
+                            subtitle="La música se para en vez de seguir por el altavoz"
+                            title="Pausar al desconectar los cascos"
+                        >
+                            <Switch
+                                aria-label="Pausar al desconectar los cascos"
+                                checked={pause}
+                                onChange={(event) => {
+                                    headsetPrefs.setPause(event.currentTarget.checked);
+                                    setPause(event.currentTarget.checked);
+                                }}
+                            />
+                        </Entry>
+                        <Entry
+                            subtitle="Sigue por donde iba"
+                            title="Reanudar al conectar los cascos"
+                        >
+                            <Switch
+                                aria-label="Reanudar al conectar los cascos"
+                                checked={resume}
+                                onChange={(event) => {
+                                    headsetPrefs.setResume(event.currentTarget.checked);
+                                    setResume(event.currentTarget.checked);
+                                }}
+                            />
+                        </Entry>
+                    </div>
+                </>
+            )}
+        </>
     );
 };
 
 const PAGES: Record<string, { content: () => ReactNode; title: string }> = {
-    biblioteca: { content: () => <Library />, title: 'Biblioteca' },
+    cascos: { content: () => <Headset />, title: 'Dispositivos y cascos' },
     fuente: { content: () => <Source />, title: 'Fuente' },
     radio: { content: () => <Radio />, title: 'Radio y mixes' },
     reproductor: { content: () => <Player />, title: 'Reproductor' },
@@ -346,6 +410,14 @@ const Settings = () => {
                 title: 'Sonido',
                 words: 'original kbps datos fundido',
             },
+            {
+                color: '#26a69a',
+                icon: 'volumeNormal',
+                open: 'cascos',
+                subtitle: 'Por dónde suena y qué hacer al quitarlos',
+                title: 'Dispositivos y cascos',
+                words: 'altavoz bluetooth auriculares salida desconectar',
+            },
         ],
         [
             {
@@ -367,16 +439,6 @@ const Settings = () => {
         ],
         [
             {
-                color: '#26a69a',
-                icon: 'library',
-                open: 'biblioteca',
-                subtitle: 'Álbumes, artistas, canciones, géneros y carpetas',
-                title: 'Biblioteca',
-                words: '',
-            },
-        ],
-        [
-            {
                 color: '#546e7a',
                 icon: 'info',
                 open: () => openNazmoAbout('Acerca de Nazmo'),
@@ -388,9 +450,9 @@ const Settings = () => {
                 color: '#757575',
                 icon: 'settings2',
                 open: () => navigate(NAZMO_ROUTES.SETTINGS_ADVANCED),
-                subtitle: 'Aspecto, teclas, letras, ecualizador y lo demás',
+                subtitle: 'Teclas, letras, ecualizador, filtros y lo demás',
                 title: 'Avanzado',
-                words: 'colores fuente letra teclado atajos ecualizador velocidad',
+                words: 'fuente letra teclado atajos ecualizador velocidad',
             },
         ],
     ];
@@ -409,17 +471,13 @@ const Settings = () => {
             <div className={styles.tiles}>
                 {aurral && (
                     <Link className={styles.tile} to={NAZMO_ROUTES.REQUESTS}>
-                        <Icon icon="download" />
+                        <Icon icon="add" />
                         Solicitudes
                     </Link>
                 )}
-                <Link className={styles.tile} to={`${AppRoute.SETTINGS}?p=biblioteca`}>
-                    <Icon icon="itemSong" />
-                    Biblioteca
-                </Link>
-                <Link className={styles.tile} to={AppRoute.RADIO}>
-                    <Icon icon="radio" />
-                    Radio
+                <Link className={styles.tile} to={NAZMO_ROUTES.DOWNLOADS}>
+                    <Icon icon="download" />
+                    Descargas
                 </Link>
             </div>
             <div className={styles.header}>

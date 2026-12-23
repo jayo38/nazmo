@@ -8,6 +8,7 @@ import { QueueSheet, usePanel } from './nazmo-queue';
 import { useStartRadio } from './nazmo-radio';
 import { useNazmoPlaylists } from './nazmo-recents';
 import { RoundButton } from './nazmo-ui';
+import { useOfflineCover } from './nazmo-offline';
 import styles from './nazmo.module.css';
 
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
@@ -49,11 +50,13 @@ const useNowPlaying = () => {
     const setFavorite = useSetFavorite();
     const contextId = useCurrentPlaylistContextId();
     const playlists = useNazmoPlaylists().data?.items;
-    const image = useItemImageUrl({
+    const saved = useOfflineCover(song?._serverId, isRadio ? null : (song?.imageId ?? null));
+    const remote = useItemImageUrl({
         id: (isRadio ? currentStationArt?.imageId : song?.imageId) || undefined,
         itemType: isRadio ? LibraryItem.RADIO_STATION : LibraryItem.SONG,
         type: 'fullScreenPlayer',
     });
+    const image = saved ?? remote;
     const { background } = useFastAverageColor({
         algorithm: 'dominant',
         src: image,

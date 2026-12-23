@@ -70,11 +70,13 @@ export const PlayerConfig = () => {
             {
                 component: <AudioPlayerTypeConfig />,
                 id: 'audioPlayerType',
+                isHidden: !isElectron(),
                 label: t('setting.audioPlayer'),
             },
             {
                 component: <AudioDeviceConfig />,
                 id: 'audioDevice',
+                isHidden: !isElectron(),
                 label: t('setting.audioDevice'),
             },
         ],

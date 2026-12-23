@@ -1,6 +1,5 @@
 import isElectron from 'is-electron';
 import { useCallback } from 'react';
-import { useTranslation } from 'react-i18next';
 
 import { api } from '/@/renderer/api';
 import { useCurrentServer } from '/@/renderer/store';
@@ -13,7 +12,6 @@ interface DownloadActionProps {
 const utils = isElectron() ? window.api.utils : null;
 
 export const DownloadAction = ({ ids }: DownloadActionProps) => {
-    const { t } = useTranslation();
     const server = useCurrentServer();
 
     const onSelect = useCallback(async () => {
@@ -37,7 +35,7 @@ export const DownloadAction = ({ ids }: DownloadActionProps) => {
 
     return (
         <ContextMenu.Item disabled={ids.length > 1} leftIcon="download" onSelect={onSelect}>
-            {t('page.contextMenu.download')}
+            Guardar el archivo
         </ContextMenu.Item>
     );
 };

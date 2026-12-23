@@ -97,6 +97,8 @@ const SearchRoute = lazy(() => import('/@/renderer/nazmo/nazmo-search'));
 
 const AurralPlaylistRoute = lazy(() => import('/@/renderer/nazmo/aurral-playlist-route'));
 
+const DownloadsRoute = lazy(() => import('/@/renderer/nazmo/nazmo-downloads'));
+
 const AurralRequestsRoute = lazy(() => import('/@/renderer/nazmo/aurral-requests-route'));
 
 const NazmoPlaylistRoute = lazy(() =>
@@ -262,6 +264,10 @@ export const AppRouter = () => {
                                         <Route
                                             element={<AurralPlaylistRoute />}
                                             path={NAZMO_ROUTES.AURRAL_PLAYLIST}
+                                        />
+                                        <Route
+                                            element={<DownloadsRoute />}
+                                            path={NAZMO_ROUTES.DOWNLOADS}
                                         />
                                         <Route
                                             element={<AurralRequestsRoute />}

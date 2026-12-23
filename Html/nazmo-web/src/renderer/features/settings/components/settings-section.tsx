@@ -1,4 +1,5 @@
 import { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { SettingsOptions } from '/@/renderer/features/settings/components/settings-option';
 import { useSettingSearchStore } from '/@/renderer/features/settings/store/search.store';
@@ -14,6 +15,34 @@ export type SettingOption = {
     title: string;
 };
 
+// Ajustes de Feishin que en Nazmo no cambian nada (barra lateral, barra de abajo, cola lateral, portada).
+const SIN_EFECTO = [
+    'albumBackground',
+    'albumBackgroundBlur',
+    'artistBackground',
+    'artistBackgroundBlur',
+    'audioPlayer',
+    'buttonSize',
+    'followCurrentSong',
+    'fullscreenAutoOpenTimeout',
+    'homeFeature',
+    'homeFeatureStyle',
+    'playerbarOpenDrawer',
+    'playerbarSlider',
+    'playerbarWaveformAlign',
+    'playerbarWaveformBarWidth',
+    'playerbarWaveformGap',
+    'playerbarWaveformRadius',
+    'playerbarWaveformStretch',
+    'showSkipButtons',
+    'sidebarImageEnabled',
+    'sidePlayQueueLayout',
+    'sidePlayQueueStyle',
+    'upNextQueue',
+    'volumeWidth',
+    'waveformLoadingDelay',
+];
+
 interface SettingsSectionProps {
     extra?: ReactNode;
     options: SettingOption[];
@@ -22,10 +51,14 @@ interface SettingsSectionProps {
 
 export const SettingsSection = ({ extra, options, title }: SettingsSectionProps) => {
     const { search: keyword } = useSettingSearchStore();
+    const { t } = useTranslation();
+    const ocultos = new Set(SIN_EFECTO.map((key) => t(`setting.${key}`)));
     const hasKeyword = keyword !== '';
 
     const values = options.filter(
-        (o) => !o.isHidden && (!hasKeyword || o.title.toLocaleLowerCase().includes(keyword)),
+        (o) =>
+            !o.isHidden &&
+            !ocultos.has(o.title) && (!hasKeyword || o.title.toLocaleLowerCase().includes(keyword)),
     );
 
     return (

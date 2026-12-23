@@ -2,6 +2,7 @@ import type { MouseEvent, ReactNode } from 'react';
 
 import clsx from 'clsx';
 
+import { useOfflineCover } from './nazmo-offline';
 import styles from './nazmo.module.css';
 
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
@@ -10,6 +11,7 @@ import { LibraryItem } from '/@/shared/types/domain-types';
 
 export const NAZMO_ROUTES = {
     AURRAL_PLAYLIST: '/aurral/playlist/:provider/:id',
+    DOWNLOADS: '/descargas',
     LIKED_OTHERS: '/favorites/otros',
     PLAYLIST_EDIT: '/playlists/:playlistId/editar',
     REQUESTS: '/aurral/solicitudes',
@@ -44,18 +46,25 @@ export const ItemCover = ({
     itemType: LibraryItem;
     serverId?: string;
     size: number | string;
-}) => (
-    <Cover size={size}>
-        <ItemImage
-            enableDebounce={false}
-            enableViewport={false}
-            id={id}
-            itemType={itemType}
-            serverId={serverId}
-            type="itemCard"
-        />
-    </Cover>
-);
+}) => {
+    const saved = useOfflineCover(serverId, id);
+    return (
+        <Cover size={size}>
+            {saved ? (
+                <img alt="" src={saved} style={{ height: '100%', objectFit: 'cover', width: '100%' }} />
+            ) : (
+                <ItemImage
+                    enableDebounce={false}
+                    enableViewport={false}
+                    id={id}
+                    itemType={itemType}
+                    serverId={serverId}
+                    type="itemCard"
+                />
+            )}
+        </Cover>
+    );
+};
 
 export const LikedCover = ({ size }: { size: number | string }) => (
     <Cover size={size}>

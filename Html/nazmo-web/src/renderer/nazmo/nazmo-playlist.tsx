@@ -2,9 +2,10 @@ import type { MouseEvent, ReactNode } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { generatePath, Link, useNavigate, useParams } from 'react-router';
+import { generatePath, Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { openPlaylistMenu } from './nazmo-library';
+import { download, isDownloaded, removeDownload, useOffline } from './nazmo-offline';
 import { useNazmoPlaylists } from './nazmo-recents';
 import { SongRow } from './nazmo-search';
 import {
@@ -34,6 +35,7 @@ const STEP = 80;
 interface SongPageProps {
     actions?: ReactNode;
     cover: ReactNode;
+    downloadKey?: string;
     isError: boolean;
     isLoading: boolean;
     itemType: LibraryItem.PLAYLIST_SONG | LibraryItem.SONG;
@@ -49,6 +51,7 @@ interface SongPageProps {
 export const SongPage = ({
     actions,
     cover,
+    downloadKey,
     isError,
     isLoading,
     itemType,
@@ -61,6 +64,13 @@ export const SongPage = ({
 }: SongPageProps) => {
     const navigate = useNavigate();
     const player = usePlayer();
+    const { pathname } = useLocation();
+    const offline = useOffline();
+    const listKey = downloadKey ?? pathname;
+    const downloading = offline.progress?.key === listKey ? offline.progress : null;
+    const saved =
+        offline.index.lists.some((list) => list.key === listKey) &&
+        songs.every((song) => isDownloaded(offline.index, song));
     const [query, setQuery] = useState('');
     const [sort, setSort] = useState<{ by: 'fecha' | 'nombre'; down: boolean }>({
         by: 'fecha',
@@ -111,7 +121,11 @@ export const SongPage = ({
                 <div className={styles.grow}>
                     {subtitle}
                     <div className={styles.muted}>
-                        {isLoading ? 'Cargando…' : countLabel(songs.length)}
+                        {isLoading
+                            ? 'Cargando…'
+                            : downloading
+                              ? `Descargando ${downloading.done + 1} de ${downloading.total}`
+                              : countLabel(songs.length)}
                     </div>
                     <div className={styles.header}>
                         {onMenu && (
@@ -121,6 +135,18 @@ export const SongPage = ({
                                 onClick={onMenu}
                             />
                         )}
+                        <span data-active={saved} style={saved ? { color: '#1db954' } : undefined}>
+                            <RoundButton
+                                disabled={songs.length === 0 || Boolean(downloading)}
+                                icon={saved ? 'check' : 'download'}
+                                label={saved ? 'Quitar descarga' : 'Descargar'}
+                                onClick={() =>
+                                    void (saved
+                                        ? removeDownload(listKey)
+                                        : download(listKey, title, songs))
+                                }
+                            />
+                        </span>
                         <div className={styles.grow} />
                         <RoundButton
                             disabled={songs.length < 2}

@@ -7,8 +7,6 @@ import { ExternalLinksSettings } from '/@/renderer/features/settings/components/
 import { LyricSettings } from '/@/renderer/features/settings/components/general/lyric-settings';
 import { QueryBuilderSettings } from '/@/renderer/features/settings/components/general/query-builder-settings';
 import { ScrobbleSettings } from '/@/renderer/features/settings/components/general/scrobble-settings';
-import { SidebarSettings } from '/@/renderer/features/settings/components/general/sidebar-settings';
-import { ThemeSettings } from '/@/renderer/features/settings/components/general/theme-settings';
 import { useCurrentServer } from '/@/renderer/store';
 import { hasFeature } from '/@/shared/api/utils';
 import { Divider } from '/@/shared/components/divider/divider';
@@ -21,11 +19,9 @@ export const GeneralTab = memo(() => {
 
     const sections = useMemo(() => {
         const baseSections = [
-            { component: ThemeSettings, key: 'theme' },
             { component: ApplicationSettings, key: 'application' },
             { component: ExternalLinksSettings, key: 'externalLinks' },
             { component: ControlSettings, key: 'control' },
-            { component: SidebarSettings, key: 'sidebar' },
             { component: ScrobbleSettings, key: 'scrobble' },
             { component: LyricSettings, key: 'lyrics' },
         ];

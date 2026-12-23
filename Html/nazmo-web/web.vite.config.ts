@@ -72,7 +72,7 @@ export default defineConfig({
                 // The PWA will not be shown during development
                 enabled: false,
             },
-            filename: 'assets/sw.js',
+            filename: 'sw.js',
             injectRegister: 'inline',
             manifest: {
                 background_color: '#121212',
@@ -120,12 +120,30 @@ export default defineConfig({
             manifestFilename: 'assets/manifest.webmanifest',
             outDir: path.resolve(__dirname, './out/web/'),
             registerType: 'autoUpdate',
-            scope: '/assets/',
+            scope: '/',
             workbox: {
                 cleanupOutdatedCaches: true,
                 clientsClaim: true,
-                globIgnores: ['**/kuromoji/**'],
+                globIgnores: ['**/kuromoji/**', '**/index.html', '**/settings.js'],
                 maximumFileSizeToCacheInBytes: 1000000 * 10, // 10 MB
+                // La página se pide siempre al servidor; la copia guardada solo vale sin conexión.
+                directoryIndex: null,
+                navigateFallback: null,
+                runtimeCaching: [
+                    {
+                        // Logo y letras de la propia web: su nombre cambia si cambia el archivo.
+                        handler: 'CacheFirst',
+                        options: { cacheName: 'nazmo-imagenes' },
+                        urlPattern: ({ request, sameOrigin }) =>
+                            sameOrigin && ['font', 'image'].includes(request.destination),
+                    },
+                    {
+                        handler: 'NetworkFirst',
+                        options: { cacheName: 'nazmo-pagina', networkTimeoutSeconds: 5 },
+                        urlPattern: ({ request, url }) =>
+                            request.mode === 'navigate' || url.pathname.endsWith('/settings.js'),
+                    },
+                ],
                 skipWaiting: true,
             },
         }),

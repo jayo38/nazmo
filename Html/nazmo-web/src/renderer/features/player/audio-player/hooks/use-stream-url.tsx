@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
 import { api } from '/@/renderer/api';
+import { useOfflineUrl } from '/@/renderer/nazmo/nazmo-offline';
 import { TranscodingConfig } from '/@/renderer/store';
 import { QueueSong } from '/@/shared/types/domain-types';
 
@@ -10,6 +11,8 @@ export function useSongUrl(
     current: boolean,
     transcode: Partial<TranscodingConfig>,
 ): string | undefined {
+    // Si está descargada en este navegador, suena de ahí.
+    const offlineUrl = useOfflineUrl(song);
     const prior = useRef(['', '']);
     const shouldReusePrior = Boolean(
         song?._serverId && current && prior.current[0] === song._uniqueId && prior.current[1],
@@ -60,6 +63,8 @@ export function useSongUrl(
         }
     }, [song?._serverId]);
 
+    if (offlineUrl) return offlineUrl;
+    if (offlineUrl === undefined) return undefined;
     return shouldReusePrior ? prior.current[1] : queryStreamUrl;
 }
 

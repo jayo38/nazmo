@@ -5,8 +5,11 @@ import isEqual from 'lodash/isEqual';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import i18n from '/@/i18n/i18n';
 import { api } from '/@/renderer/api';
 import { controller } from '/@/renderer/api/controller';
+import { hasDownloads } from '/@/renderer/nazmo/nazmo-offline';
+import { NAZMO_ROUTES } from '/@/renderer/nazmo/nazmo-ui';
 import { AppRoute } from '/@/renderer/router/routes';
 import { getServerById, useAuthStoreActions, useCurrentServerId } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
@@ -23,6 +26,9 @@ const isNetworkError = (error: any): boolean => {
     const message =
         error.message && typeof error.message === 'string' ? (error.message as string) : null;
     const messageLower = message?.toLowerCase();
+
+    // El mensaje llega traducido: sin esto, un corte de red se tomaba por mala clave y cerraba la sesión.
+    if (message === i18n.t('error.networkError')) return true;
 
     if (messageLower?.includes('network') || messageLower?.includes('timeout')) {
         return true;
@@ -74,7 +80,7 @@ export const useServerAuthenticated = () => {
                 });
 
                 try {
-                    const userInfo = await api.controller.getUserInfo({
+                    const request = api.controller.getUserInfo({
                         apiClientProps: {
                             serverId: serverWithAuth.id,
                         },
@@ -83,6 +89,15 @@ export const useServerAuthenticated = () => {
                             username: serverWithAuth.username,
                         },
                     });
+                    // Fuera de casa el servidor puede no contestar nunca; con descargas no se espera.
+                    const userInfo = (await hasDownloads())
+                        ? await Promise.race([
+                              request,
+                              new Promise<never>((_, reject) =>
+                                  setTimeout(() => reject(new Error('network timeout')), 6000),
+                              ),
+                          ])
+                        : await request;
 
                     if (!userInfo) {
                         throw new Error('Failed to get user info');
@@ -290,6 +305,14 @@ export const useServerAuthenticated = () => {
                         serverName: serverWithAuth.name,
                         serverType: serverWithAuth.type,
                     });
+
+                    // Con descargas se puede seguir escuchando: se abre la app por «Descargas».
+                    if (await hasDownloads()) {
+                        setReady(AuthState.VALID);
+                        toast.info({ message: 'Sin conexión: puedes escuchar tus descargas' });
+                        navigateRef.current(NAZMO_ROUTES.DOWNLOADS, { replace: true });
+                        return;
+                    }
 
                     // Don't clear credentials on network failure - preserve them for when network returns
                     setReady(AuthState.INVALID);

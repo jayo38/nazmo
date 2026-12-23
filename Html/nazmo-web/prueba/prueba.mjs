@@ -334,6 +334,89 @@ await paso(pc, '14-pantalla-completa', async () => {
     await pc.waitForTimeout(1500);
 });
 
+await paso(pc, '14b-menu-logo', async () => {
+    await ir(pc, '/settings/avanzados');
+    await pc.getByRole('button', { name: 'Menú de Nazmo' }).click();
+    await pc.waitForTimeout(800);
+    await foto(pc, '14c-menu-logo');
+    exige((await pc.getByRole('menuitem').count()) < 8, 'sobran opciones en el menú del logo');
+    await pc.keyboard.press('Escape');
+    const pestanas = await pc.getByRole('tab').all();
+    for (let i = 0; i < pestanas.length; i++) {
+        await pestanas[i].click();
+        await pc.waitForTimeout(700);
+        await foto(pc, `14d-avanzado-${i + 1}`);
+    }
+});
+await paso(pc, '14e-cascos', async () => {
+    await ir(pc, '/settings?p=cascos');
+    await pc.getByText('Botones de los cascos').waitFor();
+});
+await paso(pc, '14f-no-me-gusta', async () => {
+    const [c, otra] = canciones;
+    await ir(pc, `/playlists/${ids['Viaje largo']}/songs`);
+    const fila = pc.locator('main').getByRole('button', { exact: true, name: c.title }).first();
+    await fila.click({ button: 'right' });
+    await pc.waitForTimeout(500);
+    await foto(pc, '14g-menu-cancion');
+    await pc.getByText('No me gusta', { exact: true }).click();
+    await hasta(
+        async () => (await rest(`getSong?id=${c.id}`)).song.userRating === 1,
+        '«No me gusta» no se guarda en Navidrome',
+    );
+    await pc.reload();
+    await fila.waitFor();
+    await pc.locator('main').getByRole('button', { exact: true, name: 'Reproducir' }).click();
+    await pc.waitForTimeout(1500);
+    // La primera de la lista es la que no gusta: tiene que empezar por la segunda.
+    const suena = await repro(pc).innerText();
+    exige(suena.includes(otra.artist) && !suena.includes(c.artist), `suena la que no gusta: ${suena.slice(0, 80)}`);
+    await fila.click({ button: 'right' });
+    await pc.getByText('Quitar «No me gusta»').click();
+    await hasta(async () => !(await rest(`getSong?id=${c.id}`)).song.userRating, 'no se puede deshacer');
+});
+await paso(pc, '14ga-corte-sin-descargas', async () => {
+    await pc.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await pc.reload();
+    await pc.waitForTimeout(3000);
+    await pc.context().setOffline(true);
+    await pc.goto(WEB);
+    await pc.reload();
+    await pc.waitForTimeout(6000);
+    await foto(pc, '14gb-sin-red');
+    exige(!(await pc.locator('input[type=password]').count()), 'un corte de red cierra la sesión');
+    await pc.context().setOffline(false);
+    await pc.goto(WEB);
+    await pc.reload();
+    await pc.getByText('Para correr').first().waitFor();
+});
+await paso(pc, '14h-descargar', async () => {
+    await ir(pc, `/playlists/${ids['Para correr']}/songs`);
+    await pc.locator('main').getByRole('button', { exact: true, name: 'Descargar' }).click();
+    await pc.locator('main').getByRole('button', { exact: true, name: 'Quitar descarga' }).waitFor({ timeout: 60000 });
+    await ir(pc, '/descargas');
+    await pc.locator('main').getByText('Para correr').waitFor();
+});
+await paso(pc, '14i-sin-conexion', async () => {
+    await pc.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await pc.reload();
+    await pc.waitForTimeout(3000);
+    // Se corta todo: ni la página ni Navidrome contestan.
+    await pc.context().setOffline(true);
+    await pc.goto(WEB);
+    await pc.getByRole('heading', { name: 'Descargas' }).waitFor({ timeout: 40000 });
+    await pc.locator('main').getByText('Para correr').click();
+    await pc.locator('main').getByRole('button', { exact: true, name: 'Reproducir' }).click();
+    await pc.waitForFunction(() => [...document.querySelectorAll('audio')].some((a) => a.src.startsWith('blob:') && a.currentTime > 1));
+});
+await paso(pc, '14j-otra-vez-en-linea', async () => {
+    await pc.context().setOffline(false);
+    await pc.goto(WEB);
+    await pc.getByText('Para correr').first().waitFor();
+    await ir(pc, '/descargas');
+    await pc.getByRole('button', { name: 'Quitar descarga de Para correr' }).click();
+    await pc.getByText('Aún no hay nada').waitFor();
+});
 await paso(pc, '15-recargar', async () => {
     await pc.goto(WEB);
     await pc.reload();

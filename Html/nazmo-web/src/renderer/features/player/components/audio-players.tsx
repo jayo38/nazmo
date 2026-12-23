@@ -1,6 +1,7 @@
 import isElectron from 'is-electron';
 import { useEffect } from 'react';
 
+import { useHeadset } from '/@/renderer/nazmo/nazmo-headset';
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { UserFavoriteEventPayload, UserRatingEventPayload } from '/@/renderer/events/events';
 import { DiscordRpcHook } from '/@/renderer/features/discord-rpc/use-discord-rpc';
@@ -300,6 +301,8 @@ const AudioPlayersContent = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [playbackType, webAudio]);
 
+    useHeadset();
+
     useEffect(() => {
         if (!audioContext?.context) return undefined;
         const ctx = audioContext.context;
@@ -321,10 +324,6 @@ const AudioPlayersContent = ({
     useEffect(() => {
         // Not standard, just used in chromium-based browsers. See
         // https://developer.chrome.com/blog/audiocontext-setsinkid/.
-
-        if (!isElectron()) {
-            return;
-        }
 
         if (playbackType !== PlayerType.WEB) {
             return;
