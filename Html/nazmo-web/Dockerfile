@@ -21,6 +21,8 @@ COPY --chown=nginx:nginx --from=builder /app/out/web /usr/share/nginx/html
 COPY --chown=nginx:nginx ./settings.js.template /etc/nginx/templates/settings.js.template
 COPY --chown=nginx:nginx ng.conf.template /etc/nginx/templates/default.conf.template
 
+COPY --chmod=755 05-nazmo.envsh /docker-entrypoint.d/05-nazmo.envsh
+
 ENV SERVER_LOCK=false SERVER_NAME="" SERVER_TYPE="" SERVER_URL="" REMOTE_URL=""
 ENV LEGACY_AUTHENTICATION="" ANALYTICS_DISABLED="" PUBLIC_PATH="/"
 ENV AURRAL_URL="" REVISAR_URL="" NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1

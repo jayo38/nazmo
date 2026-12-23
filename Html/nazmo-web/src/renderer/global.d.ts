@@ -98,6 +98,7 @@ declare global {
         SERVER_LOCK?: boolean | string;
         SERVER_NAME?: string;
         SERVER_TYPE?: string;
+        AURRAL?: string;
         SERVER_URL?: string;
         umami?: {
             identify(unique_id: string): void;

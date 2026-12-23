@@ -1,0 +1,4 @@
+#!/bin/sh
+# La web solo necesita saber si hay Aurral, no su dirección.
+if [ -n "$AURRAL_URL" ]; then NAZMO_AURRAL=true; else NAZMO_AURRAL=false; fi
+export NAZMO_AURRAL

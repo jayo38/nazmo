@@ -23,8 +23,9 @@ import {
 import { useJellyfinQuickConnect } from '/@/renderer/features/servers/hooks/use-jellyfin-quick-connect';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
-import { loginAurral, useAurralAvailable } from '/@/renderer/nazmo/aurral-api';
+import { loginAurral } from '/@/renderer/nazmo/aurral-api';
 import NazmoLogo from '/@/renderer/nazmo/nazmo-logo.png';
+import { hasAurral, markLogin, setUsesAurral, usesAurral } from '/@/renderer/nazmo/nazmo-session';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
     getServerById,
@@ -35,6 +36,7 @@ import {
 } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
 import { Center } from '/@/shared/components/center/center';
+import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { Code } from '/@/shared/components/code/code';
 import { Paper } from '/@/shared/components/paper/paper';
 import { PasswordInput } from '/@/shared/components/password-input/password-input';
@@ -58,7 +60,8 @@ const SERVER_NAMES: Record<ServerType, string> = {
 const LoginRoute = () => {
     const { t } = useTranslation();
     const [isLoading, setIsLoading] = useState(false);
-    const aurral = useAurralAvailable();
+    const aurral = hasAurral();
+    const [withAurral, setWithAurral] = useState(usesAurral);
     const { addServer, deleteServer, setCurrentServer, updateServer } = useAuthStoreActions();
     const currentServer = useCurrentServer();
     const serverList = useServerList();
@@ -215,7 +218,9 @@ const LoginRoute = () => {
             }
 
             // Aurral es opcional: si falla, se entra igual y se conecta luego desde Ajustes.
-            if (aurral && values.aurralUsername && values.aurralPassword) {
+            setUsesAurral(aurral && withAurral);
+            markLogin();
+            if (aurral && withAurral && values.aurralUsername && values.aurralPassword) {
                 await loginAurral(values.aurralUsername.trim(), values.aurralPassword).catch(() =>
                     toast.error({
                         message: 'No se ha podido conectar con Aurral. Prueba en Ajustes › Fuente.',
@@ -341,6 +346,15 @@ const LoginRoute = () => {
                                             {...form.getInputProps('password')}
                                         />
                                         {aurral && (
+                                            <Checkbox
+                                                checked={withAurral}
+                                                label="También uso Aurral"
+                                                onChange={(event) =>
+                                                    setWithAurral(event.currentTarget.checked)
+                                                }
+                                            />
+                                        )}
+                                        {aurral && withAurral && (
                                             <>
                                                 <TextInput
                                                     autoComplete="off"

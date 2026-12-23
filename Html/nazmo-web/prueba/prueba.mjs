@@ -95,7 +95,9 @@ const exige = (ok, texto) => {
 };
 const entrar = async (page, conAurral) => {
     await page.goto(WEB);
-    await page.getByLabel('Usuario de Aurral').waitFor();
+    await page.getByLabel('También uso Aurral').waitFor();
+    exige(!(await page.getByLabel('Usuario de Aurral').count()), 'pide Aurral sin marcar la casilla');
+    if (conAurral) await page.getByLabel('También uso Aurral').check();
     await page.waitForTimeout(600);
     await foto(page, conAurral ? '00-entrar' : '19-movil-entrar');
     await page.locator('form input').first().fill('admin');
@@ -572,6 +574,39 @@ await paso(movil, '29-cerrar-sesion', async () => {
     await movil.getByText('Cerrar sesión').click();
     await movil.getByRole('button', { name: 'Entrar' }).waitFor();
     exige(!(await movil.locator('#nazmo-bottom-bar, .media-player').count()), 'siguen las barras tras cerrar sesión');
+});
+
+// Como en casa: se entra con https y Navidrome solo tiene http.
+const seguro = await (await browser.newContext({ ignoreHTTPSErrors: true, viewport: { height: 800, width: 1360 } })).newPage();
+seguro.setDefaultTimeout(20000);
+const HTTPS = 'https://localhost:9443/';
+await paso(seguro, '30-https', async () => {
+    await seguro.goto(HTTPS);
+    await seguro.getByLabel('También uso Aurral').check();
+    await seguro.locator('form input').first().fill('admin');
+    await seguro.locator('input[type=password]').first().fill(CLAVE);
+    await seguro.locator('button[type=submit]').click();
+    await seguro.locator('main').getByText('Viaje largo').first().click();
+    const audio = seguro.waitForResponse((r) => /\/navidrome\/rest\/stream/.test(r.url()) && r.status() < 400);
+    await seguro.locator('main').getByRole('button', { exact: true, name: 'Reproducir' }).click();
+    await audio;
+    await seguro.waitForFunction(() => [...document.querySelectorAll('audio')].some((a) => a.currentTime > 1));
+});
+await paso(seguro, '31-caduca', async () => {
+    await seguro.evaluate(() => localStorage.setItem('nazmo_entrada', String(Date.now() - 31 * 86400000)));
+    await seguro.goto(HTTPS);
+    await seguro.reload();
+    await seguro.getByLabel('Usuario de Aurral').waitFor();
+    exige(await seguro.getByLabel('También uso Aurral').isChecked(), 'no se acuerda de Aurral');
+});
+await paso(seguro, '32-freno', async () => {
+    const intentos = await Promise.all(
+        Array.from({ length: 25 }, () =>
+            seguro.request.post(`${HTTPS}navidrome/auth/login`, { data: { password: 'mala', username: 'admin' } }),
+        ),
+    );
+    exige(intentos.some((r) => r.status() === 429), 'no frena a quien prueba contraseñas');
+    exige((await seguro.request.get(`${HTTPS}navidrome/app/`)).status() === 404, 'enseña la página de Navidrome');
 });
 
 await browser.close();

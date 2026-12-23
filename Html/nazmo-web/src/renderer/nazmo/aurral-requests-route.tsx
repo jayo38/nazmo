@@ -17,6 +17,7 @@ import styles from './nazmo.module.css';
 
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
+import { useCurrentServer } from '/@/renderer/store';
 import { DropdownMenu } from '/@/shared/components/dropdown-menu/dropdown-menu';
 import { toast } from '/@/shared/components/toast/toast';
 
@@ -33,8 +34,9 @@ const RequestRow = ({ request }: { request: AurralRequest }) => {
         onSettled: () => queryClient.invalidateQueries({ queryKey: ['aurral'] }),
     });
     const canRetry = request.state === 'failed' && request.jobIds.length > 0;
+    const isAdmin = Boolean(useCurrentServer()?.isAdmin);
     const canReview =
-        request.state === 'review' && request.awaitingReview && request.jobIds.length > 0;
+        isAdmin && request.state === 'review' && request.awaitingReview && request.jobIds.length > 0;
     const listening = current.key === request.id && current.status === 'playing';
     const pill = (
         <button

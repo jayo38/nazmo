@@ -7,6 +7,12 @@ window.SERVER_TYPE = "${SERVER_TYPE}";
 window.SERVER_LOCK = "${SERVER_LOCK}";
 window.LEGACY_AUTHENTICATION = "${LEGACY_AUTHENTICATION}";
 window.ANALYTICS_DISABLED = "${ANALYTICS_DISABLED}";
+window.AURRAL = "${NAZMO_AURRAL}";
+
+// Con https el navegador bloquea un Navidrome puesto con http: entonces se pasa por Nazmo Web.
+if (window.location.protocol === "https:" && window.SERVER_URL.startsWith("http:")) {
+    window.SERVER_URL = window.location.origin + "${PUBLIC_PATH}navidrome";
+}
 
 window.FS_GENERAL_ACCENT = "${FS_GENERAL_ACCENT}";
 window.FS_GENERAL_ALBUM_BACKGROUND = "${FS_GENERAL_ALBUM_BACKGROUND}";

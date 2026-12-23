@@ -5,7 +5,7 @@ import { ItemCover, RoundButton, Row } from './nazmo-ui';
 import styles from './nazmo.module.css';
 
 import { api } from '/@/renderer/api';
-import { getServerById, useCurrentServerId } from '/@/renderer/store';
+import { getServerById, useCurrentServer, useCurrentServerId } from '/@/renderer/store';
 import { closeAllModals, ConfirmModal, openModal } from '/@/shared/components/modal/modal';
 import { Text } from '/@/shared/components/text/text';
 import { toast } from '/@/shared/components/toast/toast';
@@ -60,8 +60,10 @@ const call = async (serverId: string, path = '', init: RequestInit = {}) => {
 /** `null` si no está puesto en el servidor o el usuario no es administrador. */
 export const useReviews = () => {
     const serverId = useCurrentServerId();
+    const isAdmin = Boolean(useCurrentServer()?.isAdmin);
     return useQuery<null | Reviews>({
-        enabled: Boolean(serverId),
+        // Solo el administrador revisa; la API también lo exige.
+        enabled: Boolean(serverId) && isAdmin,
         queryFn: async ({ signal }) => {
             try {
                 const data = await call(serverId, '', { signal });
