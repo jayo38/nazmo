@@ -339,9 +339,7 @@ const LoginRoute = () => {
                                     type="submit"
                                     variant="filled"
                                 >
-                                    {t('common.login', {
-                                        defaultValue: 'Login',
-                                    })}
+                                    Entrar
                                 </Button>
                             )}
                             {showQuickConnect && (

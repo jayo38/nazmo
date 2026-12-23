@@ -51,16 +51,26 @@ const AlbumArtistListRoute = lazy(
     () => import('/@/renderer/features/artists/routes/album-artist-list-route'),
 );
 
-const AlbumArtistDetailRoute = lazy(
-    () => import('/@/renderer/features/artists/routes/album-artist-detail-route'),
+const AlbumArtistDetailRoute = lazy(() =>
+    import('/@/renderer/nazmo/nazmo-artist').then((module) => ({
+        default: module.NazmoArtistRoute,
+    })),
+);
+
+const NazmoSettingsRoute = lazy(() =>
+    import('/@/renderer/nazmo/nazmo-settings').then((module) => ({
+        default: module.NazmoSettingsRoute,
+    })),
 );
 
 const AlbumArtistDetailTopSongsListRoute = lazy(
     () => import('../features/artists/routes/album-artist-detail-top-songs-list-route'),
 );
 
-const AlbumArtistDetailFavoriteSongsListRoute = lazy(
-    () => import('../features/artists/routes/album-artist-detail-favorite-songs-list-route'),
+const AlbumArtistDetailFavoriteSongsListRoute = lazy(() =>
+    import('/@/renderer/nazmo/nazmo-artist').then((module) => ({
+        default: module.NazmoArtistLikedRoute,
+    })),
 );
 
 const AlbumDetailRoute = lazy(() =>
@@ -266,8 +276,12 @@ export const AppRouter = () => {
                                             path={NAZMO_ROUTES.LIKED_OTHERS}
                                         />
                                         <Route
-                                            element={<SettingsRoute />}
+                                            element={<NazmoSettingsRoute />}
                                             path={AppRoute.SETTINGS}
+                                        />
+                                        <Route
+                                            element={<SettingsRoute />}
+                                            path={NAZMO_ROUTES.SETTINGS_ADVANCED}
                                         />
                                         <Route
                                             element={<NowPlayingRoute />}

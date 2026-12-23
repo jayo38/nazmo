@@ -45,7 +45,7 @@ interface SongPageProps {
 }
 
 /** Página de canciones como la de la app: carátula, aleatorio, reproducir verde y orden Nombre/Fecha. */
-const SongPage = ({
+export const SongPage = ({
     actions,
     cover,
     isError,

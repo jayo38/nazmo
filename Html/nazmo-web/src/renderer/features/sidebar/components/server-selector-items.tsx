@@ -14,7 +14,12 @@ import { ServerList } from '/@/renderer/features/servers/components/server-list'
 import { sharedQueries } from '/@/renderer/features/shared/api/shared-api';
 import { startScanWatch, useScanStatus } from '/@/renderer/features/shared/hooks/use-scan-status';
 import { AppRoute } from '/@/renderer/router/routes';
-import { useAuthStoreActions, useCurrentServer, useServerList } from '/@/renderer/store';
+import {
+    useAuthStoreActions,
+    useCurrentServer,
+    usePlayerActions,
+    useServerList,
+} from '/@/renderer/store';
 import { hasFeature } from '/@/shared/api/utils';
 import { DropdownMenu } from '/@/shared/components/dropdown-menu/dropdown-menu';
 import { Icon } from '/@/shared/components/icon/icon';
@@ -34,6 +39,7 @@ export const ServerSelectorItems = () => {
     const currentServer = useCurrentServer();
     const serverList = useServerList();
     const { logout, setCurrentServer, setMusicFolderId } = useAuthStoreActions();
+    const { clearQueue } = usePlayerActions();
     const { isScanning, isWatching } = useScanStatus();
 
     const { data: musicFolders } = useQuery(
@@ -131,6 +137,7 @@ export const ServerSelectorItems = () => {
 
         // Cancel in-flight requests before clearing credentials so they don't
         // retry/refetch with an empty token and surface auth error toasts.
+        clearQueue();
         await queryClient.cancelQueries();
         localSettings?.passwordRemove(serverId);
         logout();

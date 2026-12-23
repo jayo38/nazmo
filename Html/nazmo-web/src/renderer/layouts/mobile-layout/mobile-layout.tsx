@@ -11,6 +11,7 @@ import { MobileFullscreenPlayer } from '/@/renderer/features/player/components/m
 import { PlayerBar } from '/@/renderer/layouts/default-layout/player-bar';
 import { WindowBar } from '/@/renderer/layouts/window-bar';
 import { NazmoBottomBar } from '/@/renderer/nazmo/nazmo-nav';
+import { AppRoute } from '/@/renderer/router/routes';
 import {
     useFullScreenPlayerOverlayState,
     useSetFullScreenPlayerStore,
@@ -52,8 +53,12 @@ export const MobileLayout = ({ shell }: MobileLayoutProps) => {
                         <Outlet />
                     </Suspense>
                 </main>
-                <PlayerBar />
-                {!shell && <NazmoBottomBar />}
+                {pathname !== AppRoute.LOGIN && (
+                    <>
+                        <PlayerBar />
+                        {!shell && <NazmoBottomBar />}
+                    </>
+                )}
             </div>
             <AnimatePresence initial={false}>
                 {isFullScreenPlayerExpanded && (

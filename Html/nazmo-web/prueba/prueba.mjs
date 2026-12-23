@@ -142,15 +142,35 @@ await paso(pc, '10-album', async () => {
 await paso(pc, '11-artistas', () => ir(pc, '/library/album-artists'));
 await paso(pc, '11b-artista', async () => {
     await pc.getByText('Trio Demo').first().click();
-    await pc.getByText('Segundo disco').first().waitFor();
+    await pc.locator('main').getByText('Segundo disco').first().waitFor();
+    await pc.getByRole('heading', { name: 'Trio Demo' }).waitFor();
+    await pc.locator('main').getByRole('button', { exact: true, name: 'Me gusta' }).click();
+    await pc.locator('main').getByRole('button', { name: 'Quitar me gusta' }).waitFor();
+    await pc.locator('main').getByRole('button', { exact: true, name: 'Reproducir' }).click();
+    await pc.waitForFunction(() => document.title.includes('Trio Demo') || document.title.includes('Cancion'));
 });
 await paso(pc, '12-me-gusta', async () => {
     await rest(`star?id=${canciones[0].id}`);
     await ir(pc, '/favorites');
     await pc.getByText('1 canción').waitFor();
 });
-await paso(pc, '13-ajustes', async () => {
+await paso(pc, '12b-artista-me-gusta', async () => {
+    await ir(pc, `/library/album-artists/${canciones[0].artistId}`);
+    await pc.getByText('Canciones que te gustan').click();
+    await pc.getByText('1 canción').waitFor();
+});
+await paso(pc, '13a-ajustes', async () => {
     await ir(pc, '/settings');
+    await pc.getByText('Fundido entre canciones', { exact: true }).waitFor();
+    await pc.getByRole('button', { exact: true, name: '192' }).click();
+    await pc.getByRole('button', { exact: true, name: '192' }).and(pc.locator('[data-active=true]')).waitFor();
+    const pedido = pc.waitForRequest((r) => /stream|transcod/i.test(r.url()) && /192/.test(r.url() + (r.postData() ?? '')));
+    await pc.getByRole('button', { name: 'Siguiente' }).first().click();
+    await pedido;
+    await pc.getByRole('button', { exact: true, name: 'Original' }).click();
+});
+await paso(pc, '13-ajustes', async () => {
+    await ir(pc, '/settings/avanzados');
     await pc.waitForTimeout(1500);
     exige(!/feishin/i.test(await pc.locator('body').innerText()), 'sale «Feishin» en Ajustes');
 });
@@ -206,6 +226,20 @@ await paso(movil, '26-movil-album', async () => {
     await movil.goto(WEB);
     await movil.getByText('Primer disco').first().click();
     await movil.getByText('Cancion 3').first().waitFor();
+});
+
+await paso(movil, '27-movil-artista', async () => {
+    await movil.locator('main').getByRole('link', { name: /Ana Prueba|Los Ejemplos|Trio Demo/ }).first().click();
+    await movil.getByRole('heading', { name: 'Álbumes' }).waitFor();
+});
+await paso(movil, '28-movil-ajustes', async () => {
+    await movil.locator('#nazmo-bottom-bar').getByRole('link', { name: 'Ajustes' }).click();
+    await movil.getByText('Cerrar sesión').waitFor();
+});
+await paso(movil, '29-cerrar-sesion', async () => {
+    await movil.getByText('Cerrar sesión').click();
+    await movil.getByRole('button', { name: 'Entrar' }).waitFor();
+    exige(!(await movil.locator('#nazmo-bottom-bar, .media-player').count()), 'siguen las barras tras cerrar sesión');
 });
 
 await browser.close();

@@ -13,6 +13,7 @@ export const NAZMO_ROUTES = {
     LIKED_OTHERS: '/favorites/otros',
     PLAYLIST_EDIT: '/playlists/:playlistId/editar',
     REQUESTS: '/aurral/solicitudes',
+    SETTINGS_ADVANCED: '/settings/avanzados',
 };
 
 export const countLabel = (count: null | number | undefined) =>
