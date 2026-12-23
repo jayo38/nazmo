@@ -17,7 +17,7 @@ Nazmo mezcla **Na**viamp con Da**zmo**:
 - **Mini reproductor en burbuja** con el color de la carátula: ❤ (mantener pulsado = añadir a playlist), play y siguiente.
 - **Reproductor grande**:
   - Fondo del color del disco y barra de progreso fina.
-  - En el PC, carátula en el centro (o la letra) y todos los controles en una barra abajo.
+  - En el PC va a la derecha y se puede poner a pantalla completa.
 - **Menús ⋮** oscuros y redondeados. En el PC también se abren con clic derecho.
 
 **Inicio**
@@ -43,6 +43,9 @@ Nazmo mezcla **Na**viamp con Da**zmo**:
 **Datos sincronizados entre dispositivos**
 - Últimos usos, radios, fijadas… se guardan en una playlist privada del servidor ("Nazmo · datos"), por usuario.
 
+**Aurral (opcional)**
+- Playlists para ti en Inicio, muestras de 30 segundos y **Solicitar** la música que no tienes, desde el propio buscador.
+
 **Otros**
 - **El botón Atrás del móvil** vuelve atrás de verdad (a la playlist anterior, a Inicio o a Ajustes) en vez de cerrar la app.
 - **Ajustes por defecto a mi gusto**: fundido de 5 s, letras de LRCLIB, canciones similares por sonido, fuente Inter, etc.
@@ -57,7 +60,42 @@ Ve a **[Releases](../../releases)** y descarga:
 
 En Android, la primera vez tendrás que permitir "instalar apps de origen desconocido". Las versiones nuevas se instalan **encima** de la anterior, sin desinstalar nada.
 
-## Cómo se actualiza
+## Nazmo Web
+
+La misma idea, en el navegador: en el ordenador se parece a la app de PC y en el móvil a la del móvil. Está hecha a partir de **[Feishin](https://github.com/jeffvli/feishin)**, de **jeffvli**. El código está en [`Html/nazmo-web`](Html/nazmo-web).
+
+- **Recientes compartidos** con la app, a través de tu Navidrome.
+- **Cola**, letras, radio y cola inteligente. En el móvil se desliza una canción para añadirla a la cola.
+- **«No me gusta»**: esa canción no vuelve a sonar sola. Se guarda en Navidrome como 1 estrella.
+- **Descargas** en el propio navegador, para escuchar sin conexión.
+- **Aurral** (opcional): playlists para ti, muestras de 30 segundos y Solicitudes.
+
+Se instala con Docker Compose (también en CasaOS, como app personalizada):
+
+```yaml
+name: nazmo-web
+services:
+    nazmo-web:
+        container_name: nazmo-web
+        image: ghcr.io/jayo38/nazmo-web:latest
+        restart: unless-stopped
+        environment:
+            SERVER_NAME: 'Mi música'
+            SERVER_TYPE: 'navidrome'
+            SERVER_URL: 'http://TU-SERVIDOR:4533'
+            SERVER_LOCK: 'true'
+            AURRAL_URL: ''
+            ANALYTICS_DISABLED: 'true'
+        ports:
+            - '9180:9180'
+```
+
+- En `SERVER_URL` va la dirección de tu Navidrome, la misma que abres en el navegador. En `AURRAL_URL`, la de tu Aurral; vacía, sale sin Aurral.
+- Después se abre `http://TU-SERVIDOR:9180` y se entra con el usuario de Navidrome.
+- **Para actualizar** basta con descargar la imagen nueva; el Docker Compose no cambia.
+- **Con https** se puede además abrir sin conexión y elegir por qué altavoz suena: son límites del navegador. En ese caso, Navidrome también tiene que ir con https.
+
+## Cómo se actualiza la app
 
 Esto va solo: cada día GitHub mira si goosepod ha publicado una versión estable nueva de Naviamp. Si la hay, le aplica mis cambios, compila y la publica en Releases (las versiones se llaman `vX.Y.Z-nz.NNN`, con la más nueva arriba).
 
@@ -67,11 +105,11 @@ La app avisa de que hay una actualización, en el móvil y en el PC, y el botón
 
 - **Modo sin conexión**: la misma app, con el mismo aspecto, mostrando solo lo descargado (tus playlists e historial), sin errores de "host no resuelve".
 - **Inicio**: un globo "Recientes" junto a Inicio y un botón de actualizar a la vista.
-- **Pedir canciones** que no tengo (vía Aurral) desde el propio buscador.
-- **Nazmo Web**, para usarla desde el navegador.
+- **«No me gusta»**: que una canción se salte siempre (en Nazmo Web ya está).
 
 ## Licencia y créditos
 
 - Todo el mérito del reproductor es de **[goosepod/naviamp](https://github.com/goosepod/naviamp)**. Si te gusta, apoya el proyecto original.
+- Nazmo Web parte de **[jeffvli/feishin](https://github.com/jeffvli/feishin)**, también GPL-3.0. El mérito de esa base es de su autor y colaboradores.
 - Nazmo mantiene la misma licencia, **GPL-3.0** (ver [LICENSE](LICENSE)). El código está aquí, público, como pide la licencia.
 - Nazmo no es una app oficial ni está respaldada por el autor original.
