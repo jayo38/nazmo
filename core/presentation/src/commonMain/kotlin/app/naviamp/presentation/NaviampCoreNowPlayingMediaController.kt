@@ -425,6 +425,7 @@ class NaviampCoreNowPlayingMediaController(
     }
 
     private fun startQueue(tracks: List<Track>, index: Int) {
+        playbackController.forkQueueReplaced() // Fork (Nazmo 65): fuera la radio anterior.
         val update = queue.startQueue(tracks, index)
         if (update.changed) effects.applyQueue(update.queue, update.clearPreparedNext)
         playback.updateCurrentTrack(update.queue.current)

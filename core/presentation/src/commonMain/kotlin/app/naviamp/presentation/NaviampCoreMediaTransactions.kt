@@ -66,6 +66,7 @@ class NaviampCoreQueuePlaybackController(
     private val activeSourceId: () -> String? = { null },
     private val profiles: PlaybackProfileRepository = EmptyPlaybackProfileRepository,
     private val undo: NaviampCoreQueueUndoController? = null,
+    private val forkOnQueueReplaced: (playlistId: String?) -> Unit = {},
 ) {
     fun play(
         tracks: List<Track>,
@@ -108,6 +109,8 @@ class NaviampCoreQueuePlaybackController(
             groups = listOfNotNull(group),
         )
         val capture = undo?.capture()
+        // Fork (Nazmo 65): cola nueva, fuera la radio anterior (salvo que sea la playlist de una radio).
+        forkOnQueueReplaced(groupTarget?.takeIf { it.type == PlaybackProfileTargetType.Playlist }?.id)
         val update = queue.replaceQueue(requestedQueue)
         undo?.record(capture, NaviampQueueUndoKind.ReplacedQueue, update.queue, capture?.state?.queue?.current?.title)
         if (downloadedOnly) {
@@ -189,11 +192,10 @@ class NaviampCoreMediaTransactions(
     private val onFavoriteArtistActivityChanged: () -> Unit = {},
     private val onAlbumUpdated: (app.naviamp.domain.provider.MediaProvider, Album) -> Unit = { _, _ -> },
     private val queueUndo: NaviampCoreQueueUndoController? = null,
+    private val forkOnRadioStarted: () -> Unit = {},
     private val onAlbumDownloadFinished: (Album, NaviampCoreDownloadOutcome) -> Unit = { _, _ -> },
     /** Fork: olvidar la radio anterior y lo ya adelantado antes de poner una canción suelta. */
-    private val onLooseSong: () -> Unit = {},
 ) : NaviampCoreTrackRadioTransactions {
-    private var forkLooseSongs = 0
 
     private val trackRadioBuild = Mutex()
     init {
@@ -207,8 +209,6 @@ class NaviampCoreMediaTransactions(
 
     /** Fork (Nazmo 64): una canción sola; las siguientes las pone la cola inteligente. */
     fun playSong(track: Track) {
-        forkLooseSongs++
-        onLooseSong()
         play(listOf(track), index = 0)
     }
 
@@ -219,7 +219,21 @@ class NaviampCoreMediaTransactions(
             .also { app.naviamp.domain.settings.ForkRadioSessions.pendingStartIndex = 0 }
             .coerceIn(0, (forkTracks.size - 1).coerceAtLeast(0))
         if (!queuePlayback.play(forkTracks, forkStart)) return
+        val generation = app.naviamp.domain.settings.ForkRadioSessions.queueGeneration
         publishRecentRadio(recentRadioStreams.remember(stream))
+        forkResumeRadio(stream.label, generation)
+    }
+
+    /** Fork (Nazmo 65): al repetir una radio reciente, su playlist vuelve a crecer (no crea otra). */
+    private suspend fun forkResumeRadio(label: String, generation: Int) {
+        val provider = providerSource.current() ?: return
+        val name = app.naviamp.domain.settings.ForkRadioPlaylists.playlistName(label)
+        val playlistId = runCatching { provider.playlists(500).firstOrNull { it.name == name }?.id }.getOrNull()
+        if (playlistId == null || playlistId !in app.naviamp.domain.settings.ForkCloud.radios) return
+        if (generation != app.naviamp.domain.settings.ForkRadioSessions.queueGeneration) return
+        app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId = playlistId
+        app.naviamp.domain.settings.ForkRadioSessions.currentPlaylist.value = playlistId
+        publishNowPlaying()
     }
 
     fun playAlbum(
@@ -690,6 +704,8 @@ class NaviampCoreMediaTransactions(
                         requestIsCurrent = true,
                     )
                 }
+                // Fork (Nazmo 65): radio desde la canción que ya suena; lo que seguía era de la anterior.
+                if (retainCurrent) forkOnRadioStarted()
                 val update = queueUndo?.continueTransaction(seedUndoId, refill) ?: refill()
                 queueUndo?.record(upcomingCapture, NaviampQueueUndoKind.ReplacedUpcoming, update.queue)
                 if (update.changed || effects.downloadedOnlyQueue) {
@@ -738,14 +754,14 @@ class NaviampCoreMediaTransactions(
 
     private suspend fun rememberRecentRadio(stream: RecentRadioStream?, tracks: List<Track>, sourceId: String?) {
         if (stream == null) return
-        val looseSongs = forkLooseSongs
+        val generation = app.naviamp.domain.settings.ForkRadioSessions.queueGeneration
         val updated = recentRadioStreams.remember(stream.withRadioCoverArtIds(tracks), tracks, sourceId)
         publishRecentRadio(updated)
-        forkSyncRadioPlaylist(stream.label, tracks, looseSongs)
+        forkSyncRadioPlaylist(stream.label, tracks, generation)
     }
 
     /** Fork: guarda la radio como playlist "📻 nombre" en el servidor (máximo 7, borra las viejas). */
-    private suspend fun forkSyncRadioPlaylist(label: String, allTracks: List<Track>, looseSongs: Int) {
+    private suspend fun forkSyncRadioPlaylist(label: String, allTracks: List<Track>, generation: Int) {
         // v54 (Nazmo): las radios empiezan con 20 canciones (y crecen de 10 en 10).
         val target = app.naviamp.domain.sonicautoplay.ForkRadioGrowth.InitialBatch
         val provider = providerSource.current() ?: return
@@ -765,8 +781,8 @@ class NaviampCoreMediaTransactions(
             if (extra.isNotEmpty()) {
                 tracks = (tracks + extra).distinctBy { it.id }.take(target)
             }
-            // Si entretanto se ha puesto una canción suelta, la cola ya no es la de esta radio.
-            if (extra.isNotEmpty() && looseSongs == forkLooseSongs) {
+            // Si entretanto se ha puesto otra cosa, la cola ya no es la de esta radio.
+            if (extra.isNotEmpty() && generation == app.naviamp.domain.settings.ForkRadioSessions.queueGeneration) {
                 val update = queue.appendSonicContinuationTracks(extra)
                 if (update.tracksChanged) {
                     effects.applyProviderQueue(update.queue, clearPreparedNext = false)
@@ -785,7 +801,7 @@ class NaviampCoreMediaTransactions(
                 provider.createPlaylist(name, tracks.map { it.id }).id
             }
             ForkCloudSync.addRadio(provider, playlistId)
-            if (looseSongs == forkLooseSongs) {
+            if (generation == app.naviamp.domain.settings.ForkRadioSessions.queueGeneration) {
                 app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId = playlistId
                 app.naviamp.domain.settings.ForkRadioSessions.currentPlaylist.value = playlistId
             }

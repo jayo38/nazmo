@@ -44,6 +44,22 @@ object ForkRadioSessions {
     @kotlin.concurrent.Volatile
     var forceAlwaysPrevious: Boolean = false
 
+    /** Nazmo 65: cambia con cada cola nueva, para que una radio a medio guardar no se reactive después. */
+    var queueGeneration: Int = 0
+        private set
+
+    /** Nazmo 65: se ha puesto otra cosa; solo sigue habiendo radio si es la playlist de una. */
+    fun queueReplaced(playlistId: String?) {
+        restore(playlistId?.takeIf { it in ForkCloud.radios }, playlistId)
+    }
+
+    /** Nazmo 65: «Deshacer» devuelve la cola anterior y, con ella, su radio. */
+    fun restore(radioId: String?, playlistId: String?) {
+        queueGeneration++
+        activePlaylistId = radioId
+        currentPlaylist.value = playlistId
+    }
+
     fun remember(streams: List<RecentRadioStream>) {
         tracks = streams.associate { it.id to it.sessionTracks }
     }

@@ -708,10 +708,16 @@ class NaviampCorePlaybackController(
         return true
     }
 
-    /** Fork (Nazmo 64): antes de una canción suelta, fuera la radio anterior y lo que se estaba pidiendo. */
-    internal fun forkStartLooseSong() {
-        app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId = null
-        app.naviamp.domain.settings.ForkRadioSessions.currentPlaylist.value = null
+    /** Fork (Nazmo 65): antes de una cola nueva, fuera la radio anterior y lo que se estaba pidiendo. */
+    internal fun forkQueueReplaced(playlistId: String? = null) {
+        forkForgetRadio(playlistId)
+        sidecarLoadJob?.cancel()
+        sidecarTrackId = null
+    }
+
+    /** Fork (Nazmo 65): como lo anterior, pero sigue sonando la misma canción. */
+    internal fun forkForgetRadio(playlistId: String? = null) {
+        app.naviamp.domain.settings.ForkRadioSessions.queueReplaced(playlistId)
         forkNextJob?.cancel()
         forkFetching = null
         forkPrefetchJob?.cancel()
@@ -720,8 +726,6 @@ class NaviampCorePlaybackController(
         sonicAutoplayJob = null
         // La misma canción otra vez también tiene que volver a pedir parecidas.
         forkPrefetchedFor = null
-        sidecarLoadJob?.cancel()
-        sidecarTrackId = null
     }
 
     // v54 (Nazmo): al pulsar "Siguiente" en la última canción de una radio, genera 10 canciones nuevas

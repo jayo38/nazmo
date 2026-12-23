@@ -44,6 +44,7 @@ class NaviampCoreQueueUndoController(
         internal val state: NaviampLivePlaybackState,
         internal val sourceId: String?,
         internal val downloadedOnly: Boolean,
+        internal val forkRadio: Pair<String?, String?>,
     )
 
     private class Entry(
@@ -52,6 +53,7 @@ class NaviampCoreQueueUndoController(
         val before: NaviampLivePlaybackState,
         var after: PlaybackQueue,
         val sourceId: String?,
+        val forkRadio: Pair<String?, String?>,
     )
 
     private var entry: Entry? = null
@@ -72,6 +74,9 @@ class NaviampCoreQueueUndoController(
             state = playback.state.value,
             sourceId = activeSourceId(),
             downloadedOnly = effects.downloadedOnlyQueue,
+            forkRadio = app.naviamp.domain.settings.ForkRadioSessions.let {
+                it.activePlaylistId to it.currentPlaylist.value
+            },
         )
     }
 
@@ -88,7 +93,7 @@ class NaviampCoreQueueUndoController(
         }
         if (!eligible) return
         val id = ++nextId
-        entry = Entry(id, kind, before, after, capture.sourceId)
+        entry = Entry(id, kind, before, after, capture.sourceId, capture.forkRadio)
         schedule(id, NaviampQueueUndoBaseTimeoutMillis)
         stateStore.update { it.copy(overlays = it.overlays.copy(queueUndo = NaviampQueueUndoUi(id, kind, subject))) }
     }
@@ -133,6 +138,8 @@ class NaviampCoreQueueUndoController(
         discard()
         if (!valid) return
         val before = pending.before
+        // Fork (Nazmo 65): antes de publicar, para que «Siguiente» salga bien.
+        app.naviamp.domain.settings.ForkRadioSessions.restore(pending.forkRadio.first, pending.forkRadio.second)
         if (pending.kind.keepsCurrent) {
             queue.replaceQueue(before.queue)
             playback.updateShuffledUpNextSnapshot(before.shuffledUpNextSnapshot)

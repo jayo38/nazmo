@@ -1,3 +1,6 @@
+## Nazmo 65 (v2.13.4-nz.065)
+- La radio anterior ya no sigue al poner otra cosa
+
 ## Nazmo 64 (v2.13.4-nz.064)
 - Al tocar una canción en Recientes o Buscar suena solo esa y después parecidas
 - «Siguiente» espera a que lleguen las parecidas

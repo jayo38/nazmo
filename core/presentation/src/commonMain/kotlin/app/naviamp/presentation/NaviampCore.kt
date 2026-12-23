@@ -438,6 +438,7 @@ class NaviampCore private constructor(
                 nowMillis = services.clockEpochMillis,
             )
             // Fork: playlists de Aurral; el reproductor se crea más abajo.
+            var forkQueueReplaced: (String?) -> Unit = {}
             var forkPlayTracks: (List<app.naviamp.domain.Track>, Int, Boolean) -> Unit = { _, _, _ -> }
             val forkAurralPlaylists = ForkAurralPlaylistController(
                 stateStore,
@@ -515,6 +516,7 @@ class NaviampCore private constructor(
                 onPlaybackStarted = { station ->
                     selectionStarted()
                     samplePlayback.stop()
+                    forkQueueReplaced(null)
                     val track = app.naviamp.domain.radio.internetRadioTrack(station)
                     queue.startQueue(listOf(track), 0)
                     livePlayback.updateCurrentTrack(track)
@@ -557,6 +559,7 @@ class NaviampCore private constructor(
                 activeSourceId = { stateStore.state.value.shell.connectionSettings.currentSourceId },
                 profiles = services.playback.profiles,
                 undo = queueUndo,
+                forkOnQueueReplaced = { forkQueueReplaced(it) },
             )
             forkPlayTracks = { tracks, index, shuffle -> samplePlayback.stop(); queuePlayback.play(tracks, index, shuffle) }
             val downloads = NaviampCoreDownloadsController(
@@ -627,6 +630,7 @@ class NaviampCore private constructor(
                 },
                 queueUndo = queueUndo,
             )
+            forkQueueReplaced = playback::forkQueueReplaced
             notifyPlaybackSettingsChanged = playback::playbackSettingsChanged
             val generatedRadioRecents = NaviampRecentRadioStreamController(
                 load = services.radio.generatedRecents.load,
@@ -655,7 +659,7 @@ class NaviampCore private constructor(
                 onFavoriteArtistActivityChanged = { scope.launch { home.refreshAfterConnection() } },
                 onAlbumUpdated = { provider, album -> services.content.albumIndex?.updateAlbum(provider, album) },
                 queueUndo = queueUndo,
-                onLooseSong = playback::forkStartLooseSong,
+                forkOnRadioStarted = { playback.forkForgetRadio() },
                 onAlbumDownloadFinished = { album, outcome ->
                     scope.launch {
                         val result = services.playlists.messages.downloadResult(album.title, outcome)

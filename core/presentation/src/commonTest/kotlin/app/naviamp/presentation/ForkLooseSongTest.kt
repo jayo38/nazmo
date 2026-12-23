@@ -6,6 +6,7 @@ import app.naviamp.domain.AlbumDetails
 import app.naviamp.domain.AlbumId
 import app.naviamp.domain.Track
 import app.naviamp.domain.TrackId
+import app.naviamp.domain.Playlist
 import app.naviamp.domain.home.HomeAlbumYear
 import app.naviamp.domain.home.HomeLibraryRepository
 import app.naviamp.domain.playback.PlaybackState
@@ -13,7 +14,10 @@ import app.naviamp.domain.provider.MediaProvider
 import app.naviamp.domain.provider.MediaSearchResults
 import app.naviamp.domain.provider.SonicSimilarTrack
 import app.naviamp.domain.playback.PlaybackQueueNavigationCommand
+import app.naviamp.domain.settings.ForkCloud
 import app.naviamp.domain.settings.ForkRadioSessions
+import app.naviamp.ui.NaviampQueueUndoAction
+import app.naviamp.ui.NaviampQueueUndoActionRequest
 import app.naviamp.ui.NaviampArtistAlbumCommand
 import app.naviamp.ui.NaviampMediaItemActionRequest
 import app.naviamp.ui.NaviampMediaItemCommand
@@ -49,6 +53,8 @@ class ForkLooseSongTest {
         cores.clear()
         ForkRadioSessions.activePlaylistId = null
         ForkRadioSessions.currentPlaylist.value = null
+        ForkCloud.radios = emptySet()
+        ForkCloud.deleted = emptySet()
     }
 
     @Test fun recentTrackQueuesOnlyTheTappedSongThenItsSimilarOnes() = runTest {
@@ -157,11 +163,60 @@ class ForkLooseSongTest {
         assertEquals((1..5).map { "song-$it" }, setup.queue())
     }
 
+    @Test fun albumAfterARadioForgetsItAndNextDoesNotExtendIt() = runTest {
+        val setup = setup()
+        ForkCloud.radios = setOf("radio")
+        ForkRadioSessions.activePlaylistId = "radio"
+        ForkRadioSessions.currentPlaylist.value = "radio"
+        setup.playAlbumFrom("song-5")
+        assertNull(ForkRadioSessions.activePlaylistId)
+        assertNull(ForkRadioSessions.currentPlaylist.value)
+        setup.startPlaying()
+        setup.next()
+        advanceUntilIdle()
+        assertEquals(emptyList(), setup.provider.playlistCalls)
+    }
+
+    @Test fun aRadioPlaylistStaysActiveAndAnotherPlaylistDoesNot() = runTest {
+        val setup = setup()
+        ForkCloud.radios = setOf("core-playlist")
+        setup.playPlaylistFrom("song-2")
+        assertEquals("core-playlist", ForkRadioSessions.activePlaylistId)
+        assertEquals("core-playlist", ForkRadioSessions.currentPlaylist.value)
+        ForkCloud.radios = emptySet()
+        setup.playPlaylistFrom("song-3")
+        assertNull(ForkRadioSessions.activePlaylistId)
+        assertEquals("core-playlist", ForkRadioSessions.currentPlaylist.value)
+    }
+
+    @Test fun undoBringsTheRadioBackAndReplayingItDoesNotDuplicateIt() = runTest {
+        val setup = setup()
+        setup.startRadio("song-1")
+        assertEquals("radio-1", ForkRadioSessions.activePlaylistId)
+
+        setup.playAlbumFrom("song-2")
+        assertNull(ForkRadioSessions.activePlaylistId)
+        val undo = setup.core.state.value.overlays.queueUndo!!
+        setup.core.dispatch(NaviampCoreCommand.NowPlaying.QueueUndo(
+            NaviampQueueUndoActionRequest(undo.id, NaviampQueueUndoAction.Undo)))
+        runCurrent()
+        assertEquals("radio-1", ForkRadioSessions.activePlaylistId)
+
+        setup.playAlbumFrom("song-2")
+        val stream = setup.radioRecents().single()
+        val recent = SharedMediaItemUi(stream.id, stream.label, "")
+        setup.core.execute(NaviampCoreCommand.Home.SelectRecentRadio(recent))
+        advanceUntilIdle()
+        assertEquals("radio-1", ForkRadioSessions.activePlaylistId)
+        assertEquals(1, setup.provider.createdRadios.size)
+    }
+
     private class Setup(
         val scope: TestScope,
         val core: NaviampCore,
         val provider: LooseSongProvider,
         val effects: FakeCorePlaybackEffects,
+        val radioRecents: () -> List<app.naviamp.domain.settings.RecentRadioStream>,
     ) {
         fun queue() = effects.appliedQueues.lastOrNull()?.takeIf { it.tracks.size > 1 }
             ?.tracks?.map { it.id.value }
@@ -178,6 +233,34 @@ class ForkLooseSongTest {
             core.execute(NaviampCoreCommand.Search.Submit)
             effects.appliedQueues.clear()
             core.execute(NaviampCoreCommand.Media.TrackAction(select(id)))
+        }
+
+        suspend fun playAlbumFrom(id: String) {
+            core.dispatch(NaviampCoreCommand.Search.ChangeQuery("song"))
+            core.execute(NaviampCoreCommand.Search.Submit)
+            val album = core.state.value.shell.search.results.albums.first()
+            core.execute(NaviampCoreCommand.Media.ItemAction(NaviampMediaItemActionRequest(
+                album, NaviampMediaItemCommand.Album(NaviampArtistAlbumCommand.Select))))
+            scope.advanceUntilIdle()
+            core.execute(NaviampCoreCommand.Detail.AlbumTrack(select(id)))
+            scope.runCurrent() // sin avanzar el reloj: «Deshacer» caduca solo
+        }
+
+        suspend fun playPlaylistFrom(id: String) {
+            core.execute(NaviampCoreCommand.Media.ItemAction(NaviampMediaItemActionRequest(
+                SharedMediaItemUi("core-playlist", "Core Playlist", ""),
+                NaviampMediaItemCommand.Playlist(NaviampPlaylistMediaCommand.Select))))
+            scope.advanceUntilIdle()
+            core.execute(NaviampCoreCommand.Detail.PlaylistTrack(select(id)))
+            scope.advanceUntilIdle()
+        }
+
+        suspend fun startRadio(id: String) {
+            core.dispatch(NaviampCoreCommand.Search.ChangeQuery("song"))
+            core.execute(NaviampCoreCommand.Search.Submit)
+            core.execute(NaviampCoreCommand.Media.TrackAction(SharedTrackRowActionRequest(
+                SharedTrackRowUi(id, id, "Artist"), SharedTrackRowAction.StartRadio)))
+            scope.advanceUntilIdle()
         }
 
         fun startPlaying() {
@@ -201,7 +284,10 @@ class ForkLooseSongTest {
             override fun recentlyPlayedTracks(sourceId: String, limit: Long) = provider.songs
         }
         val services = fakeCoreServices(provider, effects)
-        val core = NaviampCore.create(this, services.copy(content = services.content.copy(
+        var radioRecents = emptyList<app.naviamp.domain.settings.RecentRadioStream>()
+        val radio = services.radio.copy(generatedRecents = NaviampCoreGeneratedRadioRecentsPort(
+            load = { radioRecents }, save = { radioRecents = it }))
+        val core = NaviampCore.create(this, services.copy(radio = radio, content = services.content.copy(
                 homeLibrary = recents,
                 homeSupplement = NaviampCoreHomeSupplementSource { NaviampCoreHomeSupplement(sourceId = "source") },
             )),
@@ -214,7 +300,7 @@ class ForkLooseSongTest {
         core.execute(NaviampCoreCommand.Home.Refresh)
         advanceUntilIdle()
         core.forkTestSettings(smartQueue, offline)
-        return Setup(this, core, provider, effects)
+        return Setup(this, core, provider, effects) { radioRecents }
     }
 }
 
@@ -227,6 +313,15 @@ private class LooseSongProvider(
     val similarRequests = mutableListOf<String>()
     val playlistCalls = mutableListOf<String>()
     var beforeSimilar: suspend () -> Unit = {}
+    val createdRadios = mutableListOf<Playlist>()
+
+    override suspend fun playlists(limit: Int) = base.playlists(limit) + createdRadios
+
+    override suspend fun createPlaylist(name: String, trackIds: List<TrackId>): Playlist =
+        base.playlists(1).first().copy(id = "radio-${createdRadios.count { it.name != ForkCloud.PlaylistName } + 1}", name = name)
+            .also { if (name != ForkCloud.PlaylistName) createdRadios += it }
+
+    override suspend fun replacePlaylistTracks(playlistId: String, currentTrackIds: List<TrackId>, trackIds: List<TrackId>) = Unit
 
     override suspend fun search(query: String, limit: Int) =
         MediaSearchResults(albums = listOf(base.album), tracks = songs)
