@@ -277,6 +277,54 @@ await paso(pc, '09-solicitudes', async () => {
     await pc.getByText('Reintentar').click();
     await pc.getByRole('button', { exact: true, name: 'Fallido' }).waitFor({ state: 'detached' });
 });
+const fila = (titulo) => pc.locator('main [class*=review]', { hasText: titulo }).first();
+await paso(pc, '09c-para-revisar', async () => {
+    const entrada = await (
+        await fetch('http://localhost:4533/auth/login', {
+            body: JSON.stringify({ password: CLAVE, username: 'admin' }),
+            method: 'POST',
+        })
+    ).json();
+    const base = { album: null, estado: 'pendiente', motivo: 'no_coincide', navidromeId: canciones[0].id, suenaA: 'Otro Artista - Otra' };
+    await fetch(`${WEB}revisar/api/canciones/prueba`, {
+        body: JSON.stringify([
+            { ...base, artista: 'Ana Prueba', id: 'bien', titulo: 'La que está bien' },
+            { ...base, artista: 'Ana Prueba', id: 'mala', titulo: 'La que está mal' },
+            { ...base, artista: 'Trio Demo', id: 'rara', motivo: 'danado', navidromeId: null, suenaA: null, titulo: 'La rota' },
+        ]),
+        headers: { 'X-ND-Authorization': `Bearer ${entrada.token}` },
+        method: 'POST',
+    });
+    exige((await fetch(`${WEB}revisar/api/canciones`)).status === 401, 'el revisor deja entrar sin sesión');
+    await ir(pc, '/settings');
+    await pc.reload();
+    await pc.getByText('Solicitudes (3)').click();
+    await pc.getByText('Para revisar (3)').waitFor();
+    await pc.getByText('Suena a: Otro Artista - Otra').first().waitFor();
+    await pc.getByText('Archivo dañado').waitFor();
+    await foto(pc, '09d-para-revisar');
+    exige(await fila('La rota').getByRole('button', { name: 'Escuchar' }).isDisabled(), 'se puede escuchar una sin id');
+    await fila('La que está mal').getByRole('button', { name: 'Escuchar' }).click();
+    await fila('La que está mal').getByRole('button', { name: 'Parar' }).click();
+    await fila('La que está bien').getByRole('button', { exact: true, name: 'Guardar' }).click();
+    await pc.getByText('Para revisar (2)').waitFor();
+});
+await paso(pc, '09e-rebuscar', async () => {
+    const rebuscar = (titulo) => fila(titulo).getByRole('button', { exact: true, name: 'Rebuscar' }).click();
+    const aviso = pc.getByRole('dialog');
+    await rebuscar('La que está mal');
+    await foto(pc, '09f-confirmar');
+    await aviso.getByRole('button', { name: 'Cancelar' }).click();
+    exige((await pc.getByText('Buscando…').count()) === 0, 'cancelar ha buscado');
+    await rebuscar('La que está mal');
+    await aviso.getByRole('button', { name: 'Rebuscar' }).click();
+    await pc.getByText('Buscando…').first().waitFor();
+    await pc.waitForTimeout(600);
+    await rebuscar('La rota');
+    await aviso.getByRole('button', { name: 'Rebuscar' }).click();
+    await pc.getByText('No encontrada').waitFor({ timeout: 45000 });
+    exige((await fila('La que está mal').count()) === 0, 'la cambiada sigue en la lista');
+});
 await paso(pc, '10-album', async () => {
     await ir(pc, '/library/albums');
     await pc.locator('main').getByText('Primer disco').first().click();
@@ -510,6 +558,14 @@ await paso(movil, '28-movil-ajustes', async () => {
     await movil.getByPlaceholder('Contraseña de Aurral').fill(CLAVE);
     await movil.getByRole('button', { exact: true, name: 'Conectar' }).click();
     await movil.getByText('Conectado como prueba').waitFor();
+    await movil.getByText('Cerrar sesión').waitFor();
+});
+await paso(movil, '28b-movil-revisar', async () => {
+    await ir(movil, '/aurral/solicitudes?ver=revisar');
+    await movil.getByText('Archivo dañado').waitFor();
+    exige(await movil.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'se sale de la pantalla');
+    await foto(movil, '28c-movil-revisar');
+    await ir(movil, '/settings?p=fuente');
     await movil.getByText('Cerrar sesión').waitFor();
 });
 await paso(movil, '29-cerrar-sesion', async () => {

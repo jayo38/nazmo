@@ -6,6 +6,8 @@ const jobs = [
     { artistName: 'Los Ejemplos', id: 'a', jobId: 'job-a', kind: 'track_download', requestedAt: '2026-01-02T10:00:00Z', status: 'failed', trackName: 'Descarga rota' },
     { artistName: 'Ana Prueba', id: 'b', jobId: 'job-b', kind: 'track_download', requestedAt: '2026-01-01T10:00:00Z', status: 'blocked', trackName: 'Para revisar' },
 ];
+let revisar = [];
+let vueltas = 0;
 const card = { curator: 'Aurral', id: 'nuevo', name: 'New to You', source: 'discovery', trackCount: 3 };
 const falta = { albumTitle: 'Otro disco', artistName: 'Artista Nuevo', durationMs: 180000, title: 'Tema que falta' };
 
@@ -34,6 +36,34 @@ createServer(async (req, res) => {
         return data.username === 'prueba' && data.password === process.env.CLAVE_PRUEBA
             ? send({ expiresAt: Date.now() + 3600000, token: TOKEN, user: { permissions: { addAlbum: true } } })
             : send({ error: 'no' }, 401);
+    // Revisor de mentira («Para revisar»).
+    if (url.pathname.startsWith('/api/canciones')) {
+        if (!/^Bearer .{40,}/.test(req.headers['x-nd-authorization'] ?? ''))
+            return send({ error: 'Vuelve a iniciar sesión' }, 401);
+        if (route === 'POST /api/canciones/prueba') {
+            revisar = data;
+            return send({ ok: true });
+        }
+        if (route === 'GET /api/canciones') {
+            vueltas += 1;
+            const buscando = revisar.filter((c) => c.estado === 'buscando');
+            if (buscando.length && vueltas > 2) {
+                revisar = revisar.filter((c) => c.estado !== 'buscando' || c.id === 'rara');
+                revisar.forEach((c) => c.id === 'rara' && (c.estado = 'no_encontrada'));
+            }
+            return send({ canciones: revisar, pendientes: revisar.length });
+        }
+        const [, id, accion] = /^POST \/api\/canciones\/([^/]+)\/(guardar|rebuscar)$/.exec(route) ?? [];
+        const cancion = revisar.find((c) => c.id === id);
+        if (!cancion) return send({ error: 'Ya no está en la lista' }, 404);
+        if (accion === 'guardar') {
+            revisar = revisar.filter((c) => c !== cancion);
+            return send({ ok: true });
+        }
+        vueltas = 0;
+        cancion.estado = 'buscando';
+        return send({ estado: 'buscando' }, 202);
+    }
     if (req.headers.authorization !== `Bearer ${TOKEN}`) return send({ error: 'no' }, 401);
     if (route === 'GET /api/discover/playlists/made-for-you')
         return send({ discovery: [card], mixes: [{ ...card, id: 'mix1', name: 'Daily Mix 1', source: 'mix' }] });

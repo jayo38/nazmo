@@ -32,9 +32,12 @@ const start = async (key: string, path: string) => {
     const mine = turn;
     setState({ key, status: 'loading' });
     try {
-        const blob = await (await aurralFetch(path)).blob();
+        // Una dirección completa es una canción de Navidrome; lo demás, una muestra de Aurral.
+        const url = /^https?:/.test(path)
+            ? path
+            : URL.createObjectURL(await (await aurralFetch(path)).blob());
         if (mine !== turn) return;
-        audio = new Audio(URL.createObjectURL(blob));
+        audio = new Audio(url);
         audio.onended = stopSample;
         await audio.play();
         if (mine === turn) setState({ key, status: 'playing' });

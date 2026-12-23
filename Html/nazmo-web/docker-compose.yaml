@@ -14,6 +14,8 @@ services:
             SERVER_LOCK: 'true'
             # Opcional: dirección de tu Aurral. Vacío = sin Aurral.
             AURRAL_URL: ''
+            # Opcional: dirección del revisor de canciones. Vacío = sin «Para revisar».
+            REVISAR_URL: ''
             ANALYTICS_DISABLED: 'true'
         ports:
             - '9180:9180'

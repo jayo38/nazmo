@@ -8,6 +8,7 @@ import { logoutAurral, useAurralAvailable, useAurralSession } from './aurral-api
 import { AurralLogin, normalize } from './aurral-ui';
 import { openNazmoAbout } from './nazmo-about';
 import { canPickOutput, headsetPrefs, useOutputs } from './nazmo-headset';
+import { useReviews } from './nazmo-review';
 import { isSwipeEnabled, setSwipeEnabled } from './nazmo-swipe';
 import { NAZMO_ROUTES, RoundButton, SearchField } from './nazmo-ui';
 import styles from './nazmo.module.css';
@@ -375,6 +376,7 @@ const Settings = () => {
     const server = useCurrentServer();
     const aurral = useAurralAvailable();
     const [params, setParams] = useSearchParams();
+    const { data: reviews } = useReviews();
     const [query, setQuery] = useState('');
     const page = PAGES[params.get('p') ?? ''];
 
@@ -469,10 +471,13 @@ const Settings = () => {
     return (
         <div className={styles.page}>
             <div className={styles.tiles}>
-                {aurral && (
-                    <Link className={styles.tile} to={NAZMO_ROUTES.REQUESTS}>
+                {(aurral || reviews) && (
+                    <Link
+                        className={styles.tile}
+                        to={`${NAZMO_ROUTES.REQUESTS}${reviews?.pendientes ? '?ver=revisar' : ''}`}
+                    >
                         <Icon icon="add" />
-                        Solicitudes
+                        {`Solicitudes${reviews?.pendientes ? ` (${reviews.pendientes})` : ''}`}
                     </Link>
                 )}
                 <Link className={styles.tile} to={NAZMO_ROUTES.DOWNLOADS}>

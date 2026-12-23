@@ -1,10 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
-import { aurralApi, AurralRequest, logoutAurral, useAurralSession } from './aurral-api';
+import {
+    aurralApi,
+    AurralRequest,
+    logoutAurral,
+    useAurralAvailable,
+    useAurralSession,
+} from './aurral-api';
 import { useSample } from './aurral-sample';
 import { AurralCover, AurralLogin, REQUEST_LABEL, useAurralRequests } from './aurral-ui';
+import { ReviewList, useReviews } from './nazmo-review';
 import { RoundButton, Row } from './nazmo-ui';
 import styles from './nazmo.module.css';
 
@@ -85,8 +92,13 @@ const RequestRow = ({ request }: { request: AurralRequest }) => {
 
 const Requests = () => {
     const navigate = useNavigate();
+    const [params, setParams] = useSearchParams();
+    const reviews = useReviews();
+    const aurral = useAurralAvailable();
+    const canReview = Boolean(reviews.data) || reviews.isError;
+    const review = canReview && (params.get('ver') === 'revisar' || !aurral);
     const session = useAurralSession();
-    const { data, isError, isFetching, isLoading, refetch } = useAurralRequests();
+    const { isFetching, refetch } = useAurralRequests();
     const [limit, setLimit] = useState(() => Number(localStorage.getItem(LIMIT_KEY)) || 30);
 
     return (
@@ -95,7 +107,15 @@ const Requests = () => {
                 <RoundButton icon="arrowLeftS" label="Atrás" onClick={() => navigate(-1)} />
                 <h1 className={styles.title}>Solicitudes</h1>
                 <div className={styles.grow} />
-                {session && (
+                {review && (
+                    <RoundButton
+                        disabled={reviews.isFetching}
+                        icon="refresh"
+                        label="Actualizar"
+                        onClick={() => reviews.refetch()}
+                    />
+                )}
+                {!review && session && (
                     <>
                         <RoundButton
                             disabled={isFetching}
@@ -109,6 +129,36 @@ const Requests = () => {
                     </>
                 )}
             </div>
+            {canReview && aurral && (
+                <div className={styles.chips}>
+                    <button
+                        className={styles.chip}
+                        data-active={!review}
+                        onClick={() => setParams({}, { replace: true })}
+                        type="button"
+                    >
+                        Pedidas
+                    </button>
+                    <button
+                        className={styles.chip}
+                        data-active={review}
+                        onClick={() => setParams({ ver: 'revisar' }, { replace: true })}
+                        type="button"
+                    >
+                        {`Para revisar${reviews.data?.pendientes ? ` (${reviews.data.pendientes})` : ''}`}
+                    </button>
+                </div>
+            )}
+            {review ? <ReviewList /> : <Asked limit={limit} setLimit={setLimit} />}
+        </div>
+    );
+};
+
+const Asked = ({ limit, setLimit }: { limit: number; setLimit: (value: number) => void }) => {
+    const session = useAurralSession();
+    const { data, isError, isLoading } = useAurralRequests();
+    return (
+        <>
             {!session && <AurralLogin />}
             {session && (
                 <div className={styles.chips}>
@@ -136,7 +186,7 @@ const Requests = () => {
                     <RequestRow key={request.id} request={request} />
                 ))}
             </div>
-        </div>
+        </>
     );
 };
 

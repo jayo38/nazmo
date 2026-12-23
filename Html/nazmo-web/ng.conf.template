@@ -4,6 +4,12 @@ map "${AURRAL_URL}" $aurral_base {
   "~^(?<aurral_origin>https?://[^/]+)/*$" $aurral_origin;
 }
 
+# Revisor de canciones; vacío si no se usa.
+map "${REVISAR_URL}" $revisar_base {
+  default "";
+  "~^(?<revisar_origin>https?://[^/]+)/*$" $revisar_origin;
+}
+
 server {
   listen 9180;
   listen [::]:9180;
@@ -36,6 +42,20 @@ server {
     proxy_pass $aurral_base;
     proxy_http_version 1.1;
     proxy_ssl_server_name on;
+    proxy_set_header Cookie "";
+    proxy_hide_header Set-Cookie;
+    proxy_read_timeout 60s;
+  }
+
+  # Revisor («Para revisar») en la misma dirección que Nazmo Web: solo su API.
+  location ${PUBLIC_PATH}revisar/api/ {
+    if ($revisar_base = "") {
+      return 404;
+    }
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=30s;
+    rewrite ^.*?/revisar/(api/.*)$ /$1 break;
+    proxy_pass $revisar_base;
+    proxy_http_version 1.1;
     proxy_set_header Cookie "";
     proxy_hide_header Set-Cookie;
     proxy_read_timeout 60s;

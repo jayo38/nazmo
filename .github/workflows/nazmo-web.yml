@@ -41,7 +41,7 @@ jobs:
         run: |
           export CLAVE_PRUEBA=$(openssl rand -hex 12); echo "::add-mask::$CLAVE_PRUEBA"; echo "CLAVE_PRUEBA=$CLAVE_PRUEBA" >> "$GITHUB_ENV"
           CLAVE_PRUEBA=$CLAVE_PRUEBA sh prueba/navidrome.sh
-          sed -e 's#ghcr.io/jayo38/nazmo-web:latest#nazmo-web:prueba#' -e 's#http://TU-SERVIDOR:4533#http://localhost:4533#' -e "s#AURRAL_URL: ''#AURRAL_URL: 'http://aurral-prueba:3001/'#" docker-compose.yaml > /tmp/compose.yaml
+          sed -e 's#ghcr.io/jayo38/nazmo-web:latest#nazmo-web:prueba#' -e 's#http://TU-SERVIDOR:4533#http://localhost:4533#' -e "s#AURRAL_URL: ''#AURRAL_URL: 'http://aurral-prueba:3001/'#" -e "s#REVISAR_URL: ''#REVISAR_URL: 'http://aurral-prueba:3001'#" docker-compose.yaml > /tmp/compose.yaml
           docker compose -f /tmp/compose.yaml up -d
           docker run -d --name aurral-prueba --network nazmo-web_default -e CLAVE_PRUEBA -v "$PWD/prueba:/p:ro" node:23-alpine node /p/aurral-falso.mjs
           sleep 15; docker ps; curl -fsS localhost:9180/aurral/api/health/bootstrap; [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:9180/aurral/api/requests)" = 401 ]; curl -fsS localhost:9180/ | grep -q '<title>Nazmo</title>'; curl -sI localhost:9180/ | grep -i "cache-control: no-cache"; curl -fsS localhost:9180/settings.js | grep SERVER_URL
