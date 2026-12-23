@@ -68,22 +68,29 @@ internal class ForkReviewClient(
     private fun segment(id: String): String = id.urlEncode().replace("+", "%20")
 
     private suspend fun call(baseUrl: String, path: String, post: Boolean, retried: Boolean = false): String {
-        val current = token()?.takeIf { it.isNotBlank() } ?: throw ForkReviewException(401, SignIn)
+        val current = token()?.takeIf { it.isNotBlank() }
+            ?: run { tryRenew(); token()?.takeIf { it.isNotBlank() } ?: throw ForkReviewException(401, SignIn) }
         val url = base(baseUrl) + path
         val headers = mapOf(NavidromeNativeAuthorizationHeader to "Bearer $current")
         return try {
             if (post) http.postJsonResponse(url, "", headers).body else http.getResponse(url, headers).body
         } catch (error: NavidromeHttpException) {
             if (error.statusCode == 401 && !retried) {
-                try { renew() } catch (failure: Throwable) { if (failure is CancellationException) throw failure }
+                tryRenew()
                 return call(baseUrl, path, post, retried = true)
             }
-            throw ForkReviewException(error.statusCode, message(error))
+            // Con la sesión recién renovada, si sigue diciendo que no es cosa del revisor.
+            throw ForkReviewException(error.statusCode,
+                if (error.statusCode == 401) "El revisor no acepta tu sesión: ${message(error)}" else message(error))
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             throw ForkReviewException(0, Unreachable)
         }
+    }
+
+    private suspend fun tryRenew() {
+        try { renew() } catch (failure: Throwable) { if (failure is CancellationException) throw failure }
     }
 
     private fun message(error: NavidromeHttpException): String {
@@ -102,7 +109,7 @@ internal class ForkReviewClient(
         (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
     private companion object {
-        const val SignIn = "Vuelve a iniciar sesión"
+        const val SignIn = "Edita tu servidor en Ajustes y vuelve a escribir la contraseña"
         const val Unreachable = "El revisor no responde. Prueba más tarde"
     }
 }

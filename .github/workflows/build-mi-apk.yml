@@ -1,6 +1,6 @@
-name: Nazmo · v67
+name: Nazmo · v68
 
-# VERSIÓN DEL WORKFLOW: v67  (sube en cada entrega: 54, 54.1, 55…)
+# VERSIÓN DEL WORKFLOW: v68  (sube en cada entrega: 54, 54.1, 55…)
 
 # Nazmo: desde la v34 el repo lleva el CÓDIGO COMPLETO (Naviamp v2.13.4 de goosepod + cambios de Nazmo).
 # El workflow compila este mismo repo (Android + Windows) y lo publica en Releases.
@@ -47,7 +47,7 @@ jobs:
           fi
           echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
           # Desde la v54: soporta versión entera (54 -> -nz.054) y parches (54.1 -> -nz.054.1).
-          NUM="67"  # = versión del workflow
+          NUM="68"  # = versión del workflow
           MAJOR="${NUM%%.*}"
           MINOR="0"
           if [[ "$NUM" == *.* ]]; then MINOR="${NUM#*.}"; fi

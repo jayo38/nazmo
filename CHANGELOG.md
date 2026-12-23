@@ -1,3 +1,6 @@
+## Nazmo 68 (v2.13.4-nz.068)
+- Arreglado: «Para revisar» pedía iniciar sesión otra vez
+
 ## Nazmo 67 (v2.13.4-nz.067)
 - «Similares» arriba en el reproductor
 - Parecidas también sin conexión, entre tus descargas

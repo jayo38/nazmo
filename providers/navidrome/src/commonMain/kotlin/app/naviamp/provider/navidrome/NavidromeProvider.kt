@@ -140,6 +140,19 @@ class NavidromeProvider(
         .firstOrNull { it.name == name && it.owner.equals(authenticatedUsername, ignoreCase = true) }
         ?.comment
 
+    /**
+     * La sesión nativa caduca (un día por defecto) y entonces no sirve ni para renovarse: se entra otra
+     * vez con la contraseña guardada. Sin contraseña solo se puede alargar la que aún vale.
+     */
+    private suspend fun forkRenewNativeToken() {
+        val password = connection.password?.takeIf { it.isNotBlank() }
+        if (password == null) {
+            refreshNativeSession()
+            return
+        }
+        nativeToken = connection.withNativeTokenFromPassword(password, httpClient, required = true).nativeToken
+    }
+
     private var forkAdminRole: Boolean? = null
     /** Al abrir la app no se valida la conexión (solo un ping): se pregunta aquí si hace falta. */
     override suspend fun forkCheckAdmin(): Boolean {
@@ -158,7 +171,7 @@ class NavidromeProvider(
     /** Fork: «Para revisar», con la sesión nativa de Navidrome. */
     override val forkReview: app.naviamp.domain.provider.ForkReviewService? by lazy {
         if (!profile.nativeAuthentication) null
-        else app.naviamp.provider.aurral.ForkReviewClient(this.httpClient, { nativeToken }, { refreshNativeSession() })
+        else app.naviamp.provider.aurral.ForkReviewClient(this.httpClient, { nativeToken }, { forkRenewNativeToken() })
     }
     override val id: ProviderId = ProviderId(profile.providerId)
     override val displayName: String = profile.displayName
