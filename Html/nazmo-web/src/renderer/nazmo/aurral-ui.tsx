@@ -66,6 +66,7 @@ const RequestPill = ({ track }: { track: AurralTrack }) => {
             normalize(request.artistName) === normalize(track.artistName),
     );
     const request = useMutation({
+        retry: false,
         mutationFn: () => aurralApi.request(track),
         onError: (error) =>
             toast.error({
@@ -139,7 +140,10 @@ export const useOpenAurralPlaylist = () => {
 export const AurralLogin = () => {
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
-    const login = useMutation({ mutationFn: () => loginAurral(username.trim(), password) });
+    const login = useMutation({
+        mutationFn: () => loginAurral(username.trim(), password),
+        retry: false,
+    });
     return (
         <form
             className={styles.chips}

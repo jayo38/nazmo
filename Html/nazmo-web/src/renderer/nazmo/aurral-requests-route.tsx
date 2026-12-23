@@ -28,6 +28,7 @@ const RequestRow = ({ request }: { request: AurralRequest }) => {
     const queryClient = useQueryClient();
     const { current, toggle } = useSample();
     const action = useMutation({
+        retry: false,
         mutationFn: (value: 'approve' | 'deny' | 'retry') =>
             aurralApi.requestAction(request.jobIds, value),
         onError: () => toast.error({ message: 'Aurral no ha podido hacerlo' }),

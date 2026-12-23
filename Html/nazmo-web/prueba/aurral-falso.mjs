@@ -7,6 +7,8 @@ const jobs = [
     { artistName: 'Ana Prueba', id: 'b', jobId: 'job-b', kind: 'track_download', requestedAt: '2026-01-01T10:00:00Z', status: 'blocked', trackName: 'Para revisar' },
 ];
 let revisar = [];
+let activo = false;
+let fallaUna = true;
 let vueltas = 0;
 const card = { curator: 'Aurral', id: 'nuevo', name: 'New to You', source: 'discovery', trackCount: 3 };
 const falta = { albumTitle: 'Otro disco', artistName: 'Artista Nuevo', durationMs: 180000, title: 'Tema que falta' };
@@ -37,12 +39,23 @@ createServer(async (req, res) => {
             ? send({ expiresAt: Date.now() + 3600000, token: TOKEN, user: { permissions: { addAlbum: true } } })
             : send({ error: 'no' }, 401);
     // Revisor de mentira («Para revisar»).
-    if (url.pathname.startsWith('/api/canciones')) {
+    if (/^\/api\/(canciones|automatico)/.test(url.pathname)) {
         if (!/^Bearer .{40,}/.test(req.headers['x-nd-authorization'] ?? ''))
             return send({ error: 'Vuelve a iniciar sesión' }, 401);
         if (route === 'POST /api/canciones/prueba') {
             revisar = data;
             return send({ ok: true });
+        }
+        if (url.pathname.startsWith('/api/automatico')) {
+            if (route === 'POST /api/automatico/encender') activo = true;
+            if (route === 'POST /api/automatico/apagar') {
+                if (fallaUna) {
+                    fallaUna = false;
+                    return send({ error: 'Prueba más tarde' }, 503);
+                }
+                activo = false;
+            }
+            return send({ activo, cambiosHoy: 3, maximoDiario: 10 });
         }
         if (route === 'GET /api/canciones') {
             vueltas += 1;

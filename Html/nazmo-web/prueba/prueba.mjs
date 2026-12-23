@@ -311,6 +311,25 @@ await paso(pc, '09c-para-revisar', async () => {
     await fila('La que está bien').getByRole('button', { exact: true, name: 'Guardar' }).click();
     await pc.getByText('Para revisar (2)').waitFor();
 });
+await paso(pc, '09g-automatico', async () => {
+    const boton = pc.getByRole('switch', { name: 'Modo automático' });
+    const pulsar = () => boton.evaluate((e) => e.click());
+    await pc.getByText('Te preguntará por todas').waitFor();
+    await pulsar();
+    await pc.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+    await pc.getByText('Te preguntará por todas').waitFor();
+    await pulsar();
+    await pc.getByRole('dialog').getByRole('button', { name: 'Encender' }).click();
+    await pc.getByText('Hoy: 3 de 10').waitFor();
+    exige(await boton.isChecked(), 'no se ve encendido');
+    await foto(pc, '09h-automatico');
+    // El primer apagado falla: se queda como estaba y enseña el error.
+    await pulsar();
+    await pc.getByText('Prueba más tarde').waitFor();
+    exige(await boton.isChecked(), 'con el error se ha cambiado');
+    await pulsar();
+    await pc.getByText('Te preguntará por todas').waitFor();
+});
 await paso(pc, '09e-rebuscar', async () => {
     const rebuscar = (titulo) => fila(titulo).getByRole('button', { exact: true, name: 'Rebuscar' }).click();
     const aviso = pc.getByRole('dialog');

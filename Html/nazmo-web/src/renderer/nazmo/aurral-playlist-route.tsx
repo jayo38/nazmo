@@ -72,6 +72,7 @@ const AurralPlaylistPage = () => {
         staleTime: 60_000,
     });
     const save = useMutation({
+        retry: false,
         mutationFn: () => aurralApi.save(provider, id),
         onError: () => toast.error({ message: 'No se ha podido guardar la playlist' }),
         onSuccess: () => {

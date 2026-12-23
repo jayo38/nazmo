@@ -7,12 +7,15 @@ import styles from './nazmo.module.css';
 import { api } from '/@/renderer/api';
 import { getServerById, useCurrentServer, useCurrentServerId } from '/@/renderer/store';
 import { closeAllModals, ConfirmModal, openModal } from '/@/shared/components/modal/modal';
+import { Switch } from '/@/shared/components/switch/switch';
 import { Text } from '/@/shared/components/text/text';
 import { toast } from '/@/shared/components/toast/toast';
 import { LibraryItem } from '/@/shared/types/domain-types';
 
 // «Para revisar»: canciones cuyo sonido no es el de su título. Las da la API del servidor (REVISAR_URL).
-const BASE = 'revisar/api/canciones';
+const BASE = 'revisar/api';
+const SONGS = '/canciones';
+const AUTO = '/automatico';
 const KEY = 'nazmo-revisar';
 const POLL_MS = 10_000;
 
@@ -41,7 +44,7 @@ class ReviewError extends Error {
     }
 }
 
-const call = async (serverId: string, path = '', init: RequestInit = {}) => {
+const call = async (serverId: string, path: string, init: RequestInit = {}) => {
     const token = getServerById(serverId)?.ndCredential;
     const response = await fetch(`${BASE}${path}`, {
         ...init,
@@ -53,7 +56,7 @@ const call = async (serverId: string, path = '', init: RequestInit = {}) => {
     throw new ReviewError(
         status,
         data?.error ||
-            (status === 401 ? 'Vuelve a iniciar sesión' : 'El revisor no responde. Prueba más tarde'),
+            (status === 401 ? 'Vuelve a iniciar sesión' : 'Prueba más tarde'),
     );
 };
 
@@ -66,7 +69,7 @@ export const useReviews = () => {
         enabled: Boolean(serverId) && isAdmin,
         queryFn: async ({ signal }) => {
             try {
-                const data = await call(serverId, '', { signal });
+                const data = await call(serverId, SONGS, { signal });
                 return Array.isArray(data?.canciones) ? (data as Reviews) : null;
             } catch (error) {
                 const status = error instanceof ReviewError ? error.status : 0;
@@ -91,8 +94,9 @@ const ReviewRow = ({ song }: { song: Review }) => {
     const searching = song.estado === 'buscando';
 
     const action = useMutation({
+        retry: false,
         mutationFn: (name: 'guardar' | 'rebuscar') =>
-            call(serverId, `/${encodeURIComponent(song.id)}/${name}`, { method: 'POST' }),
+            call(serverId, `${SONGS}/${encodeURIComponent(song.id)}/${name}`, { method: 'POST' }),
         onError: (error) => toast.error({ message: error.message }),
         onSettled: () => queryClient.invalidateQueries({ queryKey: [KEY] }),
         onSuccess: (_, name) =>
@@ -172,7 +176,103 @@ const ReviewRow = ({ song }: { song: Review }) => {
     );
 };
 
-export const ReviewList = () => {
+interface Auto {
+    activo: boolean;
+    cambiosHoy: number;
+    maximoDiario: number;
+}
+
+const AutoSwitch = () => {
+    const serverId = useCurrentServerId();
+    const queryClient = useQueryClient();
+    const queryKey = [KEY, serverId, 'automatico'];
+    // Se pide cada vez que se abre: se puede cambiar desde otro sitio.
+    const { data, error } = useQuery<Auto, Error>({
+        gcTime: 0,
+        queryFn: ({ signal }) => call(serverId, AUTO, { signal }),
+        queryKey,
+        refetchOnMount: 'always',
+        retry: false,
+        staleTime: 0,
+    });
+    const change = useMutation({
+        retry: false,
+        mutationFn: (name: 'apagar' | 'encender'): Promise<Auto> =>
+            call(serverId, `${AUTO}/${name}`, { method: 'POST' }),
+        onError: (reason) => {
+            toast.error({ message: reason.message });
+            if (reason instanceof ReviewError && reason.status === 403) {
+                void queryClient.invalidateQueries({ queryKey });
+            }
+        },
+        onSuccess: (next) => {
+            queryClient.setQueryData(queryKey, next);
+            // Al apagarlo pueden salir canciones que se iban a cambiar solas.
+            void queryClient.invalidateQueries({ exact: true, queryKey: [KEY, serverId] });
+        },
+    });
+
+    if (error instanceof ReviewError && [403, 404].includes(error.status)) return null;
+
+    const toggle = () => {
+        if (!data) return;
+        if (data.activo) {
+            change.mutate('apagar');
+            return;
+        }
+        openModal({
+            children: (
+                <ConfirmModal
+                    labels={{ cancel: 'Cancelar', confirm: 'Encender' }}
+                    onConfirm={() => {
+                        closeAllModals();
+                        change.mutate('encender');
+                    }}
+                >
+                    <Text>
+                        Las canciones claramente malas se cambiarán solas y se borrará la versión
+                        vieja.
+                    </Text>
+                </ConfirmModal>
+            ),
+            title: 'Modo automático',
+        });
+    };
+
+    return (
+        <div className={styles.globe}>
+            <div className={styles.entry}>
+                <div className={styles.settingText}>
+                    <div className={styles.rowTitle}>Modo automático</div>
+                    <div className={styles.muted}>
+                        {error && !data
+                            ? error.message
+                            : !data
+                              ? 'Cargando…'
+                              : data.activo
+                                ? `Cambia solo las canciones claramente malas. Hoy: ${data.cambiosHoy} de ${data.maximoDiario}`
+                                : 'Te preguntará por todas'}
+                    </div>
+                </div>
+                <Switch
+                    aria-label="Modo automático"
+                    checked={data?.activo ?? false}
+                    disabled={!data || change.isPending}
+                    onChange={toggle}
+                />
+            </div>
+        </div>
+    );
+};
+
+export const ReviewList = () => (
+    <>
+        <AutoSwitch />
+        <Songs />
+    </>
+);
+
+const Songs = () => {
     const { data, error, isLoading } = useReviews();
     if (isLoading) return <p className={styles.muted}>Cargando…</p>;
     if (error) return <p className={styles.muted}>{error.message}</p>;
