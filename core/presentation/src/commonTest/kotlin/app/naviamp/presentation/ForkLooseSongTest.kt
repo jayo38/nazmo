@@ -139,6 +139,25 @@ class ForkLooseSongTest {
         assertEquals(emptyList(), setup.provider.similarRequests)
     }
 
+    @Test fun similarButtonReplacesWhatComesNextAndKeepsTheSong() = runTest {
+        val setup = setup(smartQueue = false)
+        setup.playAlbumFrom("song-2")
+        setup.startPlaying()
+        app.naviamp.domain.ForkSimilar.play("song-2")
+        advanceUntilIdle()
+        assertEquals(listOf("song-1", "song-2", "like-song-2-a", "like-song-2-b"), setup.queue())
+        assertEquals("song-2", setup.current())
+    }
+
+    @Test fun similarButtonOnAnotherSongStartsItFirst() = runTest {
+        val setup = setup(smartQueue = false)
+        setup.playAlbumFrom("song-1")
+        setup.startPlaying()
+        app.naviamp.domain.ForkSimilar.play("song-4")
+        advanceUntilIdle()
+        assertEquals(listOf("song-4", "like-song-4-a", "like-song-4-b"), setup.queue())
+    }
+
     @Test fun albumStillQueuesItsWholeList() = runTest {
         val setup = setup()
         setup.core.dispatch(NaviampCoreCommand.Search.ChangeQuery("song"))

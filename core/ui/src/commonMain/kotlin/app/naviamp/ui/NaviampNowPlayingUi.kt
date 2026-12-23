@@ -1282,6 +1282,11 @@ private fun NowPlayingDetails(
                 )
             }
             if (!nowPlaying.isLive) {
+                val forkSimilar = forkSimilarItem(nowPlaying.id)
+                NaviampDropdownMenuItem(forkSimilar.label, forkSimilar.icon) {
+                    actionMenuExpanded = false
+                    forkSimilar.onClick()
+                }
                 val forkDislike = forkDislikeItem(nowPlaying.id)
                 NaviampDropdownMenuItem(forkDislike.label, forkDislike.icon) {
                     actionMenuExpanded = false

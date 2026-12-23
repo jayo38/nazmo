@@ -5,6 +5,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import app.naviamp.domain.ForkDislike
 
+/** Opción «Seguir con parecidas» del ⋮: activa la cola inteligente a partir de esta canción. */
+internal fun forkSimilarItem(trackId: String) = NaviampRowMenuItem(
+    label = "Seguir con parecidas",
+    icon = NaviampIcons.Queue,
+    onClick = { app.naviamp.domain.ForkSimilar.play(trackId) },
+)
+
 /** Opción «No me gusta» del ⋮ de una canción. */
 @Composable
 internal fun forkDislikeItem(trackId: String): NaviampRowMenuItem {

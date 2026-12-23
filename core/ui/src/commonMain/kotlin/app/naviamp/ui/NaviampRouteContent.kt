@@ -873,6 +873,7 @@ private fun homeCollectionMenuItems(
     val forkGoAlbum = stringResource(Res.string.playlist_item_go_album)
     val forkGoArtist = stringResource(Res.string.playlist_item_go_artist)
     val forkDislike = item.track?.let { forkDislikeItem(it.id) }
+    val forkSimilar = item.track?.let { forkSimilarItem(it.id) }
     return buildList {
     // v31: "Quitar de esta sección" en todas las secciones de Inicio.
     if (sectionId != null) add(NaviampRowMenuItem("Quitar de esta sección", NaviampIcons.Close, {
@@ -947,7 +948,8 @@ private fun homeCollectionMenuItems(
             if (track.hasArtist) add(NaviampRowMenuItem(forkGoArtist, NaviampIcons.Artist, {
                 dispatchHomeTrackAction(item, track, SharedTrackRowAction.GoToArtist, actions)
             }))
-            forkDislike?.let(::add)
+            forkSimilar?.let(::add)
+    forkDislike?.let(::add)
             if (includeFavorite && track.canToggleFavorite) {
                 add(NaviampRowMenuItem(
                     if (track.favoriteActive) unfavorite else favorite,

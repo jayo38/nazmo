@@ -714,6 +714,11 @@ class NaviampCore private constructor(
                     scope.launch { nowPlaying.forkSetDislike(track, disliked) }
                 }
             }
+            app.naviamp.domain.ForkSimilar.play = { id ->
+                app.naviamp.domain.ForkDislike.resolve(id)?.let { track ->
+                    playback.forkPlaySimilar(track, mediaTransactions::playSong)
+                }
+            }
             val recentRadio = NaviampCoreRecentRadioController(
                 recents = generatedRadioRecents,
                 media = mediaTransactions,

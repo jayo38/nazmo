@@ -210,6 +210,7 @@ sealed interface NaviampCoreCommand {
         data class Keep(val id: String) : ForkReview
         data class SearchAgain(val id: String) : ForkReview
         data class SetAutomatic(val active: Boolean) : ForkReview
+        data class SetUrl(val url: String) : ForkReview
         data class Listen(val navidromeId: String, val title: String, val artistName: String) : ForkReview
     }
 

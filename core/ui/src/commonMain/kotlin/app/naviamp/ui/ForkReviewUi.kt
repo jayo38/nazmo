@@ -39,6 +39,8 @@ data class ForkReviewUi(
     /** Null: no se enseña el interruptor. */
     val auto: ForkReviewAuto? = null,
     val autoBusy: Boolean = false,
+    /** La dirección del revisor que se está usando; vacía si falta. */
+    val url: String = "",
 )
 
 data class ForkReviewActions(
@@ -46,6 +48,7 @@ data class ForkReviewActions(
     val onKeep: (String) -> Unit = {},
     val onSearchAgain: (String) -> Unit = {},
     val onSetAutomatic: (Boolean) -> Unit = {},
+    val onSetUrl: (String) -> Unit = {},
     val onListen: (navidromeId: String, title: String, artistName: String) -> Unit = { _, _, _ -> },
 )
 
@@ -77,6 +80,29 @@ internal fun ForkPillButton(
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
         )
+    }
+}
+
+/** Casilla para escribir o corregir la dirección del revisor sin salir de la pantalla. */
+@Composable
+internal fun ForkReviewUrlField(url: String, colors: NaviampColors, actions: ForkReviewActions) {
+    var value by remember(url) { mutableStateOf(url) }
+    var manual by remember { mutableStateOf(false) }
+    if (!manual) {
+        ForkPillButton("Ponerla a mano", colors) { manual = true }
+        return
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        NaviampTextField(
+            value = value,
+            onValueChange = { value = it },
+            label = "Dirección del revisor",
+            colors = colors,
+            inputKind = NaviampTextInputKind.Technical,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text("Https o de casa. Déjala vacía para que sea automática.", color = colors.secondaryText, fontSize = 14.sp)
+        ForkPillButton("Guardar dirección", colors, selected = true) { actions.onSetUrl(value) }
     }
 }
 

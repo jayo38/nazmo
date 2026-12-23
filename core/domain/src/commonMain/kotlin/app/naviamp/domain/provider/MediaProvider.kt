@@ -34,6 +34,8 @@ interface MediaProvider {
     val discovery: ProviderDiscovery? get() = null
     /** Fork: «Para revisar» en Solicitudes. */
     val forkReview: ForkReviewService? get() = null
+    /** Fork: comentario de una playlist con ese nombre que sea del propio usuario (no de otro). */
+    suspend fun forkOwnPlaylistComment(name: String): String? = null
     /** Fork: sin información de cuentas, no se restringe nada. */
     suspend fun forkCheckAdmin(): Boolean = true
     val discoveryProviderId: ProviderId? get() = null

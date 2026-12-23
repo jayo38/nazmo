@@ -6,7 +6,9 @@ import app.naviamp.domain.provider.ForkReviewException
 import app.naviamp.domain.provider.ForkReviewService
 import app.naviamp.domain.provider.MediaProvider
 import app.naviamp.domain.provider.ProviderDiscoverySample
+import app.naviamp.domain.settings.ForkCloud
 import app.naviamp.domain.settings.ForkPrefs
+import app.naviamp.domain.settings.ForkReviewAddress
 import app.naviamp.ui.ForkReviewUi
 import kotlinx.coroutines.CancellationException
 
@@ -28,6 +30,7 @@ class ForkReviewController(
         return when (review) {
             NaviampCoreCommand.ForkReview.Refresh,
             is NaviampCoreCommand.ForkReview.Listen,
+            is NaviampCoreCommand.ForkReview.SetUrl,
             -> NaviampCoreImmediateCommandResult.Deferred
             is NaviampCoreCommand.ForkReview.Keep -> claim(review.id)
             is NaviampCoreCommand.ForkReview.SearchAgain -> claim(review.id)
@@ -57,12 +60,29 @@ class ForkReviewController(
             is NaviampCoreCommand.ForkReview.Keep -> act(command.id) { service, url -> service.keep(url, command.id) }
             is NaviampCoreCommand.ForkReview.SearchAgain -> act(command.id) { service, url -> service.searchAgain(url, command.id) }
             is NaviampCoreCommand.ForkReview.SetAutomatic -> setAutomatic(command.active)
+            is NaviampCoreCommand.ForkReview.SetUrl -> {
+                ForkPrefs.write(ForkReviewService.UrlKey, command.url.trim())
+                load()
+            }
             else -> return null
         }
         return NaviampCoreCommandResult.Completed
     }
 
-    private fun url(): String = ForkPrefs.read(ForkReviewService.UrlKey)?.trim().orEmpty()
+    private fun manualUrl(): String = ForkPrefs.read(ForkReviewService.UrlKey)?.trim().orEmpty()
+
+    /** La puesta a mano en este aparato manda; si no, la que apuntó Nazmo Web. */
+    private suspend fun resolveUrl(provider: MediaProvider): String = manualUrl().ifEmpty {
+        try {
+            ForkReviewAddress.fromCloud(provider.forkOwnPlaylistComment(ForkCloud.PlaylistName)).orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun url(): String = review().url
 
     private suspend fun load(keepError: String? = null) {
         val provider: MediaProvider = providerSource.current() ?: return
@@ -70,11 +90,17 @@ class ForkReviewController(
         if (!providerSource.isCurrent(provider)) return
         ForkAdmin.isAdmin.value = admin
         val service = provider.forkReview
-        val url = url()
-        if (service == null || url.isEmpty() || !admin) {
+        val url = if (admin) resolveUrl(provider) else ""
+        if (!providerSource.isCurrent(provider)) return
+        if (!admin || (service == null && url.isEmpty())) {
             update { ForkReviewUi(open = it.open) }
             return
         }
+        // Al administrador se le enseña siempre: si algo falta o está mal, se dice y se puede corregir.
+        fun explain(message: String) = update { ForkReviewUi(open = it.open, visible = true, url = url, error = message) }
+        if (service == null) return explain("«Para revisar» necesita una conexión de tipo Navidrome")
+        if (url.isEmpty()) return explain("Entra una vez en Nazmo Web como administrador")
+        if (!ForkReviewAddress.isSafe(url)) return explain("La dirección tiene que ser https o de la red de casa")
         update { it.copy(loading = true) }
         try {
             val list = service.list(url)
@@ -91,16 +117,19 @@ class ForkReviewController(
                 song.navidromeId?.let { id -> song.id to provider.coverArtUrl(id) }
             }.toMap()
             update {
-                it.copy(visible = true, loading = false, pending = list.pending, songs = list.songs, covers = covers,
+                it.copy(visible = true, url = url, loading = false, pending = list.pending, songs = list.songs, covers = covers,
                     auto = auto, error = keepError ?: autoError)
             }
         } catch (error: CancellationException) {
             throw error
         } catch (error: ForkReviewException) {
             if (!providerSource.isCurrent(provider)) return
-            // Sin permiso o sin revisor en esa dirección: no se enseña nada.
-            if (error.status == 403 || error.status == 404) update { ForkReviewUi(open = it.open) }
-            else update { it.copy(visible = true, loading = false, error = error.message) }
+            // Sin permiso: no se enseña nada.
+            when (error.status) {
+                403 -> update { ForkReviewUi(open = it.open) }
+                404 -> explain("En esa dirección no hay ningún revisor")
+                else -> update { it.copy(visible = true, url = url, loading = false, error = error.message) }
+            }
         }
     }
 

@@ -249,6 +249,10 @@ object ForkCloud {
         sortsVersion.value = sortsVersion.value + 1
     }
 
+    /** Líneas del comentario que esta versión no entiende: se devuelven tal cual al guardar. */
+    private var others: List<String> = emptyList()
+    private val KnownKinds = setOf("s", "r", "k", "h", "x", "o", "p")
+
     fun encode(): String = buildString {
         append("nazmo1")
         lastUsed.entries.sortedByDescending { it.value }.take(60).forEach { append("|s:").append(it.key).append('=').append(it.value) }
@@ -260,11 +264,16 @@ object ForkCloud {
         homeHidden.entries.sortedByDescending { it.value }.take(200).forEach { append("|x:").append(it.key).append('=').append(it.value) }
         loadSorts()
         sorts.forEach { (id, v) -> append("|o:").append(id).append('=').append(v.first).append(',').append(v.second) }
+        others.forEach { append('|').append(it) }
     }
 
     /** Mezcla lo guardado en el servidor con lo local (se queda con lo más reciente / mayor). */
     fun merge(comment: String?) {
-        if (comment == null || !comment.startsWith("nazmo1")) return
+        if (comment == null || !comment.startsWith("nazmo1")) {
+            others = emptyList() // Otra cuenta sin datos: no arrastrar lo de la anterior.
+            return
+        }
+        others = comment.split('|').drop(1).filter { it.isNotBlank() && it.substringBefore(':', "") !in KnownKinds }
         val used = lastUsed.toMutableMap()
         val radioSet = radios.toMutableSet()
         val playMap = plays.toMutableMap()

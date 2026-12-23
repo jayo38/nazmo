@@ -708,6 +708,54 @@ class NaviampCorePlaybackController(
         return true
     }
 
+    private var forkSimilarJob: Job? = null
+
+    /**
+     * Fork (Nazmo 66): «Seguir con parecidas». Lo que venía detrás se cambia por canciones parecidas a
+     * [track], aunque la Cola inteligente esté apagada. Si no es la que suena, [start] la pone antes.
+     */
+    internal fun forkPlaySimilar(track: app.naviamp.domain.Track, start: (app.naviamp.domain.Track) -> Unit) {
+        if (stateStore.state.value.shell.connectionSettings.connection.offline) {
+            publishStatus(NaviampStatusMessage.NoNextTrack)
+            return
+        }
+        forkSimilarJob?.cancel()
+        if (playback.state.value.queue.current?.id != track.id) start(track)
+        forkSimilarJob = scope.launch {
+            var tries = 0
+            while (playback.state.value.queue.current?.id != track.id && tries++ < 100) kotlinx.coroutines.delay(100)
+            val current = playback.state.value.queue.current?.takeIf { it.id == track.id } ?: return@launch
+            forkForgetRadio() // Sin radio anterior ni adelantos a medias que pisen esta petición.
+            forkPrefetchedFor = current.id
+            val token = Any()
+            forkFetching = token
+            forkPrefetchJob = scope.launch {
+                try {
+                    val before = playback.state.value.queue
+                    val played = before.tracks.take(before.currentIndex + 1).mapTo(mutableSetOf()) { it.id }
+                    val settings = stateStore.state.value.shell.playback.settings
+                    val similar = runCatching {
+                        smartQueue.continuationTracks(
+                            app.naviamp.domain.queue.PlaybackQueue(listOf(current), 0),
+                            limit = settings.sonicAutoplayMinimumTracks,
+                            preferSonic = settings.effectiveSonicSimilarityEnabled(),
+                        )
+                    }.getOrDefault(emptyList()).filterNot { it.id in played }
+                    if (playback.state.value.queue.current?.id != current.id) return@launch
+                    if (similar.isEmpty()) {
+                        publishStatus(NaviampStatusMessage.NoNextTrack)
+                        return@launch
+                    }
+                    val update = queue.replaceUpcomingTracks(current, similar)
+                    effects.applyQueue(update.queue, clearPreparedNext = true)
+                } finally {
+                    if (forkFetching === token) forkFetching = null
+                    presenter.publish(display)
+                }
+            }
+        }
+    }
+
     /** Fork (Nazmo 65): antes de una cola nueva, fuera la radio anterior y lo que se estaba pidiendo. */
     internal fun forkQueueReplaced(playlistId: String? = null) {
         forkForgetRadio(playlistId)

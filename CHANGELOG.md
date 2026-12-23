@@ -1,3 +1,8 @@
+## Nazmo 66 (v2.13.4-nz.066)
+- «Seguir con parecidas» en el menú de las canciones
+- «Para revisar» coge sola la dirección desde Nazmo Web
+- La pestaña ya no se esconde si falta algo
+
 ## Nazmo 65 (v2.13.4-nz.065)
 - La radio anterior ya no sigue al poner otra cosa
 

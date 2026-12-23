@@ -136,6 +136,10 @@ class NavidromeProvider(
     override val discoveryPreviewProvider: app.naviamp.domain.provider.MediaProvider? by lazy {
         aurralDiscovery?.let { app.naviamp.provider.aurral.forkAurralSampleTransport(this, it) }
     }
+    override suspend fun forkOwnPlaylistComment(name: String): String? = playlists(1000)
+        .firstOrNull { it.name == name && it.owner.equals(authenticatedUsername, ignoreCase = true) }
+        ?.comment
+
     private var forkAdminRole: Boolean? = null
     /** Al abrir la app no se valida la conexión (solo un ping): se pregunta aquí si hace falta. */
     override suspend fun forkCheckAdmin(): Boolean {

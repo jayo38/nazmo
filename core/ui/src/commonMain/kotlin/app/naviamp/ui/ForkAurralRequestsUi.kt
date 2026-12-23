@@ -204,6 +204,9 @@ internal fun ForkAurralRequestsPage(
             contentPadding = PaddingValues(bottom = ForkUi.bottomOverlay + 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            if (showReview && review.error != null) item(key = "direccion") {
+                ForkReviewUrlField(review.url, colors, actions.forkReview)
+            }
             if (showReview) review.auto?.let { auto ->
                 item(key = "automatico") { ForkReviewAutoSwitch(auto, review.autoBusy, colors, actions.forkReview) }
             }

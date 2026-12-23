@@ -402,7 +402,7 @@ fun TrackRow(
         if (showMenu || rowActions.isNotEmpty()) {
             NaviampRowOverflowMenu(
                 colors = colors,
-                items = if (rowActions.isEmpty()) rowActions else rowActions + forkDislike,
+                items = if (rowActions.isEmpty()) rowActions else rowActions + forkSimilarItem(track.id) + forkDislike,
                 openForTrackId = forkMenuKey,
             )
         }

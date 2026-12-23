@@ -324,6 +324,7 @@ fun createNaviampCoreActions(
                 onKeep = { send(NaviampCoreCommand.ForkReview.Keep(it)) },
                 onSearchAgain = { send(NaviampCoreCommand.ForkReview.SearchAgain(it)) },
                 onSetAutomatic = { send(NaviampCoreCommand.ForkReview.SetAutomatic(it)) },
+                onSetUrl = { send(NaviampCoreCommand.ForkReview.SetUrl(it)) },
                 onListen = { id, title, artist -> send(NaviampCoreCommand.ForkReview.Listen(id, title, artist)) },
             ),
             onDiscoveryRequestsDismiss = { send(NaviampCoreCommand.Home.DismissDiscoveryRequests) },
