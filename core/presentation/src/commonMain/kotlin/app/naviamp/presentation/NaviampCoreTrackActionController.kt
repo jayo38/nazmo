@@ -74,6 +74,10 @@ class NaviampCoreTrackActionController(
                     // The refreshed list carries a rename before the open playlist's own copy does.
                     playlistContext != null -> media.playPlaylist(playlistContext.id,
                         registry.playlist(playlistContext.id)?.name ?: playlistContext.name, tracks, index = index)
+                    // Fork (Nazmo 64): en recientes y en el buscador suena solo la pulsada; después,
+                    // la cola inteligente con parecidas.
+                    command is NaviampCoreCommand.Home.RecentTrackAction ||
+                        command is NaviampCoreCommand.Media.TrackAction -> media.playSong(track)
                     else -> media.play(tracks, index)
                 }
             }

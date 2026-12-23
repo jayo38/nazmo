@@ -190,7 +190,11 @@ class NaviampCoreMediaTransactions(
     private val onAlbumUpdated: (app.naviamp.domain.provider.MediaProvider, Album) -> Unit = { _, _ -> },
     private val queueUndo: NaviampCoreQueueUndoController? = null,
     private val onAlbumDownloadFinished: (Album, NaviampCoreDownloadOutcome) -> Unit = { _, _ -> },
+    /** Fork: olvidar la radio anterior y lo ya adelantado antes de poner una canción suelta. */
+    private val onLooseSong: () -> Unit = {},
 ) : NaviampCoreTrackRadioTransactions {
+    private var forkLooseSongs = 0
+
     private val trackRadioBuild = Mutex()
     init {
         // v37: la UI puede reproducir o descargar una lista de canciones (p. ej. tus ❤ de un artista).
@@ -199,6 +203,13 @@ class NaviampCoreMediaTransactions(
     }
     fun play(tracks: List<Track>, index: Int = -1, shuffle: Boolean = false) {
         if (!queuePlayback.play(tracks, index, shuffle)) publish(NaviampStatusMessage.NoTracksAvailable)
+    }
+
+    /** Fork (Nazmo 64): una canción sola; las siguientes las pone la cola inteligente. */
+    fun playSong(track: Track) {
+        forkLooseSongs++
+        onLooseSong()
+        play(listOf(track), index = 0)
     }
 
     suspend fun replayRecentRadio(stream: RecentRadioStream) {
@@ -727,13 +738,14 @@ class NaviampCoreMediaTransactions(
 
     private suspend fun rememberRecentRadio(stream: RecentRadioStream?, tracks: List<Track>, sourceId: String?) {
         if (stream == null) return
+        val looseSongs = forkLooseSongs
         val updated = recentRadioStreams.remember(stream.withRadioCoverArtIds(tracks), tracks, sourceId)
         publishRecentRadio(updated)
-        forkSyncRadioPlaylist(stream.label, tracks)
+        forkSyncRadioPlaylist(stream.label, tracks, looseSongs)
     }
 
     /** Fork: guarda la radio como playlist "📻 nombre" en el servidor (máximo 7, borra las viejas). */
-    private suspend fun forkSyncRadioPlaylist(label: String, allTracks: List<Track>) {
+    private suspend fun forkSyncRadioPlaylist(label: String, allTracks: List<Track>, looseSongs: Int) {
         // v54 (Nazmo): las radios empiezan con 20 canciones (y crecen de 10 en 10).
         val target = app.naviamp.domain.sonicautoplay.ForkRadioGrowth.InitialBatch
         val provider = providerSource.current() ?: return
@@ -752,6 +764,9 @@ class NaviampCoreMediaTransactions(
             }.getOrDefault(emptyList())
             if (extra.isNotEmpty()) {
                 tracks = (tracks + extra).distinctBy { it.id }.take(target)
+            }
+            // Si entretanto se ha puesto una canción suelta, la cola ya no es la de esta radio.
+            if (extra.isNotEmpty() && looseSongs == forkLooseSongs) {
                 val update = queue.appendSonicContinuationTracks(extra)
                 if (update.tracksChanged) {
                     effects.applyProviderQueue(update.queue, clearPreparedNext = false)
@@ -770,8 +785,10 @@ class NaviampCoreMediaTransactions(
                 provider.createPlaylist(name, tracks.map { it.id }).id
             }
             ForkCloudSync.addRadio(provider, playlistId)
-            app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId = playlistId
-            app.naviamp.domain.settings.ForkRadioSessions.currentPlaylist.value = playlistId
+            if (looseSongs == forkLooseSongs) {
+                app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId = playlistId
+                app.naviamp.domain.settings.ForkRadioSessions.currentPlaylist.value = playlistId
+            }
             // Abrir la playlist de la radio en pantalla (sin cortar la reproducción).
             app.naviamp.domain.settings.ForkRadioPlaylists.requestOpen(name)
         }.onFailure {

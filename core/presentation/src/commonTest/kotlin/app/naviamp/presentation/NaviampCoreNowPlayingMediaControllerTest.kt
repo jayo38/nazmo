@@ -136,8 +136,8 @@ class NaviampCoreNowPlayingMediaControllerTest {
         assertTrue(bridge.playMediaId(bridge.browseCategory(NaviampExternalRecentTracksId)[1].mediaId))
         controller.execute(commands.removeAt(0))
         assertEquals("recent-second", fixture.live.state.value.currentTrack?.id?.value)
-        assertEquals(tracks, fixture.live.state.value.queue.tracks)
-        assertEquals("recent-second:1", fixture.effects.selections.last())
+        assertEquals(listOf(tracks[1]), fixture.live.state.value.queue.tracks) // Fork (Nazmo 64): solo la pulsada.
+        assertEquals("recent-second:0", fixture.effects.selections.last())
         // Exercise the history search result rather than the higher-priority existing queue.
         fixture.store.updateShell { it.copy(nowPlaying = null) }
         assertTrue(bridge.playSearch("recent-first"))

@@ -28,7 +28,7 @@ class NaviampCoreConnectCatalogController(
                         runCatching { startWithinContext(provider, command) }.getOrDefault(false)
                     ) return true
                     val track = provider.track(TrackId(command.mediaId)) ?: return false
-                    if (command.startRadio) media.startTrackRadio(track) else media.play(listOf(track))
+                    if (command.startRadio) media.startTrackRadio(track) else media.playSong(track)
                 }
                 NaviampConnectMediaType.Album -> {
                     val details = provider.album(AlbumId(command.mediaId))

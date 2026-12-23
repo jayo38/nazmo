@@ -655,6 +655,7 @@ class NaviampCore private constructor(
                 onFavoriteArtistActivityChanged = { scope.launch { home.refreshAfterConnection() } },
                 onAlbumUpdated = { provider, album -> services.content.albumIndex?.updateAlbum(provider, album) },
                 queueUndo = queueUndo,
+                onLooseSong = playback::forkStartLooseSong,
                 onAlbumDownloadFinished = { album, outcome ->
                     scope.launch {
                         val result = services.playlists.messages.downloadResult(album.title, outcome)

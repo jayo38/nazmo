@@ -1,0 +1,264 @@
+package app.naviamp.presentation
+
+import app.naviamp.app.NaviampConnectionPhase
+import app.naviamp.app.NaviampConnectionRuntimeState
+import app.naviamp.domain.AlbumDetails
+import app.naviamp.domain.AlbumId
+import app.naviamp.domain.Track
+import app.naviamp.domain.TrackId
+import app.naviamp.domain.home.HomeAlbumYear
+import app.naviamp.domain.home.HomeLibraryRepository
+import app.naviamp.domain.playback.PlaybackState
+import app.naviamp.domain.provider.MediaProvider
+import app.naviamp.domain.provider.MediaSearchResults
+import app.naviamp.domain.provider.SonicSimilarTrack
+import app.naviamp.domain.playback.PlaybackQueueNavigationCommand
+import app.naviamp.domain.settings.ForkRadioSessions
+import app.naviamp.ui.NaviampArtistAlbumCommand
+import app.naviamp.ui.NaviampMediaItemActionRequest
+import app.naviamp.ui.NaviampMediaItemCommand
+import app.naviamp.ui.NaviampPlaylistMediaCommand
+import app.naviamp.ui.NowPlayingPlaybackAction
+import app.naviamp.ui.NowPlayingPlaybackActionRequest
+import app.naviamp.ui.SharedMediaItemUi
+import app.naviamp.ui.SharedTrackRowAction
+import app.naviamp.ui.SharedTrackRowActionRequest
+import app.naviamp.ui.SharedTrackRowUi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest as coroutineRunTest
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Fork (Nazmo 64): tocar en recientes o en el buscador pone solo esa canción. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ForkLooseSongTest {
+    private val cores = mutableListOf<NaviampCore>()
+
+    private fun runTest(body: suspend TestScope.() -> Unit) = coroutineRunTest {
+        try { body() } finally { cores.forEach { it.close() } }
+    }
+
+    @AfterTest fun cleanUp() {
+        cores.clear()
+        ForkRadioSessions.activePlaylistId = null
+        ForkRadioSessions.currentPlaylist.value = null
+    }
+
+    @Test fun recentTrackQueuesOnlyTheTappedSongThenItsSimilarOnes() = runTest {
+        val setup = setup()
+        setup.tapRecent("song-3")
+        assertEquals(listOf("song-3"), setup.queue())
+        setup.startPlaying()
+        assertEquals(listOf("song-3", "like-song-3-a", "like-song-3-b"), setup.queue())
+        assertEquals(listOf("song-3"), setup.provider.similarRequests)
+    }
+
+    @Test fun searchResultQueuesOnlyTheTappedSongThenItsSimilarOnes() = runTest {
+        val setup = setup()
+        setup.tapSearch("song-4")
+        assertEquals(listOf("song-4"), setup.queue())
+        setup.startPlaying()
+        assertEquals(listOf("song-4", "like-song-4-a", "like-song-4-b"), setup.queue())
+    }
+
+    @Test fun previousRadioIsForgottenAndItsPlaylistUntouched() = runTest {
+        val setup = setup()
+        ForkRadioSessions.activePlaylistId = "radio"
+        ForkRadioSessions.currentPlaylist.value = "radio"
+        setup.tapRecent("song-2")
+        assertNull(ForkRadioSessions.activePlaylistId)
+        assertNull(ForkRadioSessions.currentPlaylist.value)
+        setup.startPlaying()
+        assertEquals(listOf("song-2", "like-song-2-a", "like-song-2-b"), setup.queue())
+        assertEquals(emptyList(), setup.provider.playlistCalls)
+        assertEquals(listOf("song-2"), setup.provider.similarRequests)
+    }
+
+    @Test fun tappingTheSameSongAgainAsksForSimilarOnesAgain() = runTest {
+        val setup = setup()
+        setup.tapRecent("song-3")
+        setup.startPlaying()
+        setup.tapRecent("song-3")
+        assertEquals(listOf("song-3"), setup.queue())
+        setup.startPlaying()
+        assertEquals(listOf("song-3", "song-3"), setup.provider.similarRequests)
+        assertEquals(3, setup.queue().size)
+    }
+
+    @Test fun nextWaitsForTheSimilarSongsAndThenAdvances() = runTest {
+        val setup = setup()
+        val gate = CompletableDeferred<Unit>()
+        setup.provider.beforeSimilar = { gate.await() }
+        setup.tapRecent("song-1")
+        setup.startPlaying()
+        // Disponible desde fuera (coche, notificación) mientras se piden.
+        assertTrue(setup.core.state.value.shell.nowPlaying?.hasNext == true)
+        setup.next()
+        setup.next()
+        assertEquals(emptyList(), setup.effects.navigationCommands)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals("like-song-1-a", setup.current())
+        assertEquals(listOf<PlaybackQueueNavigationCommand>(PlaybackQueueNavigationCommand.Next),
+            setup.effects.navigationCommands)
+    }
+
+    @Test fun withSmartQueueOffTheSongPlaysAlone() = runTest {
+        val setup = setup(smartQueue = false)
+        setup.tapRecent("song-3")
+        setup.startPlaying()
+        setup.next()
+        advanceUntilIdle()
+        assertEquals(listOf("song-3"), setup.queue())
+        assertEquals(emptyList(), setup.provider.similarRequests)
+        setup.effects.observer?.onStateChanged(PlaybackState.Finished)
+        advanceUntilIdle()
+        assertEquals(listOf("song-3"), setup.queue())
+    }
+
+    @Test fun offlineTheSongPlaysAloneWithoutRequests() = runTest {
+        val setup = setup(offline = true)
+        setup.tapRecent("song-3")
+        setup.startPlaying()
+        setup.next()
+        advanceUntilIdle()
+        assertEquals(listOf("song-3"), setup.queue())
+        assertEquals(emptyList(), setup.provider.similarRequests)
+    }
+
+    @Test fun albumStillQueuesItsWholeList() = runTest {
+        val setup = setup()
+        setup.core.dispatch(NaviampCoreCommand.Search.ChangeQuery("song"))
+        setup.core.execute(NaviampCoreCommand.Search.Submit)
+        val album = setup.core.state.value.shell.search.results.albums.first()
+        setup.core.execute(NaviampCoreCommand.Media.ItemAction(NaviampMediaItemActionRequest(
+            album, NaviampMediaItemCommand.Album(NaviampArtistAlbumCommand.Select))))
+        advanceUntilIdle()
+        setup.core.execute(NaviampCoreCommand.Detail.AlbumTrack(select("song-2")))
+        advanceUntilIdle()
+        assertEquals((1..5).map { "song-$it" }, setup.queue())
+    }
+
+    @Test fun playlistStillQueuesItsWholeList() = runTest {
+        val setup = setup()
+        setup.core.execute(NaviampCoreCommand.Media.ItemAction(NaviampMediaItemActionRequest(
+            SharedMediaItemUi("core-playlist", "Core Playlist", ""),
+            NaviampMediaItemCommand.Playlist(NaviampPlaylistMediaCommand.Select))))
+        advanceUntilIdle()
+        setup.core.execute(NaviampCoreCommand.Detail.PlaylistTrack(select("song-2")))
+        advanceUntilIdle()
+        assertEquals((1..5).map { "song-$it" }, setup.queue())
+    }
+
+    private class Setup(
+        val scope: TestScope,
+        val core: NaviampCore,
+        val provider: LooseSongProvider,
+        val effects: FakeCorePlaybackEffects,
+    ) {
+        fun queue() = effects.appliedQueues.lastOrNull()?.takeIf { it.tracks.size > 1 }
+            ?.tracks?.map { it.id.value }
+            ?: effects.selections.last().tracks.map { it.id.value }
+        fun current() = core.state.value.shell.nowPlaying?.id
+
+        suspend fun tapRecent(id: String) {
+            effects.appliedQueues.clear()
+            core.execute(NaviampCoreCommand.Home.RecentTrackAction(select(id)))
+        }
+
+        suspend fun tapSearch(id: String) {
+            core.dispatch(NaviampCoreCommand.Search.ChangeQuery("song"))
+            core.execute(NaviampCoreCommand.Search.Submit)
+            effects.appliedQueues.clear()
+            core.execute(NaviampCoreCommand.Media.TrackAction(select(id)))
+        }
+
+        fun startPlaying() {
+            effects.observer?.onStateChanged(PlaybackState.Loading)
+            effects.observer?.onStateChanged(PlaybackState.Playing)
+            scope.runCurrent()
+        }
+
+        fun next() {
+            core.dispatch(NaviampCoreCommand.NowPlaying.Playback(
+                NowPlayingPlaybackActionRequest(NowPlayingPlaybackAction.Next)))
+            scope.runCurrent()
+        }
+    }
+
+    private suspend fun TestScope.setup(smartQueue: Boolean = true, offline: Boolean = false): Setup {
+        val provider = LooseSongProvider()
+        val effects = FakeCorePlaybackEffects()
+        val recents = object : HomeLibraryRepository {
+            override fun albumYears(sourceId: String) = emptyList<HomeAlbumYear>()
+            override fun recentlyPlayedTracks(sourceId: String, limit: Long) = provider.songs
+        }
+        val services = fakeCoreServices(provider, effects)
+        val core = NaviampCore.create(this, services.copy(content = services.content.copy(
+                homeLibrary = recents,
+                homeSupplement = NaviampCoreHomeSupplementSource { NaviampCoreHomeSupplement(sourceId = "source") },
+            )),
+            NaviampCoreInitialState(
+                connection = NaviampConnectionRuntimeState(
+                    phase = NaviampConnectionPhase.Connected, sourceId = "source"),
+            ),
+            onAsyncFailure = { command, cause -> throw IllegalStateException("$command", cause) },
+        ).also(cores::add)
+        core.execute(NaviampCoreCommand.Home.Refresh)
+        advanceUntilIdle()
+        core.forkTestSettings(smartQueue, offline)
+        return Setup(this, core, provider, effects)
+    }
+}
+
+private fun select(id: String) = SharedTrackRowActionRequest(SharedTrackRowUi(id, id, "Artist"), SharedTrackRowAction.Select)
+
+private class LooseSongProvider(
+    private val base: FakeCoreMediaProvider = FakeCoreMediaProvider(supportsSonicSimilarity = true),
+) : MediaProvider by base {
+    val songs: List<Track> = (1..5).map { base.track.copy(id = TrackId("song-$it"), title = "song-$it") }
+    val similarRequests = mutableListOf<String>()
+    val playlistCalls = mutableListOf<String>()
+    var beforeSimilar: suspend () -> Unit = {}
+
+    override suspend fun search(query: String, limit: Int) =
+        MediaSearchResults(albums = listOf(base.album), tracks = songs)
+
+    override suspend fun album(albumId: AlbumId) = AlbumDetails(base.album, songs)
+
+    override suspend fun playlistTracks(playlistId: String): List<Track> {
+        playlistCalls += playlistId
+        return if (playlistId == "core-playlist") songs else emptyList()
+    }
+
+    override suspend fun sonicSimilarTrackMatches(trackId: TrackId, count: Int): List<SonicSimilarTrack> {
+        similarRequests += trackId.value
+        beforeSimilar()
+        return listOf("a", "b").map {
+            SonicSimilarTrack(base.track.copy(id = TrackId("like-${trackId.value}-$it")), 0.9)
+        }
+    }
+}
+
+private fun NaviampCore.forkTestSettings(smartQueue: Boolean, offline: Boolean) {
+    stateStore.updateShell { shell ->
+        shell.copy(
+            playback = shell.playback.copy(settings = shell.playback.settings.copy(
+                sonicAutoplayEnabled = smartQueue,
+                sonicSimilarityEnabled = true,
+                sonicSimilarityPreferenceConfigured = true,
+            )),
+            connectionSettings = shell.connectionSettings.copy(
+                currentSourceId = "source",
+                connection = shell.connectionSettings.connection.copy(connected = !offline, offline = offline),
+            ),
+        )
+    }
+}

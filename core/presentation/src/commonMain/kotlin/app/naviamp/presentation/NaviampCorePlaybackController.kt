@@ -116,6 +116,7 @@ class NaviampCorePlaybackController(
     private var stopAfterCurrentApplied = false
 
     init {
+        presenter.forkFetchingSimilar = ::forkFetchingSimilar
         queue.endAfterCurrentTrack = ::sleepTimerHoldsAtTrackEnd
         queue.onEndedAfterCurrentTrack = ::sleepTimerReachedTrackBoundary
     }
@@ -635,7 +636,10 @@ class NaviampCorePlaybackController(
         if (forkPrefetchedFor == currentId) return
         forkPrefetchedFor = currentId
         forkPrefetchJob?.cancel()
+        val token = Any()
+        forkFetching = token
         forkPrefetchJob = scope.launch {
+          try {
             val growth = app.naviamp.domain.sonicautoplay.ForkRadioGrowth
             val preferSonic = settings.effectiveSonicSimilarityEnabled()
             val radioId = app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId
@@ -664,7 +668,60 @@ class NaviampCorePlaybackController(
             effects.applyQueue(update.queue, clearPreparedNext = true)
             presenter.publish(display)
             matchedRadio?.let { id -> scope.launch { runCatching { growth.grow(provider, id, tracks, preferSonic) } } }
+          } finally {
+            if (forkFetching === token) {
+                forkFetching = null
+                presenter.publish(display)
+            }
+          }
         }
+    }
+
+    // Fork (Nazmo 64): «Siguiente» mientras aún se piden las parecidas espera y salta al llegar.
+    private var forkFetching: Any? = null
+    private var forkNextJob: Job? = null
+
+    private fun forkFetchingSimilar(): Boolean =
+        forkFetching != null && forkPrefetchedFor == playback.state.value.queue.current?.id
+
+    private fun forkNextAfterSimilar(): Boolean {
+        if (forkNextJob?.isActive == true || sonicAutoplayJob?.isActive == true) return true
+        forkPrefetchIfLast()
+        val ready = queue.nextCommand()
+        if (ready != PlaybackQueueNavigationCommand.None) {
+            navigate(ready)
+            presenter.publish(display)
+            return true
+        }
+        if (!forkFetchingSimilar()) return false
+        val pending = forkPrefetchJob ?: return false
+        val currentId = playback.state.value.queue.current?.id
+        forkNextJob = scope.launch {
+            pending.join()
+            if (pending.isCancelled || playback.state.value.queue.current?.id != currentId) return@launch
+            val command = queue.nextCommand()
+            if (command != PlaybackQueueNavigationCommand.None) {
+                navigate(command)
+                presenter.publish(display)
+            } else publishStatus(NaviampStatusMessage.NoNextTrack)
+        }
+        return true
+    }
+
+    /** Fork (Nazmo 64): antes de una canción suelta, fuera la radio anterior y lo que se estaba pidiendo. */
+    internal fun forkStartLooseSong() {
+        app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId = null
+        app.naviamp.domain.settings.ForkRadioSessions.currentPlaylist.value = null
+        forkNextJob?.cancel()
+        forkFetching = null
+        forkPrefetchJob?.cancel()
+        forkExtendJob?.cancel()
+        sonicAutoplayJob?.cancel()
+        sonicAutoplayJob = null
+        // La misma canción otra vez también tiene que volver a pedir parecidas.
+        forkPrefetchedFor = null
+        sidecarLoadJob?.cancel()
+        sidecarTrackId = null
     }
 
     // v54 (Nazmo): al pulsar "Siguiente" en la última canción de una radio, genera 10 canciones nuevas
@@ -853,6 +910,11 @@ class NaviampCorePlaybackController(
 
     private fun playback(request: NowPlayingPlaybackActionRequest) {
         val playbackSettings = stateStore.state.value.shell.playback.settings
+        // Fork: parar, pausar o ir atrás anula un «Siguiente» que estaba esperando.
+        if (request.action in setOf(NowPlayingPlaybackAction.Stop, NowPlayingPlaybackAction.Pause,
+                NowPlayingPlaybackAction.TogglePlayPause, NowPlayingPlaybackAction.Previous)) {
+            forkNextJob?.cancel()
+        }
         when (request.action) {
             NowPlayingPlaybackAction.Stop -> commands.stop()
             NowPlayingPlaybackAction.Pause -> commands.pause()
@@ -890,7 +952,7 @@ class NaviampCorePlaybackController(
                     !stateStore.state.value.shell.connectionSettings.connection.offline
                 ) {
                     forkExtendRadioAndAdvance()
-                } else {
+                } else if (!forkNextAfterSimilar()) {
                     publishStatus(NaviampStatusMessage.NoNextTrack)
                 }
             }

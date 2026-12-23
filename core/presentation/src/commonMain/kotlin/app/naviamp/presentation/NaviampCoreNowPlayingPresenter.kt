@@ -41,6 +41,8 @@ class NaviampCoreNowPlayingPresenter(
     private val network: NaviampCoreMobileNetworkPort = NaviampCoreMobileNetworkPort { false },
     private val internetRadioStations: () -> List<InternetRadioStation> = { emptyList() },
 ) {
+    /** Fork: mientras se piden las parecidas, «Siguiente» queda disponible (coche y notificación). */
+    var forkFetchingSimilar: () -> Boolean = { false }
     private val publishing = AtomicBoolean(false)
     private val pendingDisplay = AtomicReference<NaviampCoreNowPlayingDisplayState?>(null)
 
@@ -138,7 +140,7 @@ class NaviampCoreNowPlayingPresenter(
                 relatedSimilarityByTrackId = sidecar.relatedSimilarityByTrackId,
                 coverArtUrlForTrack = coverArtForTrack,
                 hasPrevious = queue.canUsePreviousButton(playbackSettings.previousButtonBehavior),
-                hasNext = queue.canUseNextButton() ||
+                hasNext = queue.canUseNextButton() || forkFetchingSimilar() ||
                     (app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId != null &&
                         !shell.connectionSettings.connection.offline &&
                         live.queue.tracks.isNotEmpty()),
