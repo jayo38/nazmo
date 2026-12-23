@@ -21,13 +21,8 @@ export const MobileFullscreenPlayerControls = memo(
         const repeat = usePlayerRepeat();
         const shuffle = usePlayerShuffle();
         const status = usePlayerStatus();
-        const {
-            mediaNext,
-            mediaPrevious,
-            mediaTogglePlayPause,
-            toggleRepeat,
-            toggleShuffle,
-        } = usePlayer();
+        const { mediaNext, mediaPrevious, mediaTogglePlayPause, toggleRepeat, toggleShuffle } =
+            usePlayer();
 
         return (
             <div className={styles.controlsContainer}>

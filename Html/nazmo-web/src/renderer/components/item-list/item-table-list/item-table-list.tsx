@@ -29,8 +29,6 @@ import {
     ItemListStateItemWithRequiredProperties,
     useItemListState,
 } from '/@/renderer/components/item-list/helpers/item-list-state';
-import { useIsMobile } from '/@/renderer/hooks/use-is-mobile';
-import { mobileColumns } from '/@/renderer/nazmo/nazmo-columns';
 import { parseTableColumns } from '/@/renderer/components/item-list/helpers/parse-table-columns';
 import { useListHotkeys } from '/@/renderer/components/item-list/helpers/use-list-hotkeys';
 import { useContainerWidthTracking } from '/@/renderer/components/item-list/item-table-list/hooks/use-container-width-tracking';
@@ -76,6 +74,8 @@ import {
     ItemTableListColumnConfig,
 } from '/@/renderer/components/item-list/types';
 import { PlayerContext, usePlayer } from '/@/renderer/features/player/context/player-context';
+import { useIsMobile } from '/@/renderer/hooks/use-is-mobile';
+import { mobileColumns } from '/@/renderer/nazmo/nazmo-columns';
 import {
     useAlbumGroupImageSize,
     useAlbumGroupItems,

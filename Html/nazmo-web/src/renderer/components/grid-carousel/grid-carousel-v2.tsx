@@ -272,7 +272,13 @@ function BaseGridCarousel(props: GridCarouselProps) {
                         {typeof title === 'string' ? (
                             <Group gap="xs" justify="space-between" w="100%" wrap="nowrap">
                                 <Group gap="xs" wrap="nowrap">
-                                    <TextTitle fw={700} isNoSelect order={3} size="1.15rem" style={{ whiteSpace: 'nowrap' }}>
+                                    <TextTitle
+                                        fw={700}
+                                        isNoSelect
+                                        order={3}
+                                        size="1.15rem"
+                                        style={{ whiteSpace: 'nowrap' }}
+                                    >
                                         {title}
                                     </TextTitle>
                                     {enableRefresh && onRefresh && (

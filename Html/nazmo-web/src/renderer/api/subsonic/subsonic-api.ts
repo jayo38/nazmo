@@ -153,6 +153,13 @@ export const contract = c.router({
             200: ssType._response.musicFolderList,
         },
     },
+    getNowPlaying: {
+        method: 'GET',
+        path: 'getNowPlaying.view',
+        responses: {
+            200: ssType._response.nowPlaying,
+        },
+    },
     getPlaylist: {
         method: 'GET',
         path: 'getPlaylist.view',
@@ -246,6 +253,14 @@ export const contract = c.router({
         query: ssType._parameters.getSongsByGenre,
         responses: {
             200: ssType._response.getSongsByGenre,
+        },
+    },
+    getSonicSimilarTracks: {
+        method: 'GET',
+        path: 'getSonicSimilarTracks.view',
+        query: ssType._parameters.similarSongs,
+        responses: {
+            200: ssType._response.sonicSimilarTracks,
         },
     },
     getStarred: {

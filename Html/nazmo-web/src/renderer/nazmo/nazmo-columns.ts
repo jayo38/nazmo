@@ -8,11 +8,11 @@ const TITLES = new Set<string>([
     TableColumn.TITLE_COMBINED,
 ]);
 const KEEP = new Set<string>([
-    ...TITLES,
     TableColumn.IMAGE,
     TableColumn.PLAYLIST_REORDER,
     TableColumn.TRACK_NUMBER,
     TableColumn.USER_FAVORITE,
+    ...TITLES,
 ]);
 
 /** En el móvil solo caben carátula, título y corazón; el título ocupa todo lo que sobra. */

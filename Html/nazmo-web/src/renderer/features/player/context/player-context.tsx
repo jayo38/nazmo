@@ -15,9 +15,9 @@ import {
     getPlaylistSongsById,
     getSongsByFolder,
 } from '/@/renderer/features/player/utils';
-import { skipDisliked } from '/@/renderer/nazmo/nazmo-dislike';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
+import { skipDisliked } from '/@/renderer/nazmo/nazmo-dislike';
 import { markPlaylistPlayed } from '/@/renderer/nazmo/nazmo-recents';
 import {
     AddToQueueOptions,
@@ -280,10 +280,7 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
             skipConfirmation?: boolean,
         ) => {
             const filters = useSettingsStore.getState().playback.filters;
-            let filteredData = skipDisliked(
-                filterSongsByPlayerFilters(data, filters),
-                playSongId,
-            );
+            let filteredData = skipDisliked(filterSongsByPlayerFilters(data, filters), playSongId);
             const resolvedContextId =
                 contextPlaylistId ??
                 (isReplaceQueueType(type) ? inferPlaylistContextFromUrl() : null);

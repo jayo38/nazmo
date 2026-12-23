@@ -55,8 +55,7 @@ const call = async (serverId: string, path: string, init: RequestInit = {}) => {
     const { status } = response;
     throw new ReviewError(
         status,
-        data?.error ||
-            (status === 401 ? 'Vuelve a iniciar sesión' : 'Prueba más tarde'),
+        data?.error || (status === 401 ? 'Vuelve a iniciar sesión' : 'Prueba más tarde'),
     );
 };
 
@@ -80,6 +79,8 @@ export const useReviews = () => {
         queryKey: [KEY, serverId],
         refetchInterval: ({ state }) =>
             state.data?.canciones.some((song) => song.estado === 'buscando') ? POLL_MS : false,
+        // Al abrir se pide siempre: puede haber cambiado en otro aparato.
+        refetchOnMount: 'always',
         retry: false,
         staleTime: 30_000,
     });
@@ -94,13 +95,13 @@ const ReviewRow = ({ song }: { song: Review }) => {
     const searching = song.estado === 'buscando';
 
     const action = useMutation({
-        retry: false,
         mutationFn: (name: 'guardar' | 'rebuscar') =>
             call(serverId, `${SONGS}/${encodeURIComponent(song.id)}/${name}`, { method: 'POST' }),
         onError: (error) => toast.error({ message: error.message }),
         onSettled: () => queryClient.invalidateQueries({ queryKey: [KEY] }),
         onSuccess: (_, name) =>
             toast.success({ message: name === 'guardar' ? 'Guardada' : 'Buscando otra versión' }),
+        retry: false,
     });
     const busy = action.isPending || searching;
 
@@ -196,7 +197,6 @@ const AutoSwitch = () => {
         staleTime: 0,
     });
     const change = useMutation({
-        retry: false,
         mutationFn: (name: 'apagar' | 'encender'): Promise<Auto> =>
             call(serverId, `${AUTO}/${name}`, { method: 'POST' }),
         onError: (reason) => {
@@ -210,6 +210,7 @@ const AutoSwitch = () => {
             // Al apagarlo pueden salir canciones que se iban a cambiar solas.
             void queryClient.invalidateQueries({ exact: true, queryKey: [KEY, serverId] });
         },
+        retry: false,
     });
 
     if (error instanceof ReviewError && [403, 404].includes(error.status)) return null;

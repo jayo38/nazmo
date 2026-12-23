@@ -1,10 +1,10 @@
 .main-content-container {
     position: relative;
     display: grid;
+    grid-area: main-content;
     grid-template-areas: 'sidebar content';
     grid-template-rows: minmax(0, 1fr);
     grid-template-columns: 92px minmax(0, 1fr);
-    grid-area: main-content;
     min-height: 0;
     background: var(--theme-colors-background);
 }

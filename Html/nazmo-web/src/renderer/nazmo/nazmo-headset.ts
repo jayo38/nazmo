@@ -29,7 +29,10 @@ export const useOutputs = () => {
     const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
     useEffect(() => {
         if (!canPickOutput()) return undefined;
-        const refresh = () => void listOutputs().then(setOutputs).catch(() => undefined);
+        const refresh = () =>
+            void listOutputs()
+                .then(setOutputs)
+                .catch(() => undefined);
         refresh();
         navigator.mediaDevices.addEventListener('devicechange', refresh);
         return () => navigator.mediaDevices.removeEventListener('devicechange', refresh);

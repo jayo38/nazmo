@@ -141,7 +141,9 @@ const Library = () => {
                     />
                 ))}
                 {isLoading && <p className={styles.muted}>Cargando…</p>}
-                {isError && <p className={styles.muted}>No se ha podido cargar. Pulsa Actualizar.</p>}
+                {isError && (
+                    <p className={styles.muted}>No se ha podido cargar. Pulsa Actualizar.</p>
+                )}
                 {!isLoading && !isError && playlists.length === 0 && (
                     <p className={styles.muted}>
                         {query ? 'No hay ninguna con ese nombre.' : 'Aún no tienes playlists.'}

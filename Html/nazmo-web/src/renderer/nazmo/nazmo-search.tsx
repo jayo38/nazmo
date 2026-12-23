@@ -63,22 +63,24 @@ export const SongRow = ({
                 },
             }}
         >
-        <Row
-            active={current?.id === song.id}
-            cover={
-                <ItemCover
-                    id={song.imageId}
-                    itemType={LibraryItem.SONG}
-                    serverId={song._serverId}
-                    size={52}
-                />
-            }
-            onClick={onPlay}
-            onContextMenu={menu}
-            subtitle={[song.artistName, song.album].filter(Boolean).join(' - ')}
-            title={song.name}
-            trailing={<RoundButton icon="ellipsisVertical" label="Más opciones" onClick={menu} />}
-        />
+            <Row
+                active={current?.id === song.id}
+                cover={
+                    <ItemCover
+                        id={song.imageId}
+                        itemType={LibraryItem.SONG}
+                        serverId={song._serverId}
+                        size={52}
+                    />
+                }
+                onClick={onPlay}
+                onContextMenu={menu}
+                subtitle={[song.artistName, song.album].filter(Boolean).join(' - ')}
+                title={song.name}
+                trailing={
+                    <RoundButton icon="ellipsisVertical" label="Más opciones" onClick={menu} />
+                }
+            />
         </Swipe>
     );
 };

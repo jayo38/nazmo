@@ -1,6 +1,7 @@
 declare global {
     interface Window {
         ANALYTICS_DISABLED?: boolean | string;
+        AURRAL?: string;
         FS_AUTO_DJ_ALBUM_STRATEGY?: string;
         FS_AUTO_DJ_ALLOW_DUPLICATES?: string;
         FS_AUTO_DJ_ENABLED?: string;
@@ -98,7 +99,6 @@ declare global {
         SERVER_LOCK?: boolean | string;
         SERVER_NAME?: string;
         SERVER_TYPE?: string;
-        AURRAL?: string;
         SERVER_URL?: string;
         umami?: {
             identify(unique_id: string): void;

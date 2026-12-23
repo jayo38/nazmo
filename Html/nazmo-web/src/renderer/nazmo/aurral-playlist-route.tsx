@@ -72,13 +72,13 @@ const AurralPlaylistPage = () => {
         staleTime: 60_000,
     });
     const save = useMutation({
-        retry: false,
         mutationFn: () => aurralApi.save(provider, id),
         onError: () => toast.error({ message: 'No se ha podido guardar la playlist' }),
         onSuccess: () => {
             toast.success({ message: 'Playlist guardada en tu biblioteca' });
             queryClient.invalidateQueries();
         },
+        retry: false,
     });
     const tracks = data?.tracks ?? [];
     const songs = tracks.map((track) => owned.data?.[track.key]).filter((s): s is Song => !!s);
@@ -135,7 +135,9 @@ const AurralPlaylistPage = () => {
                 </div>
             </div>
             {isError && <p className={styles.muted}>No se ha podido abrir la playlist</p>}
-            {data && tracks.length === 0 && <p className={styles.muted}>Esta playlist está vacía</p>}
+            {data && tracks.length === 0 && (
+                <p className={styles.muted}>Esta playlist está vacía</p>
+            )}
             <div>
                 {tracks.map((track) => {
                     const song = owned.data?.[track.key];

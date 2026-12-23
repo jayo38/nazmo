@@ -16,11 +16,17 @@ const SETTINGS = { icon: 'settings2', label: 'Ajustes', to: AppRoute.SETTINGS } 
 const isActive = (to: string, pathname: string) => {
     if (to === AppRoute.HOME) return pathname === '/' || pathname.startsWith('/aurral');
     if (to === AppRoute.PLAYLISTS)
-        return ['/favorites', '/library', '/playlists', '/radio'].some((p) => pathname.startsWith(p));
+        return ['/favorites', '/library', '/playlists', '/radio'].some((p) =>
+            pathname.startsWith(p),
+        );
     return pathname.startsWith(to.split('/').slice(0, 2).join('/'));
 };
 
-const NavItem = ({ icon, label, to }: typeof HOME | typeof LIBRARY | typeof SEARCH | typeof SETTINGS) => {
+const NavItem = ({
+    icon,
+    label,
+    to,
+}: typeof HOME | typeof LIBRARY | typeof SEARCH | typeof SETTINGS) => {
     const { pathname } = useLocation();
     return (
         <Link className={styles.navItem} data-active={isActive(to, pathname)} to={to}>
@@ -34,7 +40,12 @@ export const NazmoRail = () => (
     <nav className={styles.rail} id="left-sidebar">
         <DropdownMenu position="right-start">
             <DropdownMenu.Target>
-                <button aria-label="Menú de Nazmo" className={styles.logo} title="Nazmo" type="button">
+                <button
+                    aria-label="Menú de Nazmo"
+                    className={styles.logo}
+                    title="Nazmo"
+                    type="button"
+                >
                     <img alt="Nazmo" height="44" src={NazmoLogo} width="44" />
                 </button>
             </DropdownMenu.Target>

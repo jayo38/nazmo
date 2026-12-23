@@ -5,6 +5,7 @@ import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { runAutoDjAlbumIds } from '/@/renderer/features/player/auto-dj/auto-dj-albums';
 import { runAutoDjSongs } from '/@/renderer/features/player/auto-dj/auto-dj-songs';
 import { useIsPlayerFetching, usePlayer } from '/@/renderer/features/player/context/player-context';
+import { addAutomatically, readQueue } from '/@/renderer/nazmo/nazmo-radio';
 import {
     AUTO_DJ_STRATEGY,
     isShuffleEnabled,
@@ -137,11 +138,24 @@ export const useAutoDJ = () => {
                         songStrategy,
                     });
 
-                    if (songsToAdd.length > 0) {
-                        player.addToQueueByData(songsToAdd, Play.LAST);
+                    // Mientras se buscaban puede haber cambiado la canción o haberse llenado la cola.
+                    const now = usePlayerStoreBase.getState();
+                    if (now.getCurrentSong()?._uniqueId !== properties.song._uniqueId) {
+                        return;
+                    }
+                    if (readQueue(now).next.length >= settings.timing) {
+                        return;
+                    }
+                    const queuedNow = new Set(now.getQueue().items.map((item) => item.id));
+                    const fresh = settings.allowDuplicates
+                        ? songsToAdd
+                        : songsToAdd.filter((song) => !queuedNow.has(song.id));
+
+                    if (fresh.length > 0) {
+                        addAutomatically(() => player.addToQueueByData(fresh, Play.LAST));
 
                         eventEmitter.emit('AUTODJ_QUEUE_ADDED', {
-                            songCount: songsToAdd.length,
+                            songCount: fresh.length,
                         });
                     }
                 } catch (error) {

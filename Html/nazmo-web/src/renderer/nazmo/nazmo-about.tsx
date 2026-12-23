@@ -1,8 +1,8 @@
 import { openModal } from '@mantine/modals';
 
+import packageJson from '../../../package.json';
 import NazmoLogo from './nazmo-logo.png';
 
-import packageJson from '../../../package.json';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 

@@ -7,8 +7,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { logoutAurral, useAurralAvailable, useAurralSession } from './aurral-api';
 import { AurralLogin, normalize } from './aurral-ui';
 import { openNazmoAbout } from './nazmo-about';
+import { Backup, Equalizer, Keys } from './nazmo-advanced';
+import { Chips, Entry, type IconName } from './nazmo-entry';
 import { canPickOutput, headsetPrefs, useOutputs } from './nazmo-headset';
 import { useReviews } from './nazmo-review';
+import { setUsesSonic, usesSonic } from './nazmo-sonic';
 import { isSwipeEnabled, setSwipeEnabled } from './nazmo-swipe';
 import { NAZMO_ROUTES, RoundButton, SearchField } from './nazmo-ui';
 import styles from './nazmo.module.css';
@@ -23,15 +26,16 @@ import {
 } from '/@/renderer/store';
 import {
     useAutoDJSettings,
+    useLyricsSettings,
     usePlaybackSettings,
     useSettingsStoreActions,
 } from '/@/renderer/store/settings.store';
-import { AppIcon, Icon } from '/@/shared/components/icon/icon';
+import { hasFeature } from '/@/shared/api/utils';
+import { Icon } from '/@/shared/components/icon/icon';
 import { Switch } from '/@/shared/components/switch/switch';
 import { toast } from '/@/shared/components/toast/toast';
+import { ServerFeature } from '/@/shared/types/features-types';
 import { PlayerStyle } from '/@/shared/types/types';
-
-type IconName = keyof typeof AppIcon;
 
 const QUALITIES = [
     { bitrate: undefined, label: 'Original' },
@@ -39,71 +43,13 @@ const QUALITIES = [
     { bitrate: 192, label: '192' },
     { bitrate: 128, label: '128' },
 ];
+const LEVELS: { label: string; value: 'album' | 'no' | 'track' }[] = [
+    { label: 'No', value: 'no' },
+    { label: 'Por canción', value: 'track' },
+    { label: 'Por álbum', value: 'album' },
+];
 const FADES = [3, 5, 8, 12];
 const LOTS = [5, 10, 20, 40];
-
-const Entry = ({
-    children,
-    color,
-    icon,
-    onClick,
-    subtitle,
-    title,
-}: {
-    children?: ReactNode;
-    color?: string;
-    icon?: IconName;
-    onClick?: () => void;
-    subtitle?: string;
-    title: string;
-}) => {
-    const content = (
-        <>
-            {icon && (
-                <span className={styles.entryIcon} style={{ background: color ?? '#444' }}>
-                    <Icon icon={icon} />
-                </span>
-            )}
-            <div className={styles.settingText}>
-                <div className={styles.rowTitle}>{title}</div>
-                {subtitle && <div className={styles.muted}>{subtitle}</div>}
-            </div>
-            {children}
-            {onClick && <Icon icon="arrowRightS" />}
-        </>
-    );
-    return onClick ? (
-        <button className={styles.entry} data-click onClick={onClick} type="button">
-            {content}
-        </button>
-    ) : (
-        <div className={styles.entry}>{content}</div>
-    );
-};
-
-const Chips = <T,>({
-    active,
-    items,
-    onPick,
-}: {
-    active: T;
-    items: { label: string; value: T }[];
-    onPick: (value: T) => void;
-}) => (
-    <div className={styles.chips}>
-        {items.map((item) => (
-            <button
-                className={styles.chip}
-                data-active={active === item.value}
-                key={item.label}
-                onClick={() => onPick(item.value)}
-                type="button"
-            >
-                {item.label}
-            </button>
-        ))}
-    </div>
-);
 
 const Source = () => {
     const queryClient = useQueryClient();
@@ -154,8 +100,8 @@ const Source = () => {
 };
 
 const Sound = () => {
-    const { setTranscodingConfig } = useSettingsStoreActions();
-    const { transcode } = usePlaybackSettings();
+    const { setSettings, setTranscodingConfig } = useSettingsStoreActions();
+    const { audioFadeOnStatusChange, mpvProperties, transcode } = usePlaybackSettings();
     const { crossfadeDuration, transitionType } = usePlayerProperties();
     const { setCrossfadeDuration, setTransitionType } = usePlayerActions();
     const fade = transitionType === PlayerStyle.CROSSFADE;
@@ -207,12 +153,41 @@ const Sound = () => {
                         />
                     </div>
                 )}
+                <Entry subtitle="Baja y sube el volumen poco a poco" title="Pausa suave">
+                    <Switch
+                        aria-label="Pausa suave"
+                        checked={audioFadeOnStatusChange}
+                        onChange={(event) =>
+                            setSettings({
+                                playback: { audioFadeOnStatusChange: event.currentTarget.checked },
+                            })
+                        }
+                    />
+                </Entry>
+            </div>
+            <div className={styles.globe}>
+                <Entry
+                    subtitle="Para que no haya canciones mucho más altas que otras. Solo si tu música trae ese dato (ReplayGain)"
+                    title="Igualar volumen"
+                />
+                <div className={styles.entry}>
+                    <Chips
+                        active={mpvProperties.replayGainMode}
+                        items={LEVELS}
+                        onPick={(replayGainMode) =>
+                            setSettings({ playback: { mpvProperties: { replayGainMode } } })
+                        }
+                    />
+                </div>
             </div>
         </>
     );
 };
 
 const Radio = () => {
+    const server = useCurrentServer();
+    const hasSonic = hasFeature(server, ServerFeature.SONIC_SIMILARITY);
+    const [sonic, setSonic] = useState(usesSonic);
     const { setSettings } = useSettingsStoreActions();
     const autoDJ = useAutoDJSettings();
     return (
@@ -241,11 +216,32 @@ const Radio = () => {
                     </div>
                 </>
             )}
+            <Entry
+                subtitle={
+                    hasSonic
+                        ? 'Radios, mixes y cola inteligente buscan primero canciones que suenan parecido.'
+                        : 'Tu Navidrome no lo ofrece. Se usan sus canciones parecidas.'
+                }
+                title="AudioMuse"
+            >
+                {hasSonic && (
+                    <Switch
+                        aria-label="AudioMuse"
+                        checked={sonic}
+                        onChange={(event) => {
+                            setUsesSonic(event.currentTarget.checked);
+                            setSonic(event.currentTarget.checked);
+                        }}
+                    />
+                )}
+            </Entry>
         </div>
     );
 };
 
 const Player = () => {
+    const { setSettings } = useSettingsStoreActions();
+    const lyrics = useLyricsSettings();
     const [swipe, setSwipe] = useState(isSwipeEnabled);
     return (
         <div className={styles.globe}>
@@ -260,6 +256,15 @@ const Player = () => {
                         setSwipeEnabled(event.currentTarget.checked);
                         setSwipe(event.currentTarget.checked);
                     }}
+                />
+            </Entry>
+            <Entry subtitle="La letra avanza sola con la canción" title="Seguir la letra">
+                <Switch
+                    aria-label="Seguir la letra"
+                    checked={lyrics.follow}
+                    onChange={(event) =>
+                        setSettings({ lyrics: { follow: event.currentTarget.checked } })
+                    }
                 />
             </Entry>
         </div>
@@ -355,11 +360,14 @@ const Headset = () => {
 };
 
 const PAGES: Record<string, { content: () => ReactNode; title: string }> = {
+    ajustes: { content: () => <Backup />, title: 'Copia de los ajustes' },
     cascos: { content: () => <Headset />, title: 'Dispositivos y cascos' },
+    ecualizador: { content: () => <Equalizer />, title: 'Ecualizador' },
     fuente: { content: () => <Source />, title: 'Fuente' },
     radio: { content: () => <Radio />, title: 'Radio y mixes' },
     reproductor: { content: () => <Player />, title: 'Reproductor' },
     sonido: { content: () => <Sound />, title: 'Sonido' },
+    teclas: { content: () => <Keys />, title: 'Atajos de teclado' },
 };
 
 interface MenuEntry {
@@ -408,9 +416,17 @@ const Settings = () => {
                 color: '#1db954',
                 icon: 'volumeMax',
                 open: 'sonido',
-                subtitle: 'Calidad y fundidos',
+                subtitle: 'Calidad, fundidos y volumen',
                 title: 'Sonido',
-                words: 'original kbps datos fundido',
+                words: 'original kbps datos fundido pausa suave igualar replaygain',
+            },
+            {
+                color: '#d81b60',
+                icon: 'settings2',
+                open: 'ecualizador',
+                subtitle: 'Graves, voces y agudos',
+                title: 'Ecualizador',
+                words: 'eq graves agudos bandas sonido',
             },
             {
                 color: '#26a69a',
@@ -426,20 +442,36 @@ const Settings = () => {
                 color: '#8e5bd6',
                 icon: 'mediaPlay',
                 open: 'reproductor',
-                subtitle: 'Gestos',
+                subtitle: 'Gestos y letra',
                 title: 'Reproductor',
-                words: 'deslizar gestos cola',
+                words: 'deslizar gestos cola letra seguir',
+            },
+            {
+                color: '#5c6bc0',
+                icon: 'keyboard',
+                open: 'teclas',
+                subtitle: 'Para el ordenador',
+                title: 'Atajos de teclado',
+                words: 'teclas espacio pausa siguiente volumen',
             },
             {
                 color: '#e67e22',
                 icon: 'radio',
                 open: 'radio',
-                subtitle: 'Cola inteligente',
+                subtitle: 'Cola inteligente y AudioMuse',
                 title: 'Radio y mixes',
-                words: 'cola inteligente parecidas autoplay',
+                words: 'cola inteligente parecidas autoplay audiomuse',
             },
         ],
         [
+            {
+                color: '#757575',
+                icon: 'download',
+                open: 'ajustes',
+                subtitle: 'Guardar, cargar o restablecer',
+                title: 'Copia de los ajustes',
+                words: 'exportar importar restablecer reiniciar avanzado',
+            },
             {
                 color: '#546e7a',
                 icon: 'info',
@@ -447,14 +479,6 @@ const Settings = () => {
                 subtitle: 'Hecho a partir de Feishin',
                 title: 'Acerca de Nazmo',
                 words: 'ayuda version creditos',
-            },
-            {
-                color: '#757575',
-                icon: 'settings2',
-                open: () => navigate(NAZMO_ROUTES.SETTINGS_ADVANCED),
-                subtitle: 'Teclas, letras, ecualizador, filtros y lo demás',
-                title: 'Avanzado',
-                words: 'fuente letra teclado atajos ecualizador velocidad',
             },
         ],
     ];

@@ -212,7 +212,11 @@ export const useNazmoPlaylists = () => {
     const local = useSyncExternalStore(subscribe, () => readLocal(server));
     const query = useQuery({
         ...playlistsQueries.list({
-            query: { sortBy: PlaylistListSort.UPDATED_AT, sortOrder: SortOrder.DESC, startIndex: 0 },
+            query: {
+                sortBy: PlaylistListSort.UPDATED_AT,
+                sortOrder: SortOrder.DESC,
+                startIndex: 0,
+            },
             serverId: server?.id || '',
         }),
         enabled: Boolean(server?.id),

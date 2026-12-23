@@ -79,7 +79,8 @@ const collectSongsSimilar = async (args: AutoDjSongCollectArgs): Promise<Song[]>
         const similarSongs = await args.queryClient.fetchQuery({
             ...songsQueries.similar({
                 query: {
-                    count: args.itemCount,
+                    // De sobra: muchas pueden estar ya en la cola.
+                    count: Math.max(args.itemCount * 4, 40),
                     songId: args.currentSong?.id,
                 },
                 serverId: args.serverId,
@@ -88,10 +89,9 @@ const collectSongsSimilar = async (args: AutoDjSongCollectArgs): Promise<Song[]>
         });
 
         const slotsToFill = remainingCount();
-        const shuffledSimilarSongs = shuffleInPlace(
-            similarSongs.filter((song) =>
-                isSongAvailable(song, args.allowDuplicates, args.queueSongIdSet, selectedSongIds),
-            ),
+        // Vienen de más a menos parecidas: se respeta ese orden.
+        const shuffledSimilarSongs = similarSongs.filter((song) =>
+            isSongAvailable(song, args.allowDuplicates, args.queueSongIdSet, selectedSongIds),
         );
 
         for (const song of shuffledSimilarSongs.slice(0, slotsToFill)) {

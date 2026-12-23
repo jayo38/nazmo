@@ -11,8 +11,7 @@ const TRIGGER = 72;
 const LIMIT = 120;
 
 export const isSwipeEnabled = () => localStorage.getItem(KEY) !== 'no';
-export const setSwipeEnabled = (value: boolean) =>
-    localStorage.setItem(KEY, value ? 'si' : 'no');
+export const setSwipeEnabled = (value: boolean) => localStorage.setItem(KEY, value ? 'si' : 'no');
 
 interface SwipeAction {
     danger?: boolean;

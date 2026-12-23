@@ -4,11 +4,11 @@ import clsx from 'clsx';
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { useOfflineCover } from './nazmo-offline';
 import { QueueSheet, usePanel } from './nazmo-queue';
 import { useStartRadio } from './nazmo-radio';
 import { useNazmoPlaylists } from './nazmo-recents';
 import { RoundButton } from './nazmo-ui';
-import { useOfflineCover } from './nazmo-offline';
 import styles from './nazmo.module.css';
 
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
@@ -17,8 +17,8 @@ import { Lyrics } from '/@/renderer/features/lyrics/lyrics';
 import { MobileFullscreenPlayerControls } from '/@/renderer/features/player/components/mobile-fullscreen-player-controls';
 import { MobileFullscreenPlayerMetadata } from '/@/renderer/features/player/components/mobile-fullscreen-player-metadata';
 import { MobileFullscreenPlayerProgress } from '/@/renderer/features/player/components/mobile-fullscreen-player-progress';
-import { PlayerConfig } from '/@/renderer/features/player/components/player-config';
 import { MainPlayButton } from '/@/renderer/features/player/components/player-button';
+import { PlayerConfig } from '/@/renderer/features/player/components/player-config';
 import { SleepTimerButton } from '/@/renderer/features/player/components/sleep-timer-button';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import {
@@ -83,8 +83,7 @@ const useNowPlaying = () => {
         stationName: stationName ?? undefined,
         style: { '--cover-color': background || '#333' } as CSSProperties,
         toggleFavorite: () => {
-            if (song)
-                setFavorite(song._serverId, [song.id], LibraryItem.SONG, !song.userFavorite);
+            if (song) setFavorite(song._serverId, [song.id], LibraryItem.SONG, !song.userFavorite);
         },
     };
 };
@@ -94,7 +93,12 @@ type NowPlaying = ReturnType<typeof useNowPlaying>;
 const Art = ({ image, isRadio }: Pick<NowPlaying, 'image' | 'isRadio'>) => (
     <div className={styles.art}>
         {image ? (
-            <img alt="" className={PlaybackSelectors.playerCoverArt} draggable={false} src={image} />
+            <img
+                alt=""
+                className={PlaybackSelectors.playerCoverArt}
+                draggable={false}
+                src={image}
+            />
         ) : (
             <div className={styles.artEmpty}>
                 <Icon icon={isRadio ? 'radio' : 'itemSong'} />

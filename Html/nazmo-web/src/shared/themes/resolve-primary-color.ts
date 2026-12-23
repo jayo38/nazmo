@@ -1,4 +1,3 @@
-
 import { getAppTheme } from '/@/shared/themes/app-theme';
 import { AppTheme } from '/@/shared/themes/app-theme-types';
 import { EXACT_SHADE, generatePrimaryScale } from '/@/shared/themes/primary-scale';

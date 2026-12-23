@@ -215,7 +215,11 @@ export const QueueSheet = ({ onClose, open }: { onClose: () => void; open: boole
                             <span className={styles.sheetHandle} />
                             <h2 className={styles.title}>Cola</h2>
                             <div className={styles.grow} />
-                            <RoundButton icon="arrowDownS" label="Cerrar la cola" onClick={onClose} />
+                            <RoundButton
+                                icon="arrowDownS"
+                                label="Cerrar la cola"
+                                onClick={onClose}
+                            />
                         </div>
                         <div className={styles.queueList}>
                             <QueueRows empty="La cola está vacía." songs={next} />

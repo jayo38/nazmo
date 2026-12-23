@@ -101,10 +101,10 @@
 
 .header {
     display: flex;
-    min-height: 40px;
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
+    min-height: 40px;
 }
 
 .title {
@@ -181,11 +181,10 @@
 }
 
 .play {
-    color: #000;
-    background: var(--theme-colors-primary);
-
     width: 52px;
     height: 52px;
+    color: #000;
+    background: var(--theme-colors-primary);
 
     svg {
         fill: #000;
@@ -390,10 +389,10 @@
 }
 
 .rail-cards {
-    margin-top: 10px;
     display: flex;
     gap: 12px;
     padding-bottom: 6px;
+    margin-top: 10px;
     overflow-x: auto;
 }
 
@@ -548,10 +547,10 @@
 
 .source {
     overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 16px;
     font-weight: 700;
     text-align: center;
-    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
@@ -603,8 +602,8 @@
 
 .station {
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
     flex-shrink: 0;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
     justify-items: center;
     padding: 0 20px 24px;
@@ -649,10 +648,10 @@
     input {
         width: 24px;
         height: 130px;
-        cursor: pointer;
         accent-color: var(--theme-colors-primary);
-        writing-mode: vertical-lr;
+        cursor: pointer;
         direction: rtl;
+        writing-mode: vertical-lr;
     }
 }
 
@@ -851,10 +850,10 @@
 
 .card-sub {
     overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 12px;
     font-weight: 400;
     color: var(--theme-colors-foreground-muted);
-    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
@@ -961,4 +960,38 @@
     font-size: 14px;
     color: #ffc83d;
     overflow-wrap: anywhere;
+}
+
+.continue {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    width: 100%;
+    padding: 10px 14px 10px 10px;
+    margin-bottom: 12px;
+    color: var(--theme-colors-foreground);
+    text-align: left;
+    cursor: pointer;
+    background: rgb(29 185 84 / 16%);
+    border: 1px solid rgb(29 185 84 / 45%);
+    border-radius: 12px;
+}
+
+.band {
+    display: grid;
+    grid-template-columns: 64px 1fr 56px;
+    gap: 12px;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 14px;
+
+    & input {
+        width: 100%;
+        accent-color: #1db954;
+    }
+
+    & span:last-child {
+        text-align: right;
+    }
 }

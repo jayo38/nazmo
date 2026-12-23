@@ -66,13 +66,13 @@ const RequestPill = ({ track }: { track: AurralTrack }) => {
             normalize(request.artistName) === normalize(track.artistName),
     );
     const request = useMutation({
-        retry: false,
         mutationFn: () => aurralApi.request(track),
         onError: (error) =>
             toast.error({
                 message: error instanceof AurralError ? error.message : 'No se ha podido solicitar',
             }),
         onSuccess: () => queryClient.invalidateQueries({ queryKey: ['aurral'] }),
+        retry: false,
     });
     const state: RequestState = found?.state ?? (request.isSuccess ? 'downloading' : 'idle');
     const label = request.isPending

@@ -245,7 +245,10 @@ export const aurralApi = {
     save: (provider: string, id: string) => post(`${playlistPath(provider, id)}/library`),
     searchPlaylists: async (query: string, signal?: AbortSignal) =>
         toPlaylists(
-            list((await get(`/api/search/playlists?q=${encodeURIComponent(query)}`, signal)).playlists),
+            list(
+                (await get(`/api/search/playlists?q=${encodeURIComponent(query)}`, signal))
+                    .playlists,
+            ),
         ),
     searchTracks: async (query: string, signal?: AbortSignal) =>
         tracks(
@@ -296,7 +299,8 @@ const toRequest = (row: Json): AurralRequest & { at: number } => {
         ...(row.jobId ? [row.jobId] : []),
     ].map(String);
     return {
-        artistName: text(row.artistName) ?? (row.kind === 'playlist_import' ? 'Playlist' : 'Aurral'),
+        artistName:
+            text(row.artistName) ?? (row.kind === 'playlist_import' ? 'Playlist' : 'Aurral'),
         at: Date.parse(row.requestedAt) || 0,
         awaitingReview: row.status === 'blocked',
         id: String(row.id),

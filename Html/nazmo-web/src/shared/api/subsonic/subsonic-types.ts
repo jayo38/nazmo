@@ -499,6 +499,28 @@ const similarSongs = z.object({
         .optional(),
 });
 
+const sonicSimilarTracks = z.object({
+    sonicMatch: z.array(z.object({ entry: song, similarity: z.number().optional() })).optional(),
+});
+
+const nowPlaying = z.object({
+    nowPlaying: z
+        .object({
+            entry: z
+                .array(
+                    song.extend({
+                        minutesAgo: z.number().optional(),
+                        playerName: z.string().optional(),
+                        positionMs: z.number().optional(),
+                        state: z.string().optional(),
+                        username: z.string().optional(),
+                    }),
+                )
+                .optional(),
+        })
+        .optional(),
+});
+
 const similarSongs2Parameters = z.object({
     count: z.number().optional(),
     id: z.string(),
@@ -517,6 +539,7 @@ export enum SubsonicExtensions {
     INDEX_BASED_QUEUE = 'indexBasedQueue',
     PLAYBACK_REPORT = 'playbackReport',
     SONG_LYRICS = 'songLyrics',
+    SONIC_SIMILARITY = 'sonicSimilarity',
     TOP_SONGS_BY_ARTIST_ID = 'topSongsByArtistId',
     TRANSCODE_OFFSET = 'transcodeOffset',
     TRANSCODING = 'transcoding',
@@ -1000,6 +1023,7 @@ export const ssType = {
         jukeboxPlaylist,
         jukeboxStatus,
         musicFolderList,
+        nowPlaying,
         ping,
         playlist,
         playlistListEntry,
@@ -1016,6 +1040,7 @@ export const ssType = {
         similarSongs,
         similarSongs2,
         song,
+        sonicSimilarTracks,
         startScan,
         structuredLyrics,
         topSongsList,

@@ -51,5 +51,10 @@ export default tseslint.config(
             'single-attribute-per-line': 'off',
         },
     },
+    {
+        // Las pruebas son JavaScript: no pueden llevar tipos.
+        files: ['prueba/**/*.mjs'],
+        rules: { '@typescript-eslint/explicit-function-return-type': 'off' },
+    },
     eslintConfigPrettier,
 );

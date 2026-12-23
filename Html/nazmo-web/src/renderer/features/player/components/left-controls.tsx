@@ -103,66 +103,63 @@ export const LeftControls = () => {
         <div className={styles.leftControlsContainer}>
             <LayoutGroup>
                 <AnimatePresence initial={false} mode="popLayout">
-                        <div className={styles.imageWrapper}>
-                            <motion.div
-                                animate={{ opacity: 1, scale: 1, x: 0 }}
-                                className={styles.image}
-                                exit={{ opacity: 0, x: -50 }}
-                                initial={{ opacity: 0, x: -50 }}
-                                key="playerbar-image"
-                                onClick={handleToggleFullScreenPlayer}
-                                onContextMenu={handleToggleContextMenu}
-                                role="button"
-                                transition={{ duration: 0.2, ease: 'easeOut' }}
-                                whileHover={{ scale: 1.1 }}
-                            >
-                                <Tooltip label={t('player.toggleFullscreenPlayer')}>
-                                    {isRadioMode && hasRadioStationImage ? (
-                                        <ItemImage
-                                            className={clsx(
-                                                styles.playerbarImage,
-                                                PlaybackSelectors.playerCoverArt,
-                                            )}
-                                            enableDebounce={false}
-                                            enableViewport={false}
-                                            fetchPriority="high"
-                                            id={currentStationArt?.imageId ?? undefined}
-                                            itemType={LibraryItem.RADIO_STATION}
-                                            serverId={currentStationArt?.serverId}
-                                            src={currentStationArt?.imageUrl ?? ''}
-                                            thumbHash={currentStationArt?.thumbHash ?? null}
-                                            type="table"
-                                        />
-                                    ) : isRadioMode ? (
-                                        <Center
-                                            className={clsx(
-                                                styles.playerbarImage,
-                                                styles.radioImage,
-                                            )}
-                                        >
-                                            <Icon color="muted" icon="radio" size="40%" />
-                                        </Center>
-                                    ) : (
-                                        <ItemImage
-                                            blurHash={currentSong?.blurHash}
-                                            className={clsx(
-                                                styles.playerbarImage,
-                                                PlaybackSelectors.playerCoverArt,
-                                            )}
-                                            enableDebounce={false}
-                                            enableViewport={false}
-                                            explicitStatus={currentSong?.explicitStatus}
-                                            fetchPriority="high"
-                                            id={currentSong?.imageId}
-                                            itemType={LibraryItem.SONG}
-                                            serverId={currentSong?._serverId}
-                                            thumbHash={currentSong?.thumbHash}
-                                            type="table"
-                                        />
-                                    )}
-                                </Tooltip>
-                            </motion.div>
-                        </div>
+                    <div className={styles.imageWrapper}>
+                        <motion.div
+                            animate={{ opacity: 1, scale: 1, x: 0 }}
+                            className={styles.image}
+                            exit={{ opacity: 0, x: -50 }}
+                            initial={{ opacity: 0, x: -50 }}
+                            key="playerbar-image"
+                            onClick={handleToggleFullScreenPlayer}
+                            onContextMenu={handleToggleContextMenu}
+                            role="button"
+                            transition={{ duration: 0.2, ease: 'easeOut' }}
+                            whileHover={{ scale: 1.1 }}
+                        >
+                            <Tooltip label={t('player.toggleFullscreenPlayer')}>
+                                {isRadioMode && hasRadioStationImage ? (
+                                    <ItemImage
+                                        className={clsx(
+                                            styles.playerbarImage,
+                                            PlaybackSelectors.playerCoverArt,
+                                        )}
+                                        enableDebounce={false}
+                                        enableViewport={false}
+                                        fetchPriority="high"
+                                        id={currentStationArt?.imageId ?? undefined}
+                                        itemType={LibraryItem.RADIO_STATION}
+                                        serverId={currentStationArt?.serverId}
+                                        src={currentStationArt?.imageUrl ?? ''}
+                                        thumbHash={currentStationArt?.thumbHash ?? null}
+                                        type="table"
+                                    />
+                                ) : isRadioMode ? (
+                                    <Center
+                                        className={clsx(styles.playerbarImage, styles.radioImage)}
+                                    >
+                                        <Icon color="muted" icon="radio" size="40%" />
+                                    </Center>
+                                ) : (
+                                    <ItemImage
+                                        blurHash={currentSong?.blurHash}
+                                        className={clsx(
+                                            styles.playerbarImage,
+                                            PlaybackSelectors.playerCoverArt,
+                                        )}
+                                        enableDebounce={false}
+                                        enableViewport={false}
+                                        explicitStatus={currentSong?.explicitStatus}
+                                        fetchPriority="high"
+                                        id={currentSong?.imageId}
+                                        itemType={LibraryItem.SONG}
+                                        serverId={currentSong?._serverId}
+                                        thumbHash={currentSong?.thumbHash}
+                                        type="table"
+                                    />
+                                )}
+                            </Tooltip>
+                        </motion.div>
+                    </div>
                 </AnimatePresence>
                 <motion.div className={styles.metadataStack} layout="position">
                     {isRadioMode ? (

@@ -1,7 +1,6 @@
 import isElectron from 'is-electron';
 import { useEffect } from 'react';
 
-import { useHeadset } from '/@/renderer/nazmo/nazmo-headset';
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { UserFavoriteEventPayload, UserRatingEventPayload } from '/@/renderer/events/events';
 import { DiscordRpcHook } from '/@/renderer/features/discord-rpc/use-discord-rpc';
@@ -39,6 +38,7 @@ import { RemoteRadioPushHook } from '/@/renderer/features/remote/hooks/use-remot
 import { RemoteSettingsPushHook } from '/@/renderer/features/remote/hooks/use-remote-settings-push';
 import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/component-error-boundary';
 import { VisualizerSystemAudioBridgeHook } from '/@/renderer/features/visualizer/components/visualizer-system-audio-bridge';
+import { useHeadset } from '/@/renderer/nazmo/nazmo-headset';
 import { useSettingsStore } from '/@/renderer/store';
 import {
     updateQueueFavorites,

@@ -1,6 +1,12 @@
 import { useSearchParams } from 'react-router';
 
-import { downloadLoose, isDownloaded, removeDownload, useOffline, useOfflineList } from './nazmo-offline';
+import {
+    downloadLoose,
+    isDownloaded,
+    removeDownload,
+    useOffline,
+    useOfflineList,
+} from './nazmo-offline';
 import { SongPage } from './nazmo-playlist';
 import { countLabel, ItemCover, RoundButton, Row } from './nazmo-ui';
 import styles from './nazmo.module.css';
@@ -69,8 +75,8 @@ const Downloads = () => {
             </p>
             {!window.isSecureContext && (
                 <p className={styles.muted}>
-                    Has entrado con http. Lo descargado suena mientras tengas la página abierta; para
-                    abrirla sin conexión hace falta entrar con https.
+                    Has entrado con http. Lo descargado suena mientras tengas la página abierta;
+                    para abrirla sin conexión hace falta entrar con https.
                 </p>
             )}
             {index.lists.map((list) => {

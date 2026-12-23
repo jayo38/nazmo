@@ -110,8 +110,8 @@ export default defineConfig({
                         type: 'image/png',
                     },
                 ],
-                name: 'Nazmo',
                 lang: 'es',
+                name: 'Nazmo',
                 orientation: 'portrait',
                 short_name: 'Nazmo',
                 start_url: '/',
@@ -124,10 +124,10 @@ export default defineConfig({
             workbox: {
                 cleanupOutdatedCaches: true,
                 clientsClaim: true,
-                globIgnores: ['**/kuromoji/**', '**/index.html', '**/settings.js'],
-                maximumFileSizeToCacheInBytes: 1000000 * 10, // 10 MB
                 // La página se pide siempre al servidor; la copia guardada solo vale sin conexión.
                 directoryIndex: null,
+                globIgnores: ['**/kuromoji/**', '**/index.html', '**/settings.js'],
+                maximumFileSizeToCacheInBytes: 1000000 * 10, // 10 MB
                 navigateFallback: null,
                 runtimeCaching: [
                     {

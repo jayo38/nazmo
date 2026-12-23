@@ -58,7 +58,8 @@ export const SettingsSection = ({ extra, options, title }: SettingsSectionProps)
     const values = options.filter(
         (o) =>
             !o.isHidden &&
-            !ocultos.has(o.title) && (!hasKeyword || o.title.toLocaleLowerCase().includes(keyword)),
+            !ocultos.has(o.title) &&
+            (!hasKeyword || o.title.toLocaleLowerCase().includes(keyword)),
     );
 
     return (

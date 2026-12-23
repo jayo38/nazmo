@@ -159,7 +159,11 @@ export const useScrobble = () => {
 
     useEffect(() => {
         scrobbleAtDurationMsRef.current = (scrobbleSettings?.scrobbleAtDuration ?? 0) * 1000;
-        scrobbleAtPercentageRef.current = scrobbleSettings?.scrobbleAtPercentage ?? 75;
+        // La mitad o 4 minutos, igual que la app, para que el historial cuente lo mismo.
+        scrobbleAtPercentageRef.current = Math.min(
+            scrobbleSettings?.scrobbleAtPercentage ?? 50,
+            50,
+        );
         minimumModeRef.current = scrobbleSettings?.minimumMode;
     }, [
         scrobbleSettings?.minimumMode,

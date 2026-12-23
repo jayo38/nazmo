@@ -173,9 +173,7 @@ export const SongPage = ({
                         onClick={() => pick(by)}
                         type="button"
                     >
-                        {`${sortNames[by]}${
-                            sort.by === by ? (sort.down ? ' ↓' : ' ↑') : ''
-                        }`}
+                        {`${sortNames[by]}${sort.by === by ? (sort.down ? ' ↓' : ' ↑') : ''}`}
                     </button>
                 ))}
                 {actions}

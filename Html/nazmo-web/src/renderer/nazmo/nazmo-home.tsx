@@ -5,6 +5,7 @@ import { useMemo, useRef } from 'react';
 import { generatePath, Link, useNavigate } from 'react-router';
 
 import { AurralForYou } from './aurral-ui';
+import { ContinueCard } from './nazmo-continue';
 import { openPlaylistMenu } from './nazmo-library';
 import { fetchSimilar, useStartMix } from './nazmo-radio';
 import { useNazmoPlaylists } from './nazmo-recents';
@@ -83,8 +84,16 @@ const Carousel = ({ children, title }: { children: ReactNode; title: string }) =
                 <div className={styles.grow} />
                 {!isMobile && (
                     <>
-                        <RoundButton icon="arrowLeftS" label="Anteriores" onClick={() => move(-1)} />
-                        <RoundButton icon="arrowRightS" label="Siguientes" onClick={() => move(1)} />
+                        <RoundButton
+                            icon="arrowLeftS"
+                            label="Anteriores"
+                            onClick={() => move(-1)}
+                        />
+                        <RoundButton
+                            icon="arrowRightS"
+                            label="Siguientes"
+                            onClick={() => move(1)}
+                        />
                     </>
                 )}
             </div>
@@ -143,7 +152,15 @@ const SongCard = ({
     );
 };
 
-const Songs = ({ songs, title }: { songs: Song[]; title: string }) => {
+const Songs = ({
+    onPlay,
+    songs,
+    title,
+}: {
+    onPlay?: (song: Song) => void;
+    songs: Song[];
+    title: string;
+}) => {
     const player = usePlayer();
     if (songs.length === 0) return null;
     return (
@@ -151,7 +168,9 @@ const Songs = ({ songs, title }: { songs: Song[]; title: string }) => {
             {songs.map((song) => (
                 <SongCard
                     key={song.id}
-                    onPlay={() => player.addToQueueByData(songs, Play.NOW, song.id)}
+                    onPlay={() =>
+                        onPlay ? onPlay(song) : player.addToQueueByData(songs, Play.NOW, song.id)
+                    }
                     song={song}
                 />
             ))}
@@ -249,9 +268,14 @@ export const NazmoHome = () => {
                         }}
                     />
                 </div>
+                <ContinueCard latest={last} />
                 <Recents />
             </div>
-            <Songs songs={played.slice(0, 20)} title="Reproducido recientemente" />
+            <Songs
+                onPlay={startMix}
+                songs={played.slice(0, 20)}
+                title="Reproducido recientemente"
+            />
             <Songs songs={similar.slice(0, 20)} title="Más como lo que escuchas" />
             {mixes.length > 0 && (
                 <Carousel title="Mixes para ti">

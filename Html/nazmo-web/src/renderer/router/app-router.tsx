@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { HashRouter, Route, Routes } from 'react-router';
+import { HashRouter, Navigate, Route, Routes } from 'react-router';
 
 import { ShuffleAllContextModal } from '/@/renderer/features/player/components/shuffle-all-modal';
 import { SettingsContextModal } from '/@/renderer/features/settings/components/settings-modal';
@@ -25,9 +25,7 @@ const PlaylistDetailSongListRoute = lazy(
     () => import('/@/renderer/features/playlists/routes/playlist-detail-song-list-route'),
 );
 
-const PlaylistListRoute = lazy(
-    () => import('/@/renderer/nazmo/nazmo-library'),
-);
+const PlaylistListRoute = lazy(() => import('/@/renderer/nazmo/nazmo-library'));
 
 const ActionRequiredRoute = lazy(
     () => import('/@/renderer/features/action-required/routes/action-required-route'),
@@ -114,8 +112,6 @@ const NazmoLikedRoute = lazy(() =>
 );
 
 const FavoritesRoute = lazy(() => import('/@/renderer/features/favorites/routes/favorites-route'));
-
-const SettingsRoute = lazy(() => import('/@/renderer/features/settings/routes/settings-route'));
 
 const LazyLyricsSettingsContextModal = lazy(() =>
     import('/@/renderer/features/lyrics/components/lyrics-settings-modal').then((module) => ({
@@ -286,7 +282,7 @@ export const AppRouter = () => {
                                             path={AppRoute.SETTINGS}
                                         />
                                         <Route
-                                            element={<SettingsRoute />}
+                                            element={<Navigate replace to={AppRoute.SETTINGS} />}
                                             path={NAZMO_ROUTES.SETTINGS_ADVANCED}
                                         />
                                         <Route

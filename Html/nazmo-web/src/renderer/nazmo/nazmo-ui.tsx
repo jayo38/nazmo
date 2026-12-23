@@ -51,7 +51,11 @@ export const ItemCover = ({
     return (
         <Cover size={size}>
             {saved ? (
-                <img alt="" src={saved} style={{ height: '100%', objectFit: 'cover', width: '100%' }} />
+                <img
+                    alt=""
+                    src={saved}
+                    style={{ height: '100%', objectFit: 'cover', width: '100%' }}
+                />
             ) : (
                 <ItemImage
                     enableDebounce={false}

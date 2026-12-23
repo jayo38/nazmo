@@ -22,7 +22,14 @@ import { useCurrentServerId } from '/@/renderer/store';
 import { Album, AlbumListSort, LibraryItem, SortOrder } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
 
-const SECTIONS = ['Álbumes', 'EP', 'Sencillos', 'En directo', 'Recopilaciones', 'Aparece en'] as const;
+const SECTIONS = [
+    'Álbumes',
+    'EP',
+    'Sencillos',
+    'En directo',
+    'Recopilaciones',
+    'Aparece en',
+] as const;
 
 const sectionOf = (album: Album, artistId: string): (typeof SECTIONS)[number] => {
     const types = [album.releaseType, ...(album.releaseTypes ?? [])].map((type) =>
@@ -169,10 +176,7 @@ const Artist = () => {
                     <div className={styles.header}>
                         {artist && (
                             <>
-                                <span
-                                    className={styles.heart}
-                                    data-active={artist.userFavorite}
-                                >
+                                <span className={styles.heart} data-active={artist.userFavorite}>
                                     <RoundButton
                                         icon="favorite"
                                         label={artist.userFavorite ? 'Quitar me gusta' : 'Me gusta'}

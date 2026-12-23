@@ -1477,6 +1477,10 @@ export const SubsonicController: InternalControllerEndpoint = {
             features.reportPlayback = [1];
         }
 
+        if (subsonicFeatures[SubsonicExtensions.SONIC_SIMILARITY]) {
+            features.sonicSimilarity = [1];
+        }
+
         if (subsonicFeatures[SubsonicExtensions.TOP_SONGS_BY_ARTIST_ID]) {
             features.topSongsByArtistId = [1];
         }

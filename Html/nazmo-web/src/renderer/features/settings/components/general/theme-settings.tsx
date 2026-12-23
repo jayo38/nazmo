@@ -31,9 +31,7 @@ const getThemeSwatchColors = (theme: AppTheme | string) => {
         background: themeConfig.colors?.background || 'rgb(0, 0, 0)',
         foreground: themeConfig.colors?.foreground || 'rgb(255, 255, 255)',
         primary:
-            themeConfig.colors?.primary ||
-            themeConfig.colors?.['state-info'] ||
-            'rgb(29, 185, 84)',
+            themeConfig.colors?.primary || themeConfig.colors?.['state-info'] || 'rgb(29, 185, 84)',
         surface: themeConfig.colors?.surface || themeConfig.colors?.background || 'rgb(0, 0, 0)',
     };
 };

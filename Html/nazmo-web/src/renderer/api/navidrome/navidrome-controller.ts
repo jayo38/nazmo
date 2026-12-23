@@ -5,6 +5,7 @@ import orderBy from 'lodash/orderBy';
 import { ndApiClient } from '/@/renderer/api/navidrome/navidrome-api';
 import { ssApiClient } from '/@/renderer/api/subsonic/subsonic-api';
 import { SubsonicController } from '/@/renderer/api/subsonic/subsonic-controller';
+import { usesSonic } from '/@/renderer/nazmo/nazmo-sonic';
 import { ndNormalize } from '/@/shared/api/navidrome/navidrome-normalize';
 import { NDRadioListSort, NDSongListSort } from '/@/shared/api/navidrome/navidrome-types';
 import { ssNormalize } from '/@/shared/api/subsonic/subsonic-normalize';
@@ -39,6 +40,55 @@ import {
     userListSortMap,
 } from '/@/shared/types/domain-types';
 import { ServerFeature } from '/@/shared/types/features-types';
+
+type Client = Parameters<InternalControllerEndpoint['getSimilarSongs']>[0]['apiClientProps'];
+
+const SONIC_TIMEOUT = 8000;
+
+/** Parecidas según AudioMuse, de más a menos. Vacío si no está, falla o tarda: se sigue como antes. */
+const sonicMatches = async (apiClientProps: Client, songId: string, count = 50) => {
+    if (!usesSonic() || !hasFeature(apiClientProps.server, ServerFeature.SONIC_SIMILARITY))
+        return [];
+    const response = await Promise.race([
+        ssApiClient({ ...apiClientProps, silent: true })
+            .getSonicSimilarTracks({ query: { count, id: songId } })
+            .catch(() => null),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), SONIC_TIMEOUT)),
+    ]);
+    if (response?.status !== 200) return [];
+    return (response.body.sonicMatch ?? [])
+        .filter((match) => match.entry && match.entry.id !== songId)
+        .map((match) => ssNormalize.song(match.entry, apiClientProps.server));
+};
+
+/** Radio de un artista o álbum: parte de sus canciones más escuchadas y busca las que suenan parecido. */
+const sonicRadio = async (
+    apiClientProps: Client,
+    from: { albumIds: string[] } | { artistIds: string[] },
+    count = 20,
+) => {
+    if (!usesSonic() || !hasFeature(apiClientProps.server, ServerFeature.SONIC_SIMILARITY))
+        return [];
+    const seeds = await NavidromeController.getSongList({
+        apiClientProps,
+        query: {
+            ...from,
+            limit: 3,
+            sortBy: SongListSort.PLAY_COUNT,
+            sortOrder: SortOrder.DESC,
+            startIndex: 0,
+        },
+    }).catch(() => null);
+    const songs = seeds?.items ?? [];
+    const lists = await Promise.all(
+        songs.map((song) => sonicMatches(apiClientProps, song.id, count)),
+    );
+    if (lists.every((list) => list.length === 0)) return [];
+    const mixed = [...songs];
+    for (let i = 0; i < count; i++) for (const list of lists) if (list[i]) mixed.push(list[i]);
+    const seen = new Set<string>();
+    return mixed.filter((song) => !seen.has(song.id) && Boolean(seen.add(song.id))).slice(0, count);
+};
 
 const VERSION_INFO: VersionInfo = [
     // Why 2? Subsonic controller will return 1 for its own implementation
@@ -472,6 +522,9 @@ export const NavidromeController: InternalControllerEndpoint = {
     getAlbumRadio: async (args) => {
         const { apiClientProps, query } = args;
 
+        const sonic = await sonicRadio(apiClientProps, { albumIds: [query.albumId] }, query.count);
+        if (sonic.length > 0) return sonic;
+
         // Use getSimilarSongs API for album radio
         const res = await ssApiClient({
             ...apiClientProps,
@@ -541,6 +594,13 @@ export const NavidromeController: InternalControllerEndpoint = {
         }).then((result) => result!.totalRecordCount!),
     getArtistRadio: async (args) => {
         const { apiClientProps, query } = args;
+
+        const sonic = await sonicRadio(
+            apiClientProps,
+            { artistIds: [query.artistId] },
+            query.count,
+        );
+        if (sonic.length > 0) return sonic;
 
         // Use getSimilarSongs2 API for artist radio
         const res = await ssApiClient({
@@ -851,6 +911,9 @@ export const NavidromeController: InternalControllerEndpoint = {
     },
     getSimilarSongs: async (args) => {
         const { apiClientProps, query } = args;
+
+        const sonic = await sonicMatches(apiClientProps, query.songId, query.count);
+        if (sonic.length > 0) return sonic;
 
         // Prefer getSimilarSongs (which queries last.fm) where available
         // otherwise find other tracks by the same album artist

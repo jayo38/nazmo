@@ -28,16 +28,19 @@ const RequestRow = ({ request }: { request: AurralRequest }) => {
     const queryClient = useQueryClient();
     const { current, toggle } = useSample();
     const action = useMutation({
-        retry: false,
         mutationFn: (value: 'approve' | 'deny' | 'retry') =>
             aurralApi.requestAction(request.jobIds, value),
         onError: () => toast.error({ message: 'Aurral no ha podido hacerlo' }),
         onSettled: () => queryClient.invalidateQueries({ queryKey: ['aurral'] }),
+        retry: false,
     });
     const canRetry = request.state === 'failed' && request.jobIds.length > 0;
     const isAdmin = Boolean(useCurrentServer()?.isAdmin);
     const canReview =
-        isAdmin && request.state === 'review' && request.awaitingReview && request.jobIds.length > 0;
+        isAdmin &&
+        request.state === 'review' &&
+        request.awaitingReview &&
+        request.jobIds.length > 0;
     const listening = current.key === request.id && current.status === 'playing';
     const pill = (
         <button

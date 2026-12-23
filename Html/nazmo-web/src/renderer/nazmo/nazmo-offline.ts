@@ -243,7 +243,9 @@ export const useOfflineCover = (serverId: string | undefined, id: null | string)
         if (!covers.has(key)) {
             covers.set(
                 key,
-                get<Blob>(key, store).then((blob) => (blob ? URL.createObjectURL(blob) : undefined)),
+                get<Blob>(key, store).then((blob) =>
+                    blob ? URL.createObjectURL(blob) : undefined,
+                ),
             );
         }
         void covers.get(key)?.then((value) => alive && setUrl(value));
