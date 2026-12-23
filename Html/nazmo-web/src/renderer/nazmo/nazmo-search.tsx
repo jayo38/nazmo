@@ -7,6 +7,7 @@ import { generatePath, useNavigate } from 'react-router';
 import { aurralApi, spanishName, useAurralAvailable, useAurralSession } from './aurral-api';
 import { AurralCover, AurralTrackRow, normalize, useOpenAurralPlaylist } from './aurral-ui';
 import { useNazmoPlaylists } from './nazmo-recents';
+import { Swipe } from './nazmo-swipe';
 import { countLabel, ItemCover, RoundButton, Row, SearchField } from './nazmo-ui';
 import styles from './nazmo.module.css';
 
@@ -17,6 +18,7 @@ import { AnimatedPage } from '/@/renderer/features/shared/components/animated-pa
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer, usePlayerSong } from '/@/renderer/store';
+import { toast } from '/@/shared/components/toast/toast';
 import { useDebouncedValue } from '/@/shared/hooks/use-debounced-value';
 import { LibraryItem, Song } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
@@ -42,6 +44,7 @@ export const SongRow = ({
     song: Song;
 }) => {
     const current = usePlayerSong();
+    const player = usePlayer();
     const menu = (event: MouseEvent<HTMLElement>) => {
         event.preventDefault();
         ContextMenuController.call({
@@ -50,6 +53,16 @@ export const SongRow = ({
         });
     };
     return (
+        <Swipe
+            right={{
+                icon: 'mediaPlayLast',
+                label: 'A la cola',
+                run: () => {
+                    player.addToQueueByData([song], Play.LAST);
+                    toast.success({ message: `Añadida a la cola: ${song.name}` });
+                },
+            }}
+        >
         <Row
             active={current?.id === song.id}
             cover={
@@ -62,10 +75,11 @@ export const SongRow = ({
             }
             onClick={onPlay}
             onContextMenu={menu}
-            subtitle={song.artistName}
+            subtitle={[song.artistName, song.album].filter(Boolean).join(' - ')}
             title={song.name}
             trailing={<RoundButton icon="ellipsisVertical" label="Más opciones" onClick={menu} />}
         />
+        </Swipe>
     );
 };
 

@@ -23,6 +23,7 @@ import {
 import { useJellyfinQuickConnect } from '/@/renderer/features/servers/hooks/use-jellyfin-quick-connect';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
+import { loginAurral, useAurralAvailable } from '/@/renderer/nazmo/aurral-api';
 import NazmoLogo from '/@/renderer/nazmo/nazmo-logo.png';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
@@ -57,6 +58,7 @@ const SERVER_NAMES: Record<ServerType, string> = {
 const LoginRoute = () => {
     const { t } = useTranslation();
     const [isLoading, setIsLoading] = useState(false);
+    const aurral = useAurralAvailable();
     const { addServer, deleteServer, setCurrentServer, updateServer } = useAuthStoreActions();
     const currentServer = useCurrentServer();
     const serverList = useServerList();
@@ -99,6 +101,8 @@ const LoginRoute = () => {
 
     const form = useForm({
         initialValues: {
+            aurralPassword: '',
+            aurralUsername: '',
             password: '',
             username: '',
         },
@@ -208,6 +212,15 @@ const LoginRoute = () => {
                 return toast.error({
                     message: t('error.authenticationFailed'),
                 });
+            }
+
+            // Aurral es opcional: si falla, se entra igual y se conecta luego desde Ajustes.
+            if (aurral && values.aurralUsername && values.aurralPassword) {
+                await loginAurral(values.aurralUsername.trim(), values.aurralPassword).catch(() =>
+                    toast.error({
+                        message: 'No se ha podido conectar con Aurral. Prueba en Ajustes › Fuente.',
+                    }),
+                );
             }
 
             const normalizedUrl = normalizeServerUrl(serverUrl);
@@ -327,6 +340,22 @@ const LoginRoute = () => {
                                             variant="filled"
                                             {...form.getInputProps('password')}
                                         />
+                                        {aurral && (
+                                            <>
+                                                <TextInput
+                                                    autoComplete="off"
+                                                    label="Usuario de Aurral"
+                                                    variant="filled"
+                                                    {...form.getInputProps('aurralUsername')}
+                                                />
+                                                <PasswordInput
+                                                    autoComplete="off"
+                                                    label="Contraseña de Aurral"
+                                                    variant="filled"
+                                                    {...form.getInputProps('aurralPassword')}
+                                                />
+                                            </>
+                                        )}
                                     </>
                                 )}
                             </Stack>

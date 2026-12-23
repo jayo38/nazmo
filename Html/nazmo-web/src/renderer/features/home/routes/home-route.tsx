@@ -1,183 +1,24 @@
-import { Suspense, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Suspense } from 'react';
 
-import { useGridCarouselContainerQuery } from '/@/renderer/components/grid-carousel/grid-carousel-v2';
 import { NativeScrollArea } from '/@/renderer/components/native-scroll-area/native-scroll-area';
-import { AlbumInfiniteCarousel } from '/@/renderer/features/albums/components/album-infinite-carousel';
-import { AlbumInfiniteFeatureCarousel } from '/@/renderer/features/home/components/album-infinite-feature-carousel';
-import { AlbumInfiniteSingleFeatureCarousel } from '/@/renderer/features/home/components/album-infinite-single-feature-carousel';
-import { FeaturedGenres } from '/@/renderer/features/home/components/featured-genres';
-import { PlaylistInfiniteCarousel } from '/@/renderer/features/home/components/playlist-infinite-carousel';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { LibraryContainer } from '/@/renderer/features/shared/components/library-container';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
-import { SongInfiniteCarousel } from '/@/renderer/features/songs/components/song-infinite-carousel';
-import { AurralForYou } from '/@/renderer/nazmo/aurral-ui';
-import { NazmoHomeTop } from '/@/renderer/nazmo/nazmo-home';
-import {
-    HomeFeatureStyle,
-    HomeItem,
-    useCurrentServer,
-    useHomeFeature,
-    useHomeFeatureStyle,
-    useHomeItems,
-    useWindowSettings,
-} from '/@/renderer/store';
+import { NazmoHome } from '/@/renderer/nazmo/nazmo-home';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Stack } from '/@/shared/components/stack/stack';
-import {
-    AlbumListSort,
-    LibraryItem,
-    ServerType,
-    SongListSort,
-    SortOrder,
-} from '/@/shared/types/domain-types';
-import { Platform } from '/@/shared/types/types';
 
-const HomeRoute = () => {
-    const { t } = useTranslation();
-    const scrollAreaRef = useRef<HTMLDivElement>(null);
-    const server = useCurrentServer();
-    const { windowBarStyle } = useWindowSettings();
-    const homeFeature = useHomeFeature();
-    const homeFeatureStyle = useHomeFeatureStyle();
-    const homeItems = useHomeItems();
-    const containerQuery = useGridCarouselContainerQuery();
-
-    const isJellyfin = server?.type === ServerType.JELLYFIN;
-
-    const carousels = {
-        [HomeItem.MOST_PLAYED]: {
-            enableRefresh: true,
-            itemType: isJellyfin ? LibraryItem.SONG : LibraryItem.ALBUM,
-            sortBy: isJellyfin ? SongListSort.PLAY_COUNT : AlbumListSort.PLAY_COUNT,
-            sortOrder: SortOrder.DESC,
-            title: t('page.home.mostPlayed'),
-        },
-        [HomeItem.PLAYLISTS]: {
-            enableRefresh: true,
-            title: t('page.home.playlists'),
-        },
-        [HomeItem.RANDOM]: {
-            enableRefresh: true,
-            itemType: LibraryItem.ALBUM,
-            sortBy: AlbumListSort.RANDOM,
-            sortOrder: SortOrder.ASC,
-            title: t('page.home.explore'),
-        },
-        [HomeItem.RECENTLY_ADDED]: {
-            enableRefresh: true,
-            itemType: LibraryItem.ALBUM,
-            sortBy: AlbumListSort.RECENTLY_ADDED,
-            sortOrder: SortOrder.DESC,
-            title: t('page.home.newlyAdded'),
-        },
-        [HomeItem.RECENTLY_PLAYED]: {
-            enableRefresh: true,
-            itemType: isJellyfin ? LibraryItem.SONG : LibraryItem.ALBUM,
-            sortBy: isJellyfin ? SongListSort.RECENTLY_PLAYED : AlbumListSort.RECENTLY_PLAYED,
-            sortOrder: SortOrder.DESC,
-            title: t('page.home.recentlyPlayed'),
-        },
-        [HomeItem.RECENTLY_RELEASED]: {
-            enableRefresh: true,
-            itemType: LibraryItem.ALBUM,
-            sortBy: AlbumListSort.RELEASE_DATE,
-            sortOrder: SortOrder.DESC,
-            title: t('page.home.recentlyReleased'),
-        },
-    };
-
-    const sortedItems = homeItems.filter((item) => !item.disabled);
-
-    const sortedCarousel = sortedItems
-        .filter((item) => item.id !== HomeItem.GENRES && item.id !== HomeItem.PLAYLISTS)
-        .map((item) => ({
-            ...carousels[item.id],
-            uniqueId: item.id,
-        }));
-
-    return (
-        <AnimatedPage>
-            <NativeScrollArea
-                noHeader
-                ref={scrollAreaRef}
-            >
-                <LibraryContainer>
-                    <Stack
-                        gap="2xl"
-                        mb="5rem"
-                        pt={windowBarStyle === Platform.WEB ? '1.25rem' : '3rem'}
-                        px={{ base: '0.9rem', sm: '1.5rem' }}
-                        ref={containerQuery.ref}
-                    >
-                        <NazmoHomeTop />
-                        {homeFeature && homeFeatureStyle === HomeFeatureStyle.SINGLE && (
-                            <AlbumInfiniteSingleFeatureCarousel />
-                        )}
-                        {homeFeature && homeFeatureStyle === HomeFeatureStyle.MULTIPLE && (
-                            <AlbumInfiniteFeatureCarousel />
-                        )}
-                        {sortedItems.map((item) => {
-                            if (item.id === HomeItem.GENRES) {
-                                return <FeaturedGenres key="featured-genres" />;
-                            }
-
-                            if (item.id === HomeItem.PLAYLISTS) {
-                                return (
-                                    <PlaylistInfiniteCarousel
-                                        containerQuery={containerQuery}
-                                        enableRefresh={carousels[item.id].enableRefresh}
-                                        key="home-playlists"
-                                        title={t('page.home.playlists')}
-                                    />
-                                );
-                            }
-
-                            const carousel = sortedCarousel.find((c) => c.uniqueId === item.id);
-                            if (!carousel) {
-                                return null;
-                            }
-
-                            if (carousel.itemType === LibraryItem.ALBUM) {
-                                return (
-                                    <AlbumInfiniteCarousel
-                                        containerQuery={containerQuery}
-                                        enableRefresh={carousel.enableRefresh}
-                                        key={`carousel-${carousel.uniqueId}`}
-                                        queryKey={['home', 'album', carousel.uniqueId] as const}
-                                        rowCount={1}
-                                        sortBy={carousel.sortBy as AlbumListSort}
-                                        sortOrder={carousel.sortOrder}
-                                        title={carousel.title}
-                                    />
-                                );
-                            }
-
-                            if (carousel.itemType === LibraryItem.SONG) {
-                                return (
-                                    <SongInfiniteCarousel
-                                        containerQuery={containerQuery}
-                                        enableRefresh={carousel.enableRefresh}
-                                        key={`carousel-${carousel.uniqueId}`}
-                                        queryKey={['home', 'song', carousel.uniqueId] as const}
-                                        rowCount={1}
-                                        sortBy={carousel.sortBy as SongListSort}
-                                        sortOrder={carousel.sortOrder}
-                                        title={carousel.title}
-                                    />
-                                );
-                            }
-
-                            return null;
-                        })}
-                        <AurralForYou />
-                    </Stack>
-                </LibraryContainer>
-            </NativeScrollArea>
-        </AnimatedPage>
-    );
-};
+const HomeRoute = () => (
+    <AnimatedPage>
+        <NativeScrollArea noHeader>
+            <LibraryContainer>
+                <Stack gap="xl" mb="4rem" pt="1.25rem" px={{ base: '0.9rem', sm: '1.5rem' }}>
+                    <NazmoHome />
+                </Stack>
+            </LibraryContainer>
+        </NativeScrollArea>
+    </AnimatedPage>
+);
 
 const HomeRouteWithBoundary = () => {
     return (

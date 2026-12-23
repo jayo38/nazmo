@@ -199,19 +199,16 @@ export const AurralForYou = () => {
         queryKey: ['aurral', session?.username, 'para-ti'],
         staleTime: 10 * 60_000,
     });
-    if (!available) return null;
+    if (!available || !session) return null;
     return (
         <section>
             <div className={styles.header} style={{ marginBottom: 12 }}>
                 <h2 className={styles.section}>Playlists que te podrían gustar</h2>
                 <div className={styles.grow} />
-                {session && (
-                    <Link className={styles.chip} to={NAZMO_ROUTES.REQUESTS}>
-                        Solicitudes
-                    </Link>
-                )}
+                <Link className={styles.chip} to={NAZMO_ROUTES.REQUESTS}>
+                    Solicitudes
+                </Link>
             </div>
-            {!session && <AurralLogin />}
             <div className={styles.railCards}>
                 {data?.map((playlist) => (
                     <button

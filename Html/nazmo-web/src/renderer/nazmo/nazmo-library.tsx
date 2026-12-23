@@ -1,7 +1,8 @@
 import type { MouseEvent } from 'react';
 
+import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { generatePath, Link, useNavigate } from 'react-router';
+import { generatePath, useNavigate } from 'react-router';
 
 import { useNazmoPlaylists } from './nazmo-recents';
 import { countLabel, ItemCover, LikedCover, RoundButton, Row, SearchField } from './nazmo-ui';
@@ -11,18 +12,11 @@ import { ContextMenuController } from '/@/renderer/features/context-menu/context
 import { openCreatePlaylistModal } from '/@/renderer/features/playlists/components/create-playlist-form';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
+import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
-import { LibraryItem, Playlist } from '/@/shared/types/domain-types';
-
-const SHORTCUTS = [
-    { label: 'Álbumes', to: AppRoute.LIBRARY_ALBUMS },
-    { label: 'Artistas', to: AppRoute.LIBRARY_ALBUM_ARTISTS },
-    { label: 'Canciones', to: AppRoute.LIBRARY_SONGS },
-    { label: 'Géneros', to: AppRoute.LIBRARY_GENRES },
-    { label: 'Carpetas', to: AppRoute.LIBRARY_FOLDERS },
-    { label: 'Radio', to: AppRoute.RADIO },
-];
+import { Icon } from '/@/shared/components/icon/icon';
+import { LibraryItem, Playlist, SongListSort, SortOrder } from '/@/shared/types/domain-types';
 
 export const openPlaylistMenu = (event: MouseEvent<HTMLElement>, playlist: Playlist) => {
     event.preventDefault();
@@ -32,12 +26,29 @@ export const openPlaylistMenu = (event: MouseEvent<HTMLElement>, playlist: Playl
     });
 };
 
+const listLabel = (count: null | number | undefined) =>
+    ['Lista', countLabel(count)].filter(Boolean).join(' • ');
+
 const Library = () => {
     const navigate = useNavigate();
     const server = useCurrentServer();
     const [query, setQuery] = useState('');
     const [byName, setByName] = useState(() => localStorage.getItem('nazmo_orden') === 'nombre');
-    const { isError, isFetching, isLoading, library, pin, refetch } = useNazmoPlaylists();
+    const { isError, isFetching, isLoading, library, pin, pinned, refetch } = useNazmoPlaylists();
+
+    const liked = useQuery(
+        songsQueries.list({
+            options: { enabled: Boolean(server?.id) },
+            query: {
+                favorite: true,
+                limit: 1,
+                sortBy: SongListSort.FAVORITED,
+                sortOrder: SortOrder.DESC,
+                startIndex: 0,
+            },
+            serverId: server?.id || '',
+        }),
+    );
 
     const playlists = useMemo(() => {
         const text = query.trim().toLocaleLowerCase();
@@ -64,43 +75,33 @@ const Library = () => {
                     onClick={() => refetch()}
                 />
                 <RoundButton
-                    icon="add"
+                    icon="playlistAdd"
                     label="Crear playlist"
                     onClick={(event) => openCreatePlaylistModal(server ?? undefined, event)}
                 />
-            </div>
-            <div className={styles.chips}>
-                {SHORTCUTS.map((item) => (
-                    <Link className={styles.chip} key={item.to} to={item.to}>
-                        {item.label}
-                    </Link>
-                ))}
+                <span className={styles.toggle} data-active={byName}>
+                    <RoundButton icon="sortAsc" label="Por nombre" onClick={() => order(true)} />
+                </span>
+                <span className={styles.toggle} data-active={!byName}>
+                    <RoundButton
+                        icon="duration"
+                        label="Por uso reciente"
+                        onClick={() => order(false)}
+                    />
+                </span>
             </div>
             <SearchField onChange={setQuery} placeholder="Buscar en Tu biblioteca" value={query} />
-            <div className={styles.chips}>
-                <button
-                    className={styles.chip}
-                    data-active={!byName}
-                    onClick={() => order(false)}
-                    type="button"
-                >
-                    Recientes
-                </button>
-                <button
-                    className={styles.chip}
-                    data-active={byName}
-                    onClick={() => order(true)}
-                    type="button"
-                >
-                    A-Z
-                </button>
-            </div>
             <div>
                 {!query && (
                     <Row
                         cover={<LikedCover size={64} />}
                         onClick={() => navigate(AppRoute.FAVORITES)}
-                        subtitle="Lista"
+                        subtitle={
+                            <>
+                                <Icon className={styles.pin} icon="pin" />
+                                {listLabel(liked.data?.totalRecordCount)}
+                            </>
+                        }
                         title="Canciones que te gustan"
                     />
                 )}
@@ -123,7 +124,12 @@ const Library = () => {
                             )
                         }
                         onContextMenu={(event) => openPlaylistMenu(event, playlist)}
-                        subtitle={['Lista', countLabel(playlist.songCount)].filter(Boolean).join(' • ')}
+                        subtitle={
+                            <>
+                                {pinned(playlist) && <Icon className={styles.pin} icon="pin" />}
+                                {listLabel(playlist.songCount)}
+                            </>
+                        }
                         title={playlist.name}
                         trailing={
                             <RoundButton

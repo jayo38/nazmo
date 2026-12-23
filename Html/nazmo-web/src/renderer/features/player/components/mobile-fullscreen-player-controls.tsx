@@ -44,6 +44,7 @@ export const MobileFullscreenPlayerControls = memo(
                     variant="tertiary"
                 />
                 <PlayerButton
+                    aria-label="Anterior"
                     icon={<Icon fill="default" icon="mediaPrevious" size="xl" />}
                     onClick={(e) => mediaPrevious(e.altKey)}
                     tooltip={{
@@ -53,6 +54,7 @@ export const MobileFullscreenPlayerControls = memo(
                     variant="secondary"
                 />
                 <MainPlayButton
+                    aria-label={status === PlayerStatus.PLAYING ? 'Pausa' : 'Reproducir'}
                     disabled={currentSongId === undefined}
                     isPaused={status !== PlayerStatus.PLAYING}
                     onClick={mediaTogglePlayPause}
@@ -62,6 +64,7 @@ export const MobileFullscreenPlayerControls = memo(
                     }}
                 />
                 <PlayerButton
+                    aria-label="Siguiente"
                     icon={<Icon fill="default" icon="mediaNext" size="xl" />}
                     onClick={(e) => mediaNext(e.altKey)}
                     tooltip={{

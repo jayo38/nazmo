@@ -78,7 +78,7 @@ export const Row = ({
     cover: ReactNode;
     onClick?: () => void;
     onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void;
-    subtitle?: string;
+    subtitle?: ReactNode;
     title: string;
     trailing?: ReactNode;
 }) => (

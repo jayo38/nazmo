@@ -61,9 +61,12 @@ const orden = (page) =>
         .allInnerTexts()
         .then((t) => t.map((x) => x.trim()).filter((x) => NOMBRES.includes(x)).join(' > '));
 
+// Canciones ya escuchadas, para las secciones de Inicio.
+for (const c of canciones.slice(0, 4)) await rest(`scrobble?id=${c.id}&submission=true`);
+
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-const nueva = async (viewport) => {
-    const page = await (await browser.newContext({ viewport })).newPage();
+const nueva = async (viewport, hasTouch = false) => {
+    const page = await (await browser.newContext({ hasTouch, viewport })).newPage();
     page.setDefaultTimeout(20000);
     page.on('pageerror', (e) => fallos.push(`error de página: ${e.message}`));
     page.on('console', (m) => m.type() === 'error' && console.log('consola:', m.text().slice(0, 250)));
@@ -89,19 +92,44 @@ const ir = (page, ruta) => page.goto(`${WEB}#${ruta}`);
 const exige = (ok, texto) => {
     if (!ok) throw new Error(texto);
 };
-const entrar = async (page) => {
+const entrar = async (page, conAurral) => {
     await page.goto(WEB);
-    await page.locator('input[type=password]').waitFor();
+    await page.getByLabel('Usuario de Aurral').waitFor();
+    await page.waitForTimeout(600);
+    await foto(page, conAurral ? '00-entrar' : '19-movil-entrar');
     await page.locator('form input').first().fill('admin');
-    await page.locator('input[type=password]').fill(CLAVE);
+    await page.locator('input[type=password]').first().fill(CLAVE);
+    if (conAurral) {
+        await page.getByLabel('Usuario de Aurral').fill('prueba');
+        await page.locator('input[type=password]').nth(1).fill(CLAVE);
+    }
     await page.locator('button[type=submit]').click();
-    await page.getByRole('heading', { name: 'Inicio' }).waitFor();
+    await page.getByRole('heading', { exact: true, name: 'Inicio' }).waitFor();
     await page.getByText('Para correr').first().waitFor();
+};
+const repro = (page) => page.locator('#nazmo-reproductor');
+const cola = (page) => page.getByRole('region', { name: 'Cola' });
+// Deslizar con el dedo de verdad (eventos táctiles).
+const deslizar = async (page, fila, dx) => {
+    const { height, width, x, y } = await fila.boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    const punto = (px) => [{ x: px, y: y + height / 2 }];
+    const x0 = x + width / 2;
+    await cdp.send('Input.dispatchTouchEvent', { touchPoints: punto(x0), type: 'touchStart' });
+    for (let i = 1; i <= 8; i++) {
+        await cdp.send('Input.dispatchTouchEvent', {
+            touchPoints: punto(x0 + (dx * i) / 8),
+            type: 'touchMove',
+        });
+        await page.waitForTimeout(20);
+    }
+    if (dx > 0) await foto(page, 'deslizando');
+    await cdp.send('Input.dispatchTouchEvent', { touchPoints: [], type: 'touchEnd' });
 };
 
 const pc = await nueva({ height: 800, width: 1360 });
 await paso(pc, '01-inicio', async () => {
-    await entrar(pc);
+    await entrar(pc, true);
     exige((await pc.title()) === 'Nazmo', `título ${await pc.title()}`);
     const verde = await pc.evaluate(() =>
         getComputedStyle(document.documentElement).getPropertyValue('--theme-colors-primary'),
@@ -116,6 +144,20 @@ await paso(pc, '01b-recientes-de-la-app', async () => {
     const gustan = await pc.locator('main button', { hasText: 'Canciones que te gustan' }).count();
     exige(gustan === 1, `«Canciones que te gustan» sale ${gustan} veces`);
 });
+await paso(pc, '01c-inicio-canciones', async () => {
+    await pc.getByRole('heading', { name: 'Mixes para ti' }).waitFor();
+    const titulos = await pc.locator('main h2').allInnerTexts();
+    console.log('secciones:', titulos.join(' > '));
+    exige(titulos[0] === 'Reproducido recientemente', `primera sección: ${titulos[0]}`);
+    exige(!(await repro(pc).count()), 'sale el reproductor sin haber puesto nada');
+    const tarjeta = pc.locator('main section').first().getByRole('button', { name: /^Cancion/ }).first();
+    const nombre = await tarjeta.getAttribute('aria-label');
+    await tarjeta.click();
+    await pc.waitForFunction((n) => document.title.includes(n), nombre);
+    exige(new URL(pc.url()).hash === '#/', 'pulsar una canción cambia de página');
+    const caja = await repro(pc).boundingBox();
+    exige(caja.x > 850 && caja.y < 5 && caja.height > 790, `reproductor en ${JSON.stringify(caja)}`);
+});
 await paso(pc, '02-biblioteca', async () => {
     await pc.locator('#left-sidebar').getByRole('link', { name: 'Biblioteca' }).click();
     await pc.getByText('Lista • 5 canciones').first().waitFor();
@@ -126,7 +168,7 @@ await paso(pc, '02-biblioteca', async () => {
 await paso(pc, '03-playlist', async () => {
     await pc.getByText('Domingo').first().click();
     await pc.getByText('Cancion 1').first().waitFor();
-    await pc.getByText('5 canciones').waitFor();
+    await pc.getByText('5 canciones', { exact: true }).waitFor();
     await pc.locator('main').getByRole('button', { name: 'Reproducir' }).click();
     await pc.waitForFunction(() => document.title.includes('Cancion'));
 });
@@ -137,6 +179,34 @@ await paso(pc, '03a-recientes-en-navidrome', async () => {
         exige(texto.split('|').includes(parte), `se ha perdido ${parte}`);
     exige(hora(texto, ids['Viaje largo']) > 0, 'se ha perdido el uso de la app');
     exige((await listas()).filter((p) => p.name === DATOS).length === 1, 'datos duplicados');
+});
+await paso(pc, '03d-cola', async () => {
+    await repro(pc).getByRole('button', { exact: true, name: 'Cola' }).click();
+    const filas = cola(pc).locator('div[role=button]');
+    await filas.first().waitFor();
+    exige((await filas.count()) === 4, `la cola tiene ${await filas.count()} canciones`);
+    const nombre = await filas.nth(1).getAttribute('aria-label');
+    await filas.nth(1).click();
+    await pc.waitForFunction((n) => document.title.includes(n), nombre);
+    exige((await filas.count()) === 2, 'al saltar, la cola no avanza');
+});
+await paso(pc, '03e-cola-atras', async () => {
+    await pc.getByRole('tab', { name: 'ATRÁS' }).click();
+    exige((await cola(pc).locator('div[role=button]').count()) === 2, 'el historial no cuadra');
+    await pc.getByRole('tab', { name: 'SONORO' }).click();
+    await pc.waitForTimeout(1500);
+    await repro(pc).getByRole('button', { exact: true, name: 'Cola' }).click();
+    await cola(pc).waitFor({ state: 'detached' });
+});
+await paso(pc, '03f-letra-y-volumen', async () => {
+    await repro(pc).getByRole('button', { exact: true, name: 'Letra' }).click();
+    await repro(pc).getByRole('button', { name: 'Ajustar volumen' }).click();
+    await repro(pc).getByRole('slider', { name: 'Volumen' }).fill('40');
+    await repro(pc).getByText('40', { exact: true }).waitFor();
+    await foto(pc, '03g-volumen');
+    await repro(pc).getByRole('slider', { name: 'Volumen' }).fill('100');
+    await repro(pc).getByRole('button', { exact: true, name: 'Letra' }).click();
+    await pc.locator('main h1').first().click();
 });
 await paso(pc, '03b-playlist-menu', async () => {
     await pc.locator('main').getByRole('button', { exact: true, name: 'Más opciones' }).nth(1).click();
@@ -159,7 +229,7 @@ await paso(pc, '05-cola-inteligente', async () => {
     // Solo se puso una canción: si «siguiente» trae otra, la cola inteligente la añadió.
     await pc.waitForTimeout(4000);
     const antes = await pc.title();
-    await pc.getByRole('button', { name: 'Siguiente' }).first().click({ timeout: 5000 });
+    await repro(pc).getByRole('button', { exact: true, name: 'Siguiente' }).click({ timeout: 5000 });
     await pc.waitForFunction((t) => document.title !== t && document.title.includes('Cancion'), antes);
 });
 await paso(pc, '05b-recientes-al-dia', async () => {
@@ -179,9 +249,7 @@ await paso(pc, '05b-recientes-al-dia', async () => {
 });
 await paso(pc, '06-aurral-inicio', async () => {
     await pc.locator('#left-sidebar').getByRole('link', { name: 'Inicio' }).click();
-    await pc.getByPlaceholder('Usuario de Aurral').fill('prueba');
-    await pc.getByPlaceholder('Contraseña de Aurral').fill(CLAVE);
-    await pc.getByRole('button', { name: 'Conectar' }).click();
+    exige(!(await pc.getByPlaceholder('Usuario de Aurral').count()), 'Inicio pide el usuario de Aurral');
     await pc.getByText('Nuevo para ti').scrollIntoViewIfNeeded();
     await pc.getByText('Mix diario 1').waitFor();
 });
@@ -210,7 +278,7 @@ await paso(pc, '09-solicitudes', async () => {
 });
 await paso(pc, '10-album', async () => {
     await ir(pc, '/library/albums');
-    await pc.getByText('Primer disco').first().click();
+    await pc.locator('main').getByText('Primer disco').first().click();
     await pc.getByText('Cancion 3').first().waitFor();
     await pc.getByText('3 canciones').waitFor();
     await pc.locator('main').getByRole('button', { exact: true, name: 'Reproducir' }).click();
@@ -238,11 +306,18 @@ await paso(pc, '12b-artista-me-gusta', async () => {
 });
 await paso(pc, '13a-ajustes', async () => {
     await ir(pc, '/settings');
-    await pc.getByText('Fundido entre canciones', { exact: true }).waitFor();
+    await pc.getByRole('heading', { name: 'Configuración' }).waitFor();
+    await foto(pc, '13b-configuracion');
+    await pc.getByPlaceholder('Buscar en ajustes').fill('cola int');
+    await pc.locator('main').getByText('Radio y mixes').click();
+    await pc.getByText('Cola inteligente', { exact: true }).waitFor();
+    await foto(pc, '13c-radio-y-mixes');
+    await ir(pc, '/settings?p=sonido');
+    await pc.getByText('Fundidos', { exact: true }).waitFor();
     await pc.getByRole('button', { exact: true, name: '192' }).click();
     await pc.getByRole('button', { exact: true, name: '192' }).and(pc.locator('[data-active=true]')).waitFor();
     const pedido = pc.waitForRequest((r) => /stream|transcod/i.test(r.url()) && /192/.test(r.url() + (r.postData() ?? '')));
-    await pc.getByRole('button', { name: 'Siguiente' }).first().click();
+    await repro(pc).getByRole('button', { exact: true, name: 'Siguiente' }).click();
     await pedido;
     await pc.getByRole('button', { exact: true, name: 'Original' }).click();
 });
@@ -253,7 +328,8 @@ await paso(pc, '13-ajustes', async () => {
 });
 await paso(pc, '14-pantalla-completa', async () => {
     await ir(pc, '/');
-    await pc.locator('.media-player [role=button]').first().click();
+    await repro(pc).getByRole('button', { name: 'Pantalla completa' }).click();
+    exige((await repro(pc).boundingBox()).width > 1350, 'no ocupa toda la pantalla');
     await pc.waitForTimeout(1500);
 });
 
@@ -274,7 +350,7 @@ await paso(pc, '17-acerca', async () => {
     await pc.getByText(/Feishin/).first().waitFor();
 });
 
-const movil = await nueva({ height: 812, width: 390 });
+const movil = await nueva({ height: 812, width: 390 }, true);
 await paso(movil, '20-movil-inicio', () => entrar(movil));
 await paso(movil, '21-movil-buscar', async () => {
     await movil.locator('#nazmo-bottom-bar').getByRole('link', { name: 'Buscar' }).click();
@@ -298,18 +374,36 @@ await paso(movil, '23b-movil-datos-nuevos', async () => {
     const datos = (await listas()).filter((p) => p.name === DATOS);
     exige(datos.length === 1 && !datos[0].public, 'datos duplicados o públicos');
 });
+await paso(movil, '23c-movil-deslizar', async () => {
+    await deslizar(movil, movil.locator('main div[role=button]', { hasText: 'Cancion 1' }).nth(1), 110);
+    await movil.getByText('Añadida a la cola: Cancion 1').waitFor();
+});
 await paso(movil, '24-movil-reproductor', async () => {
     await movil.locator('.media-player [role=button]').first().click();
+    await repro(movil).getByRole('button', { exact: true, name: 'Cola' }).waitFor();
     await movil.waitForTimeout(1500);
 });
 
 await paso(movil, '25-movil-cola', async () => {
-    await movil.locator('button:has(svg)').nth(-3).click();
-    await movil.waitForTimeout(800);
+    await repro(movil).getByRole('button', { exact: true, name: 'Cola' }).click();
+    const filas = cola(movil).locator('div[role=button]');
+    await filas.first().waitFor();
+    await movil.waitForTimeout(500);
+    const antes = await filas.count();
+    exige(antes === 5, `hay ${antes} en la cola, con la añadida deberían ser 5`);
+    await foto(movil, '25a-movil-cola');
+    await deslizar(movil, filas.first(), -110);
+    await hasta(async () => (await filas.count()) === antes - 1, 'deslizar no quita de la cola');
+});
+await paso(movil, '25b-movil-letra', async () => {
+    await movil.getByRole('button', { name: 'Cerrar la cola' }).click();
+    await cola(movil).waitFor({ state: 'detached' });
+    await movil.getByRole('heading', { name: 'Letra' }).scrollIntoViewIfNeeded();
 });
 
 await paso(movil, '26-movil-album', async () => {
     await movil.goto(WEB);
+    await ir(movil, '/library/albums');
     await movil.getByText('Primer disco').first().click();
     await movil.getByText('Cancion 3').first().waitFor();
 });
@@ -320,6 +414,13 @@ await paso(movil, '27-movil-artista', async () => {
 });
 await paso(movil, '28-movil-ajustes', async () => {
     await movil.locator('#nazmo-bottom-bar').getByRole('link', { name: 'Ajustes' }).click();
+    await movil.getByRole('heading', { name: 'Configuración' }).waitFor();
+    await foto(movil, '28a-movil-configuracion');
+    await movil.locator('main').getByText('Fuente', { exact: true }).click();
+    await movil.getByPlaceholder('Usuario de Aurral').fill('prueba');
+    await movil.getByPlaceholder('Contraseña de Aurral').fill(CLAVE);
+    await movil.getByRole('button', { exact: true, name: 'Conectar' }).click();
+    await movil.getByText('Conectado como prueba').waitFor();
     await movil.getByText('Cerrar sesión').waitFor();
 });
 await paso(movil, '29-cerrar-sesion', async () => {

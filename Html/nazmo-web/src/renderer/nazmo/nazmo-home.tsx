@@ -1,59 +1,274 @@
+import type { MouseEvent, ReactNode } from 'react';
+
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useRef } from 'react';
 import { generatePath, Link, useNavigate } from 'react-router';
 
+import { AurralForYou } from './aurral-ui';
 import { openPlaylistMenu } from './nazmo-library';
+import { fetchSimilar, useStartMix } from './nazmo-radio';
 import { useNazmoPlaylists } from './nazmo-recents';
-import { ItemCover, LikedCover } from './nazmo-ui';
+import { ItemCover, LikedCover, RoundButton } from './nazmo-ui';
 import styles from './nazmo.module.css';
 
+import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
+import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
+import { useIsMobile } from '/@/renderer/hooks/use-is-mobile';
 import { AppRoute } from '/@/renderer/router/routes';
-import { LibraryItem } from '/@/shared/types/domain-types';
+import { useCurrentServerId } from '/@/renderer/store';
+import { LibraryItem, Song, SongListSort, SortOrder } from '/@/shared/types/domain-types';
+import { Play } from '/@/shared/types/types';
 
-/** Arriba de Inicio, como en la app: título, «Recientes» y la rejilla de playlists. */
-export const NazmoHomeTop = () => {
+const KEY = 'nazmo-inicio';
+
+const Recents = () => {
     const navigate = useNavigate();
-    const recent = useNazmoPlaylists().recent.slice(0, 7);
+    const { likedAt, recent, usedAt } = useNazmoPlaylists();
+    const cards = recent.map((playlist) => ({
+        at: usedAt(playlist),
+        card: (
+            <button
+                className={styles.recentCard}
+                key={playlist.id}
+                onClick={() =>
+                    navigate(
+                        generatePath(AppRoute.PLAYLISTS_DETAIL_SONGS, { playlistId: playlist.id }),
+                    )
+                }
+                onContextMenu={(event) => openPlaylistMenu(event, playlist)}
+                type="button"
+            >
+                <ItemCover
+                    id={playlist.imageId}
+                    itemType={LibraryItem.PLAYLIST}
+                    serverId={playlist._serverId}
+                    size={56}
+                />
+                <span>{playlist.name}</span>
+            </button>
+        ),
+    }));
+    // «Canciones que te gustan» va por orden de uso, como las demás.
+    cards.push({
+        at: likedAt,
+        card: (
+            <button
+                className={styles.recentCard}
+                key="me-gusta"
+                onClick={() => navigate(AppRoute.FAVORITES)}
+                type="button"
+            >
+                <LikedCover size={56} />
+                <span>Canciones que te gustan</span>
+            </button>
+        ),
+    });
+    cards.sort((a, b) => b.at - a.at);
+    return <div className={styles.recentGrid}>{cards.slice(0, 8).map(({ card }) => card)}</div>;
+};
 
+const Carousel = ({ children, title }: { children: ReactNode; title: string }) => {
+    const railRef = useRef<HTMLDivElement>(null);
+    const isMobile = useIsMobile();
+    const move = (side: number) =>
+        railRef.current?.scrollBy({
+            behavior: 'smooth',
+            left: side * railRef.current.clientWidth * 0.8,
+        });
     return (
-        <div>
-            <div className={styles.header} style={{ marginBottom: 16 }}>
-                <h1 className={styles.title}>Inicio</h1>
-                <Link className={styles.chip} to={AppRoute.PLAYLISTS}>
-                    Recientes
-                </Link>
+        <section>
+            <div className={styles.carouselHead}>
+                <h2 className={styles.section}>{title}</h2>
+                <div className={styles.grow} />
+                {!isMobile && (
+                    <>
+                        <RoundButton icon="arrowLeftS" label="Anteriores" onClick={() => move(-1)} />
+                        <RoundButton icon="arrowRightS" label="Siguientes" onClick={() => move(1)} />
+                    </>
+                )}
             </div>
-            <div className={styles.recentGrid}>
-                <button
-                    className={styles.recentCard}
-                    onClick={() => navigate(AppRoute.FAVORITES)}
-                    type="button"
-                >
-                    <LikedCover size={56} />
-                    <span>Canciones que te gustan</span>
-                </button>
-                {recent.map((playlist) => (
-                    <button
-                        className={styles.recentCard}
-                        key={playlist.id}
-                        onClick={() =>
-                            navigate(
-                                generatePath(AppRoute.PLAYLISTS_DETAIL_SONGS, {
-                                    playlistId: playlist.id,
-                                }),
-                            )
-                        }
-                        onContextMenu={(event) => openPlaylistMenu(event, playlist)}
-                        type="button"
-                    >
-                        <ItemCover
-                            id={playlist.imageId}
-                            itemType={LibraryItem.PLAYLIST}
-                            serverId={playlist._serverId}
-                            size={56}
-                        />
-                        <span>{playlist.name}</span>
-                    </button>
-                ))}
+            <div className={styles.railCards} ref={railRef}>
+                {children}
+            </div>
+        </section>
+    );
+};
+
+const SongCard = ({
+    name,
+    onPlay,
+    size = 128,
+    song,
+    subtitle,
+}: {
+    name?: string;
+    onPlay: () => void;
+    size?: number;
+    song: Song;
+    subtitle?: string;
+}) => {
+    const menu = (event: MouseEvent<HTMLElement>) => {
+        event.preventDefault();
+        ContextMenuController.call({
+            cmd: { items: [song], type: LibraryItem.SONG },
+            event: event as MouseEvent<HTMLDivElement>,
+        });
+    };
+    return (
+        <div className={styles.songCard}>
+            <button
+                aria-label={name ?? song.name}
+                className={styles.card}
+                onClick={onPlay}
+                onContextMenu={menu}
+                style={{ width: size }}
+                type="button"
+            >
+                <ItemCover
+                    id={song.imageId}
+                    itemType={LibraryItem.SONG}
+                    serverId={song._serverId}
+                    size="100%"
+                />
+                <div className={styles.cardTitle}>{name ?? song.name}</div>
+                <div className={styles.cardSub}>
+                    {subtitle ?? [song.artistName, song.album].filter(Boolean).join(' - ')}
+                </div>
+            </button>
+            <div>
+                <RoundButton icon="ellipsisVertical" label="Más opciones" onClick={menu} />
             </div>
         </div>
+    );
+};
+
+const Songs = ({ songs, title }: { songs: Song[]; title: string }) => {
+    const player = usePlayer();
+    if (songs.length === 0) return null;
+    return (
+        <Carousel title={title}>
+            {songs.map((song) => (
+                <SongCard
+                    key={song.id}
+                    onPlay={() => player.addToQueueByData(songs, Play.NOW, song.id)}
+                    song={song}
+                />
+            ))}
+        </Carousel>
+    );
+};
+
+/** Inicio con las secciones de la app y en su mismo orden. */
+export const NazmoHome = () => {
+    const queryClient = useQueryClient();
+    const serverId = useCurrentServerId();
+    const startMix = useStartMix();
+    const { refetch } = useNazmoPlaylists();
+    const busy = useIsFetching({ queryKey: [KEY] }) > 0;
+
+    const { data: played = [] } = useQuery({
+        enabled: Boolean(serverId),
+        queryFn: async () => {
+            const list = await queryClient.fetchQuery(
+                songsQueries.list({
+                    query: {
+                        limit: 30,
+                        sortBy: SongListSort.RECENTLY_PLAYED,
+                        sortOrder: SortOrder.DESC,
+                        startIndex: 0,
+                    },
+                    serverId,
+                }),
+            );
+            return (list?.items ?? []).filter((song) => song.playCount > 0);
+        },
+        queryKey: [KEY, serverId, 'escuchado'],
+        refetchInterval: 60_000,
+        refetchOnMount: 'always',
+    });
+    const last = played[0];
+    const { data: similar = [] } = useQuery({
+        enabled: Boolean(last),
+        queryFn: () => fetchSimilar(queryClient, last),
+        queryKey: [KEY, serverId, 'parecido', last?.id],
+        staleTime: 10 * 60_000,
+    });
+
+    const mixes = useMemo(() => {
+        const seen = new Set<string>();
+        return played
+            .filter((song) => !seen.has(song.artistName) && Boolean(seen.add(song.artistName)))
+            .slice(0, 8);
+    }, [played]);
+
+    const genre = useMemo(() => {
+        const count = new Map<string, { id: string; name: string; times: number }>();
+        for (const { id, name } of played.flatMap((song) => song.genres ?? []))
+            count.set(id, { id, name, times: (count.get(id)?.times ?? 0) + 1 });
+        return [...count.values()].sort((a, b) => b.times - a.times)[0];
+    }, [played]);
+    const { data: ofGenre = [] } = useQuery({
+        enabled: Boolean(genre),
+        queryFn: async () => {
+            const list = await queryClient.fetchQuery(
+                songsQueries.list({
+                    query: {
+                        genreIds: [genre.id],
+                        limit: 20,
+                        sortBy: SongListSort.RANDOM,
+                        sortOrder: SortOrder.ASC,
+                        startIndex: 0,
+                    },
+                    serverId,
+                }),
+            );
+            return list?.items ?? [];
+        },
+        queryKey: [KEY, serverId, 'genero', genre?.id],
+        staleTime: 10 * 60_000,
+    });
+
+    return (
+        <>
+            <div>
+                <div className={styles.header} style={{ marginBottom: 16 }}>
+                    <h1 className={styles.title}>Inicio</h1>
+                    <Link className={styles.chip} to={AppRoute.PLAYLISTS}>
+                        Recientes
+                    </Link>
+                    <div className={styles.grow} />
+                    <RoundButton
+                        disabled={busy}
+                        icon="refresh"
+                        label="Actualizar"
+                        onClick={() => {
+                            refetch();
+                            queryClient.invalidateQueries({ queryKey: [KEY] });
+                            queryClient.invalidateQueries({ queryKey: ['aurral'] });
+                        }}
+                    />
+                </div>
+                <Recents />
+            </div>
+            <Songs songs={played.slice(0, 20)} title="Reproducido recientemente" />
+            <Songs songs={similar.slice(0, 20)} title="Más como lo que escuchas" />
+            {mixes.length > 0 && (
+                <Carousel title="Mixes para ti">
+                    {mixes.map((song) => (
+                        <SongCard
+                            key={song.id}
+                            name={`Mix de ${song.artistName}`}
+                            onPlay={() => startMix(song)}
+                            size={200}
+                            song={song}
+                            subtitle={`Empieza con ${song.name}`}
+                        />
+                    ))}
+                </Carousel>
+            )}
+            {genre && <Songs songs={ofGenre} title={`Más de ${genre.name}`} />}
+            <AurralForYou />
+        </>
     );
 };

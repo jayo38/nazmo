@@ -232,8 +232,8 @@ export const useAppStore = createWithEqualityFn<AppSlice>()(
                 isReorderingQueue: false,
                 latestVersion: null,
                 pageSidebar: {
-                    album: true,
-                    song: true,
+                    album: false,
+                    song: false,
                 },
                 platform: Platform.WINDOWS,
                 privateMode: false,
@@ -268,6 +268,9 @@ export const useAppStore = createWithEqualityFn<AppSlice>()(
                     state.sidebar.rightHeight = '320px';
                 }
 
+                // Nazmo: con el reproductor a la derecha, los filtros empiezan cerrados.
+                if (version <= 5) state.pageSidebar = { album: false, song: false };
+
                 return state;
             },
             name: 'store_app',
@@ -276,7 +279,7 @@ export const useAppStore = createWithEqualityFn<AppSlice>()(
                 const { globalExpanded: _, latestVersion: __, ...rest } = state;
                 return rest;
             },
-            version: 5,
+            version: 6,
         },
     ),
 );

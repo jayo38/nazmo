@@ -1,15 +1,19 @@
 import type { ReactNode } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
-import { useAurralAvailable, useAurralSession } from './aurral-api';
+import { logoutAurral, useAurralAvailable, useAurralSession } from './aurral-api';
+import { AurralLogin, normalize } from './aurral-ui';
 import { openNazmoAbout } from './nazmo-about';
-import { NAZMO_ROUTES } from './nazmo-ui';
+import { isSwipeEnabled, setSwipeEnabled } from './nazmo-swipe';
+import { NAZMO_ROUTES, RoundButton, SearchField } from './nazmo-ui';
 import styles from './nazmo.module.css';
 
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
+import { AppRoute } from '/@/renderer/router/routes';
 import {
     useAuthStoreActions,
     useCurrentServer,
@@ -25,6 +29,8 @@ import { AppIcon, Icon } from '/@/shared/components/icon/icon';
 import { Switch } from '/@/shared/components/switch/switch';
 import { PlayerStyle } from '/@/shared/types/types';
 
+type IconName = keyof typeof AppIcon;
+
 const QUALITIES = [
     { bitrate: undefined, label: 'Original' },
     { bitrate: 320, label: '320' },
@@ -32,70 +38,193 @@ const QUALITIES = [
     { bitrate: 128, label: '128' },
 ];
 const FADES = [3, 5, 8, 12];
+const LOTS = [5, 10, 20, 40];
 
-const Setting = ({
+const LIBRARY = [
+    { icon: 'album', title: 'Álbumes', to: AppRoute.LIBRARY_ALBUMS },
+    { icon: 'artist', title: 'Artistas', to: AppRoute.LIBRARY_ALBUM_ARTISTS },
+    { icon: 'track', title: 'Canciones', to: AppRoute.LIBRARY_SONGS },
+    { icon: 'genre', title: 'Géneros', to: AppRoute.LIBRARY_GENRES },
+    { icon: 'folder', title: 'Carpetas', to: AppRoute.LIBRARY_FOLDERS },
+] as const;
+
+const Entry = ({
     children,
+    color,
     icon,
     onClick,
     subtitle,
     title,
 }: {
     children?: ReactNode;
-    icon: keyof typeof AppIcon;
+    color?: string;
+    icon?: IconName;
     onClick?: () => void;
     subtitle?: string;
     title: string;
 }) => {
     const content = (
         <>
-            <Icon icon={icon} />
+            {icon && (
+                <span className={styles.entryIcon} style={{ background: color ?? '#444' }}>
+                    <Icon icon={icon} />
+                </span>
+            )}
             <div className={styles.settingText}>
                 <div className={styles.rowTitle}>{title}</div>
                 {subtitle && <div className={styles.muted}>{subtitle}</div>}
             </div>
             {children}
+            {onClick && <Icon icon="arrowRightS" />}
         </>
     );
     return onClick ? (
-        <button className={styles.setting} data-click onClick={onClick} type="button">
+        <button className={styles.entry} data-click onClick={onClick} type="button">
             {content}
         </button>
     ) : (
-        <div className={styles.setting}>{content}</div>
+        <div className={styles.entry}>{content}</div>
     );
 };
 
-const Settings = () => {
-    const navigate = useNavigate();
+const Chips = <T,>({
+    active,
+    items,
+    onPick,
+}: {
+    active: T;
+    items: { label: string; value: T }[];
+    onPick: (value: T) => void;
+}) => (
+    <div className={styles.chips}>
+        {items.map((item) => (
+            <button
+                className={styles.chip}
+                data-active={active === item.value}
+                key={item.label}
+                onClick={() => onPick(item.value)}
+                type="button"
+            >
+                {item.label}
+            </button>
+        ))}
+    </div>
+);
+
+const Source = () => {
     const queryClient = useQueryClient();
     const server = useCurrentServer();
     const { logout } = useAuthStoreActions();
-    const { setSettings, setTranscodingConfig } = useSettingsStoreActions();
-    const autoDJ = useAutoDJSettings();
-    const { transcode } = usePlaybackSettings();
-    const { crossfadeDuration, transitionType } = usePlayerProperties();
-    const { clearQueue, setCrossfadeDuration, setTransitionType } = usePlayerActions();
+    const { clearQueue } = usePlayerActions();
     const aurral = useAurralAvailable();
-    const aurralSession = useAurralSession();
-    const fade = transitionType === PlayerStyle.CROSSFADE;
-    const bitrate = transcode.enabled ? transcode.bitrate : undefined;
+    const session = useAurralSession();
 
     const leave = async () => {
         clearQueue();
         await queryClient.cancelQueries();
+        logoutAurral();
         logout();
         setTimeout(() => queryClient.clear(), 0);
     };
 
     return (
-        <div className={styles.page}>
-            <div className={styles.header}>
-                <h1 className={styles.title}>Ajustes</h1>
+        <>
+            <div className={styles.globe}>
+                <Entry
+                    color="#4a90e2"
+                    icon="library"
+                    subtitle={server?.username ? `Conectado como ${server.username}` : undefined}
+                    title={server?.name || 'Navidrome'}
+                />
+                {aurral && (
+                    <Entry
+                        color="#26a69a"
+                        icon="download"
+                        subtitle={session ? `Conectado como ${session.username}` : 'Sin conectar'}
+                        title="Aurral"
+                    >
+                        {session && (
+                            <button className={styles.chip} onClick={logoutAurral} type="button">
+                                Desconectar
+                            </button>
+                        )}
+                    </Entry>
+                )}
             </div>
-            <h2 className={styles.section}>Reproducción</h2>
-            <Setting
-                icon="radio"
-                subtitle="Al acabar la cola, sigue con canciones parecidas"
+            {aurral && !session && <AurralLogin />}
+            <div className={styles.globe}>
+                <Entry color="#c62828" icon="signOut" onClick={leave} title="Cerrar sesión" />
+            </div>
+        </>
+    );
+};
+
+const Sound = () => {
+    const { setTranscodingConfig } = useSettingsStoreActions();
+    const { transcode } = usePlaybackSettings();
+    const { crossfadeDuration, transitionType } = usePlayerProperties();
+    const { setCrossfadeDuration, setTransitionType } = usePlayerActions();
+    const fade = transitionType === PlayerStyle.CROSSFADE;
+    return (
+        <>
+            <div className={styles.globe}>
+                <Entry
+                    subtitle="En kbps. Con menos calidad se gastan menos datos"
+                    title="Calidad"
+                />
+                <div className={styles.entry}>
+                    <Chips
+                        active={transcode.enabled ? transcode.bitrate : undefined}
+                        items={QUALITIES.map((q) => ({ label: q.label, value: q.bitrate }))}
+                        onPick={(bitrate) =>
+                            setTranscodingConfig({
+                                ...transcode,
+                                bitrate,
+                                enabled: bitrate !== undefined,
+                                format: bitrate === undefined ? undefined : 'mp3',
+                            })
+                        }
+                    />
+                </div>
+            </div>
+            <div className={styles.globe}>
+                <Entry
+                    subtitle="Mezcla el final de una canción con el principio de la otra"
+                    title="Fundidos"
+                >
+                    <Switch
+                        aria-label="Fundidos"
+                        checked={fade}
+                        onChange={(event) =>
+                            setTransitionType(
+                                event.currentTarget.checked
+                                    ? PlayerStyle.CROSSFADE
+                                    : PlayerStyle.GAPLESS,
+                            )
+                        }
+                    />
+                </Entry>
+                {fade && (
+                    <div className={styles.entry}>
+                        <Chips
+                            active={crossfadeDuration}
+                            items={FADES.map((s) => ({ label: `${s} s`, value: s }))}
+                            onPick={setCrossfadeDuration}
+                        />
+                    </div>
+                )}
+            </div>
+        </>
+    );
+};
+
+const Radio = () => {
+    const { setSettings } = useSettingsStoreActions();
+    const autoDJ = useAutoDJSettings();
+    return (
+        <div className={styles.globe}>
+            <Entry
+                subtitle="Al acabar una canción o una lista, la música sigue sola con canciones parecidas."
                 title="Cola inteligente"
             >
                 <Switch
@@ -105,92 +234,219 @@ const Settings = () => {
                         setSettings({ autoDJ: { enabled: event.currentTarget.checked } })
                     }
                 />
-            </Setting>
-            <Setting
-                icon="mediaShuffle"
-                subtitle="Mezcla el final de una con el principio de la otra"
-                title="Fundido entre canciones"
+            </Entry>
+            {autoDJ.enabled && (
+                <>
+                    <Entry title="Canciones que añade la cola inteligente" />
+                    <div className={styles.entry}>
+                        <Chips
+                            active={autoDJ.itemCount}
+                            items={LOTS.map((n) => ({ label: `${n}`, value: n }))}
+                            onPick={(itemCount) => setSettings({ autoDJ: { itemCount } })}
+                        />
+                    </div>
+                </>
+            )}
+        </div>
+    );
+};
+
+const Player = () => {
+    const [swipe, setSwipe] = useState(isSwipeEnabled);
+    return (
+        <div className={styles.globe}>
+            <Entry
+                subtitle="En el móvil: hacia la derecha añade a la cola. En la cola, derecha pone a continuación e izquierda quita."
+                title="Acciones al deslizar"
             >
                 <Switch
-                    aria-label="Fundido entre canciones"
-                    checked={fade}
-                    onChange={(event) =>
-                        setTransitionType(
-                            event.currentTarget.checked
-                                ? PlayerStyle.CROSSFADE
-                                : PlayerStyle.GAPLESS,
-                        )
-                    }
+                    aria-label="Acciones al deslizar"
+                    checked={swipe}
+                    onChange={(event) => {
+                        setSwipeEnabled(event.currentTarget.checked);
+                        setSwipe(event.currentTarget.checked);
+                    }}
                 />
-            </Setting>
-            {fade && (
-                <div className={styles.settingChips}>
-                    {FADES.map((seconds) => (
-                        <button
-                            className={styles.chip}
-                            data-active={crossfadeDuration === seconds}
-                            key={seconds}
-                            onClick={() => setCrossfadeDuration(seconds)}
-                            type="button"
-                        >
-                            {seconds} s
-                        </button>
+            </Entry>
+        </div>
+    );
+};
+
+const Library = () => {
+    const navigate = useNavigate();
+    return (
+        <div className={styles.globe}>
+            {LIBRARY.map((item) => (
+                <Entry
+                    color="#1db954"
+                    icon={item.icon}
+                    key={item.to}
+                    onClick={() => navigate(item.to)}
+                    title={item.title}
+                />
+            ))}
+        </div>
+    );
+};
+
+const PAGES: Record<string, { content: () => ReactNode; title: string }> = {
+    biblioteca: { content: () => <Library />, title: 'Biblioteca' },
+    fuente: { content: () => <Source />, title: 'Fuente' },
+    radio: { content: () => <Radio />, title: 'Radio y mixes' },
+    reproductor: { content: () => <Player />, title: 'Reproductor' },
+    sonido: { content: () => <Sound />, title: 'Sonido' },
+};
+
+interface MenuEntry {
+    color: string;
+    icon: IconName;
+    open: (() => void) | string;
+    subtitle: string;
+    title: string;
+    words: string;
+}
+
+const Settings = () => {
+    const navigate = useNavigate();
+    const server = useCurrentServer();
+    const aurral = useAurralAvailable();
+    const [params, setParams] = useSearchParams();
+    const [query, setQuery] = useState('');
+    const page = PAGES[params.get('p') ?? ''];
+
+    if (page) {
+        return (
+            <div className={styles.page}>
+                <div className={styles.header}>
+                    <RoundButton icon="arrowLeftS" label="Atrás" onClick={() => navigate(-1)} />
+                    <h1 className={styles.title}>{page.title}</h1>
+                </div>
+                {page.content()}
+            </div>
+        );
+    }
+
+    const groups: MenuEntry[][] = [
+        [
+            {
+                color: '#4a90e2',
+                icon: 'itemSong',
+                open: 'fuente',
+                subtitle: server?.name || 'Servidores y bibliotecas',
+                title: 'Fuente',
+                words: 'servidor navidrome aurral usuario cuenta cerrar sesion',
+            },
+        ],
+        [
+            {
+                color: '#1db954',
+                icon: 'volumeMax',
+                open: 'sonido',
+                subtitle: 'Calidad y fundidos',
+                title: 'Sonido',
+                words: 'original kbps datos fundido',
+            },
+        ],
+        [
+            {
+                color: '#8e5bd6',
+                icon: 'mediaPlay',
+                open: 'reproductor',
+                subtitle: 'Gestos',
+                title: 'Reproductor',
+                words: 'deslizar gestos cola',
+            },
+            {
+                color: '#e67e22',
+                icon: 'radio',
+                open: 'radio',
+                subtitle: 'Cola inteligente',
+                title: 'Radio y mixes',
+                words: 'cola inteligente parecidas autoplay',
+            },
+        ],
+        [
+            {
+                color: '#26a69a',
+                icon: 'library',
+                open: 'biblioteca',
+                subtitle: 'Álbumes, artistas, canciones, géneros y carpetas',
+                title: 'Biblioteca',
+                words: '',
+            },
+        ],
+        [
+            {
+                color: '#546e7a',
+                icon: 'info',
+                open: () => openNazmoAbout('Acerca de Nazmo'),
+                subtitle: 'Hecho a partir de Feishin',
+                title: 'Acerca de Nazmo',
+                words: 'ayuda version creditos',
+            },
+            {
+                color: '#757575',
+                icon: 'settings2',
+                open: () => navigate(NAZMO_ROUTES.SETTINGS_ADVANCED),
+                subtitle: 'Aspecto, teclas, letras, ecualizador y lo demás',
+                title: 'Avanzado',
+                words: 'colores fuente letra teclado atajos ecualizador velocidad',
+            },
+        ],
+    ];
+    const words = normalize(query).split(' ').filter(Boolean);
+    const hits = groups
+        .map((group) =>
+            group.filter((item) => {
+                const text = normalize(`${item.title} ${item.subtitle} ${item.words}`);
+                return words.every((word) => text.includes(word));
+            }),
+        )
+        .filter((group) => group.length > 0);
+
+    return (
+        <div className={styles.page}>
+            <div className={styles.tiles}>
+                {aurral && (
+                    <Link className={styles.tile} to={NAZMO_ROUTES.REQUESTS}>
+                        <Icon icon="download" />
+                        Solicitudes
+                    </Link>
+                )}
+                <Link className={styles.tile} to={`${AppRoute.SETTINGS}?p=biblioteca`}>
+                    <Icon icon="itemSong" />
+                    Biblioteca
+                </Link>
+                <Link className={styles.tile} to={AppRoute.RADIO}>
+                    <Icon icon="radio" />
+                    Radio
+                </Link>
+            </div>
+            <div className={styles.header}>
+                <h1 className={styles.title}>Configuración</h1>
+            </div>
+            <SearchField onChange={setQuery} placeholder="Buscar en ajustes" value={query} />
+            {hits.map((group) => (
+                <div className={styles.globe} key={group[0].title}>
+                    {group.map((item) => (
+                        <Entry
+                            color={item.color}
+                            icon={item.icon}
+                            key={item.title}
+                            onClick={() =>
+                                typeof item.open === 'string'
+                                    ? setParams({ p: item.open })
+                                    : item.open()
+                            }
+                            subtitle={item.subtitle}
+                            title={item.title}
+                        />
                     ))}
                 </div>
+            ))}
+            {hits.length === 0 && (
+                <p className={styles.muted}>No hay ningún ajuste con «{query}».</p>
             )}
-            <Setting
-                icon="mediaPlay"
-                subtitle="En kbps. Con menos calidad se gastan menos datos"
-                title="Calidad del sonido"
-            />
-            <div className={styles.settingChips}>
-                {QUALITIES.map((quality) => (
-                    <button
-                        className={styles.chip}
-                        data-active={bitrate === quality.bitrate}
-                        key={quality.label}
-                        onClick={() =>
-                            setTranscodingConfig({
-                                ...transcode,
-                                bitrate: quality.bitrate,
-                                enabled: quality.bitrate !== undefined,
-                                format: quality.bitrate === undefined ? undefined : 'mp3',
-                            })
-                        }
-                        type="button"
-                    >
-                        {quality.label}
-                    </button>
-                ))}
-            </div>
-            <h2 className={styles.section}>Cuenta</h2>
-            <Setting
-                icon="library"
-                subtitle={server?.username ? `Conectado como ${server.username}` : undefined}
-                title={server?.name || 'Navidrome'}
-            />
-            {aurral && (
-                <Setting
-                    icon="download"
-                    onClick={() => navigate(NAZMO_ROUTES.REQUESTS)}
-                    subtitle={aurralSession ? 'Tus solicitudes' : 'Conectar'}
-                    title="Aurral"
-                />
-            )}
-            <Setting icon="signOut" onClick={leave} title="Cerrar sesión" />
-            <h2 className={styles.section}>Más</h2>
-            <Setting
-                icon="settings2"
-                onClick={() => navigate(NAZMO_ROUTES.SETTINGS_ADVANCED)}
-                subtitle="Aspecto, teclas, letras, ecualizador y lo demás"
-                title="Ajustes avanzados"
-            />
-            <Setting
-                icon="info"
-                onClick={() => openNazmoAbout('Acerca de Nazmo')}
-                subtitle="Hecho a partir de Feishin"
-                title="Acerca de Nazmo"
-            />
         </div>
     );
 };

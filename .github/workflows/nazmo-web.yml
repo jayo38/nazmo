@@ -72,5 +72,11 @@ jobs:
           push: true
           platforms: linux/amd64,linux/arm64
           tags: ghcr.io/jayo38/nazmo-web:latest
-          labels: org.opencontainers.image.source=https://github.com/jayo38/nazmo
+          labels: |
+            org.opencontainers.image.source=https://github.com/jayo38/nazmo
+            org.opencontainers.image.url=https://github.com/jayo38/nazmo
+            org.opencontainers.image.title=Nazmo Web
+            org.opencontainers.image.description=Nazmo en el navegador, hecho a partir de Feishin
+            org.opencontainers.image.version=1.${{ github.run_number }}
+            org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha

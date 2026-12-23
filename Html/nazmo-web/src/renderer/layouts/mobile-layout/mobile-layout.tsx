@@ -7,10 +7,10 @@ import styles from './mobile-layout.module.css';
 
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { FullScreenVisualizer } from '/@/renderer/features/player/components/full-screen-visualizer';
-import { MobileFullscreenPlayer } from '/@/renderer/features/player/components/mobile-fullscreen-player';
 import { PlayerBar } from '/@/renderer/layouts/default-layout/player-bar';
 import { WindowBar } from '/@/renderer/layouts/window-bar';
 import { NazmoBottomBar } from '/@/renderer/nazmo/nazmo-nav';
+import { NazmoMobilePlayer } from '/@/renderer/nazmo/nazmo-player';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
     useFullScreenPlayerOverlayState,
@@ -63,7 +63,7 @@ export const MobileLayout = ({ shell }: MobileLayoutProps) => {
             <AnimatePresence initial={false}>
                 {isFullScreenPlayerExpanded && (
                     <div className={styles.fullScreenPlayerOverlay}>
-                        <MobileFullscreenPlayer />
+                        <NazmoMobilePlayer />
                     </div>
                 )}
             </AnimatePresence>

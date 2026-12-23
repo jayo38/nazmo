@@ -240,11 +240,14 @@ export const useNazmoPlaylists = () => {
             library: visible
                 .filter((p) => !cloud.radios.has(p.id) || cloud.kept.has(p.id))
                 .sort((a, b) => pin(a) - pin(b)),
+            likedAt: used[all.find((p) => p.name === LIKED_NAME)?.id ?? ''] ?? 0,
             likedId: all.find((p) => p.name === LIKED_NAME)?.id,
             pin,
+            pinned: (playlist: Playlist) => cloud.pins.includes(playlist.id),
             recent: (recent.length > 0 ? recent : visible).filter(
                 (p) => !cloud.hidden[p.id] || cloud.hidden[p.id] < at(p),
             ),
+            usedAt: at,
         };
     }, [items, local, server]);
 

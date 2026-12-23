@@ -37,13 +37,13 @@
 }
 
 .main {
-    background: var(--theme-colors-foreground) !important;
+    background: var(--theme-colors-primary) !important;
     border-radius: 50%;
 
     svg {
         display: flex;
-        color: var(--theme-colors-background);
-        fill: var(--theme-colors-background);
+        color: #000;
+        fill: #000;
     }
 }
 

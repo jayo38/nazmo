@@ -1,14 +1,11 @@
 import clsx from 'clsx';
 import isElectron from 'is-electron';
-import { useLocation } from 'react-router';
 
 import styles from './default-layout.module.css';
 
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { MainContent } from '/@/renderer/layouts/default-layout/main-content';
-import { PlayerBar } from '/@/renderer/layouts/default-layout/player-bar';
 import { WindowBar } from '/@/renderer/layouts/window-bar';
-import { AppRoute } from '/@/renderer/router/routes';
 import { useSettingsStore, useWindowBarStyle } from '/@/renderer/store/settings.store';
 import { Platform, PlayerType } from '/@/shared/types/types';
 
@@ -29,7 +26,6 @@ interface DefaultLayoutProps {
 
 export const DefaultLayout = ({ shell }: DefaultLayoutProps) => {
     const windowBarStyle = useWindowBarStyle();
-    const { pathname } = useLocation();
 
     return (
         <>
@@ -42,7 +38,6 @@ export const DefaultLayout = ({ shell }: DefaultLayoutProps) => {
             >
                 <WindowBar />
                 <MainContent shell={shell} />
-                {pathname !== AppRoute.LOGIN && <PlayerBar />}
             </div>
             <ContextMenuController.Root />
         </>
