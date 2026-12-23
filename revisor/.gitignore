@@ -1,0 +1,6 @@
+.env
+datos/*
+!datos/.gitkeep
+__pycache__/
+*.pyc
+docker-compose.override.yml

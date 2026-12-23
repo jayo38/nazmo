@@ -1,0 +1,40 @@
+# Todo se configura en el .env. No hace falta tocar este archivo.
+x-comun: &comun
+  build: .
+  image: revisor-musica:local
+  env_file: .env
+  user: "${PUID:-1000}:${PGID:-1000}"
+  init: true
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  logging:
+    options: { max-size: "5m", max-file: "3" }
+
+services:
+  # API de "Para revisar", boton Rebuscar y modo automatico
+  api:
+    <<: *comun
+    command: ["python3", "api.py"]
+    ports: ["${ESCUCHAR_EN:-0.0.0.0}:${PUERTO:-9190}:9190"]
+    volumes:
+      - "${MUSICA_DIR:?pon MUSICA_DIR en el .env}:/musica"
+      - "${NAVIDROME_DATOS:?pon NAVIDROME_DATOS en el .env}:/navidrome:${NAVIDROME_ACCESO:-rw}"
+      - "${AURRAL_DATOS:-/dev/null}:/aurral:ro"
+      - "${DATOS_DIR:-./datos}:/datos"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 9190), 5).close()"]
+      interval: 60s
+      timeout: 10s
+      start_period: 15s
+
+  # comprueba las canciones, una tanda cada CADA_MINUTOS. No puede cambiar la musica
+  revisor:
+    <<: *comun
+    command: ["python3", "revisor.py", "bucle"]
+    volumes:
+      - "${MUSICA_DIR}:/musica:ro"
+      - "${NAVIDROME_DATOS}:/navidrome:ro"
+      - "${AURRAL_DATOS:-/dev/null}:/aurral:ro"
+      - "${DATOS_DIR:-./datos}:/datos"

@@ -91,10 +91,33 @@ services:
             - '9180:9180'
 ```
 
-- En `SERVER_URL` va la dirección de tu Navidrome, la misma que abres en el navegador. En `AURRAL_URL`, la de tu Aurral; vacía, sale sin Aurral. `REVISAR_URL` es para un revisor de canciones propio; si no lo tienes, déjala vacía.
+- En `SERVER_URL` va la dirección de tu Navidrome, la misma que abres en el navegador. En `AURRAL_URL`, la de tu Aurral; vacía, sale sin Aurral. `REVISAR_URL` es para el [revisor de canciones](#revisor-de-canciones-opcional); si no lo usas, déjala vacía.
 - Después se abre `http://TU-SERVIDOR:9180` y se entra con el usuario de Navidrome.
 - **Para actualizar** basta con descargar la imagen nueva; el Docker Compose no cambia.
 - **Con https** se puede además abrir sin conexión y elegir por qué altavoz suena: son límites del navegador. Navidrome puede seguir con http: Nazmo Web hace de puente.
+
+## Revisor de canciones (opcional)
+
+A veces se descarga una canción y el audio es de otra. El revisor escucha tu biblioteca poco a poco, la compara con [AcoustID](https://acoustid.org) (parecido a Shazam) y apunta las que no cuadran. Salen en **Solicitudes → Para revisar**, solo para administradores, con dos botones:
+
+- **Guardar**: está bien, no vuelve a salir.
+- **Rebuscar**: busca la correcta y, solo cuando la tiene, **borra la mala**. No hay papelera: ten copia de tu música.
+
+También tiene un modo automático para las que están claramente mal. Viene **apagado**.
+
+Es un programa aparte y va en el mismo servidor que Navidrome. La guía completa está en [`revisor`](revisor).
+
+## Montarlo todo, en orden
+
+Solo hace falta Navidrome; lo demás es opcional.
+
+1. **[Navidrome](https://www.navidrome.org/docs/installation/)**, con tu música.
+2. **[Aurral](https://github.com/lklynet/aurral)**, si quieres playlists para ti y Solicitudes.
+3. **[Revisor](revisor)**, si quieres comprobar las canciones.
+4. **[Nazmo Web](#nazmo-web)**: pon en su Docker Compose `SERVER_URL` y, si los usas, `AURRAL_URL` y `REVISAR_URL`.
+5. **[La app](#descargar)**: entra con tu usuario de Navidrome. Para que «Para revisar» salga también en ella, entra antes una vez en Nazmo Web como administrador, por la dirección que uses siempre: la app coge de ahí la del revisor.
+
+No abras a internet los puertos del revisor. Si sales de casa, usa https o una VPN.
 
 ## Cómo se actualiza la app
 
@@ -112,5 +135,5 @@ La app avisa de que hay una actualización, en el móvil y en el PC, y el botón
 
 - Todo el mérito del reproductor es de **[goosepod/naviamp](https://github.com/goosepod/naviamp)**. Si te gusta, apoya el proyecto original.
 - Nazmo Web parte de **[jeffvli/feishin](https://github.com/jeffvli/feishin)**, también GPL-3.0. El mérito de esa base es de su autor y colaboradores.
-- Nazmo mantiene la misma licencia, **GPL-3.0** (ver [LICENSE](LICENSE)). El código está aquí, público, como pide la licencia.
+- Nazmo mantiene la misma licencia, **GPL-3.0** (ver [LICENSE](LICENSE)). El revisor también. El código está aquí, público, como pide la licencia.
 - Nazmo no es una app oficial ni está respaldada por el autor original.
