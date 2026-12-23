@@ -132,6 +132,12 @@ class NaviampCoreMediaRegistry {
 
     fun track(id: String): Track? = tracks().firstOrNull { it.id.value == id }
 
+    /** Fork: como [track] pero sin copiar las listas; se llama desde cada fila en pantalla. */
+    fun forkFind(id: String): Track? = sequenceOf(
+        home.recentlyPlayedTracks, search.tracks, albumDetails?.tracks.orEmpty(), artistPopularTracks,
+        artistAppearanceTracks, selectedPlaylistTracks, libraryTracks,
+    ).plus(sonicRows.rows.asSequence().map { it.tracks }).flatten().firstOrNull { it.id.value == id }
+
     fun sonicTrack(rowId: String, trackId: String): Track? =
         sonicRows.rows.firstOrNull { it.id.value == rowId }
             ?.tracks

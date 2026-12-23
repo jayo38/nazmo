@@ -872,6 +872,7 @@ private fun homeCollectionMenuItems(
     val forkDownload = stringResource(Res.string.playlist_item_download)
     val forkGoAlbum = stringResource(Res.string.playlist_item_go_album)
     val forkGoArtist = stringResource(Res.string.playlist_item_go_artist)
+    val forkDislike = item.track?.let { forkDislikeItem(it.id) }
     return buildList {
     // v31: "Quitar de esta sección" en todas las secciones de Inicio.
     if (sectionId != null) add(NaviampRowMenuItem("Quitar de esta sección", NaviampIcons.Close, {
@@ -946,6 +947,7 @@ private fun homeCollectionMenuItems(
             if (track.hasArtist) add(NaviampRowMenuItem(forkGoArtist, NaviampIcons.Artist, {
                 dispatchHomeTrackAction(item, track, SharedTrackRowAction.GoToArtist, actions)
             }))
+            forkDislike?.let(::add)
             if (includeFavorite && track.canToggleFavorite) {
                 add(NaviampRowMenuItem(
                     if (track.favoriteActive) unfavorite else favorite,
@@ -1334,8 +1336,8 @@ fun SharedHomeRoute(
     scrollState: ScrollState = rememberScrollState(),
 ) {
     val collectionScrollState = remember(home.collectionPage?.section?.id) { ScrollState(0) }
-    home.providerDiscovery?.takeIf { it.requestsOpen }?.let {
-        ForkAurralRequestsPage(it, home.forkRequestNotice, home.forkRequestBusy, colors, actions)
+    if (home.providerDiscovery?.requestsOpen == true || home.forkReview.open) {
+        ForkAurralRequestsPage(home.providerDiscovery, home.forkRequestNotice, home.forkRequestBusy, home.forkReview, colors, actions)
         return
     }
     home.aurralPlaylist?.let {

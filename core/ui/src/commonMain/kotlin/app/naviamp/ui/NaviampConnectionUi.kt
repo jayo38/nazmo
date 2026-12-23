@@ -552,6 +552,23 @@ fun NaviampConnectionForm(
                 )
             }
         }
+        // Fork: API «Para revisar». Se guarda al escribirla y la usa la sesión de Navidrome.
+        if (hasCompanionSection) {
+            var reviewUrl by remember {
+                mutableStateOf(app.naviamp.domain.settings.ForkPrefs.read(app.naviamp.domain.provider.ForkReviewService.UrlKey).orEmpty())
+            }
+            NaviampTextField(
+                value = reviewUrl,
+                onValueChange = {
+                    reviewUrl = it
+                    app.naviamp.domain.settings.ForkPrefs.write(app.naviamp.domain.provider.ForkReviewService.UrlKey, it.trim())
+                },
+                label = "Dirección del revisor (opcional)",
+                colors = colors,
+                inputKind = NaviampTextInputKind.Technical,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         connectionStatus?.takeUnless { connectionStatusIsError }?.let {
             Text(localizedConnectionStatus(it), color = colors.secondaryText, fontSize = 11.sp)
         }

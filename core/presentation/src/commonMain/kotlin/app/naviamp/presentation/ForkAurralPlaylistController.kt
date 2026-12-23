@@ -55,7 +55,7 @@ class ForkAurralPlaylistController(
             is NaviampCoreCommand.ForkPlaylist.Play -> {
                 val tracks = page()?.tracks.orEmpty().mapNotNull { row -> library[row.key]?.let { row.key to it } }
                 if (tracks.isNotEmpty()) {
-                    val index = tracks.indexOfFirst { it.first == fork.trackKey }.coerceAtLeast(0)
+                    val index = tracks.indexOfFirst { it.first == fork.trackKey }
                     playTracks(tracks.map { it.second }, index, fork.shuffle)
                 }
                 NaviampCoreImmediateCommandResult.Handled()

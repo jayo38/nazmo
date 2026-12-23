@@ -147,7 +147,8 @@ class NaviampCoreNavigationController(
                 albumDetail = NaviampAlbumDetailScreenUi(),
                 artistDetail = NaviampArtistDetailScreenUi(),
                 playlistDetail = NaviampPlaylistDetailScreenUi(),
-                home = shell.home.copy(aurralPlaylist = null, collectionPage = if (route == NaviampRoute.Home) null else shell.home.collectionPage,
+                home = shell.home.copy(aurralPlaylist = null, forkReview = shell.home.forkReview.copy(open = false),
+                collectionPage = if (route == NaviampRoute.Home) null else shell.home.collectionPage,
                     providerDiscovery = shell.home.providerDiscovery?.copy(artistDetail = null, artistPage = false,
                         artistBackStack = emptyList(), releasePage = null, requestsOpen = false, browser = null)),
             )

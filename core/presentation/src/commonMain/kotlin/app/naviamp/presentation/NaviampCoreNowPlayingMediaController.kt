@@ -359,9 +359,31 @@ class NaviampCoreNowPlayingMediaController(
         val normalized = rating?.coerceIn(1, 5)
         runCatching { ratedTrackUpdate(provider, track, normalized) }
             .onSuccess { updated ->
+                if (updated != null) app.naviamp.domain.ForkDislike.set(track.id, normalized == app.naviamp.domain.ForkDislike.Rating)
                 if (updated == null) publishStatus(NaviampStatusMessage.RatingsUnsupported) else replaceTrack(updated)
             }
             .onFailure { publishStatus(NaviampStatusMessage.RatingFailed) }
+    }
+
+    /** Fork: «No me gusta» = 1 estrella; quitarlo = 0. */
+    internal suspend fun forkSetDislike(track: Track, disliked: Boolean) {
+        val provider = providerOrPublish() ?: return
+        app.naviamp.domain.ForkDislike.set(track.id, disliked)
+        val updated = try {
+            ratedTrackUpdate(provider, track, if (disliked) app.naviamp.domain.ForkDislike.Rating else null)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            null
+        }
+        if (updated == null) {
+            app.naviamp.domain.ForkDislike.set(track.id, !disliked)
+            publishStatus(NaviampStatusMessage.RatingFailed)
+            return
+        }
+        mediaRegistry.updateTrack(updated)
+        replaceTrack(updated)
+        if (disliked) playbackController.forkDropDisliked(track.id)
     }
 
     private suspend fun openAlbum(track: Track) {
@@ -395,7 +417,8 @@ class NaviampCoreNowPlayingMediaController(
     }
 
     private fun replaceTrack(updated: Track) {
-        playback.updateCurrentTrack(updated)
+        // Fork: solo si es la que suena; antes cambiaba la de pantalla al puntuar otra.
+        if (currentTrack()?.id == updated.id) playback.updateCurrentTrack(updated)
         val mutation = queue.updateTrack(updated)
         if (mutation.changed) effects.applyQueue(mutation.queue, mutation.clearPreparedNext)
         presenter.publish(playbackController.currentDisplay())

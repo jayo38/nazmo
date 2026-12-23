@@ -230,6 +230,17 @@ class NaviampCorePlaybackController(
         return update.changed || fromIndex == destination
     }
 
+    /** Fork: «No me gusta» en la que suena pasa a la siguiente y la quita de la cola. */
+    internal fun forkDropDisliked(trackId: app.naviamp.domain.TrackId) {
+        val before = playback.state.value.queue
+        if (before.current?.id == trackId && before.hasNext()) navigate(queue.nextCommand())
+        val after = playback.state.value.queue
+        after.tracks.indices.reversed()
+            .filter { it != after.currentIndex && after.tracks[it].id == trackId }
+            .forEach { mutations.removeAt(it) }
+        presenter.publish(display)
+    }
+
     internal fun removeConnectQueueIndex(index: Int): Boolean {
         val current = playback.state.value.queue
         if (index <= current.currentIndex || index !in current.tracks.indices) return false

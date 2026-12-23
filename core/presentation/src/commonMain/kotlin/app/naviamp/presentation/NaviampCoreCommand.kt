@@ -204,6 +204,15 @@ sealed interface NaviampCoreCommand {
     }
 
     /** Fork: playlists de Aurral. */
+    /** Fork: «Para revisar» dentro de Solicitudes. */
+    sealed interface ForkReview : NaviampCoreCommand {
+        data object Refresh : ForkReview
+        data class Keep(val id: String) : ForkReview
+        data class SearchAgain(val id: String) : ForkReview
+        data class SetAutomatic(val active: Boolean) : ForkReview
+        data class Listen(val navidromeId: String, val title: String, val artistName: String) : ForkReview
+    }
+
     sealed interface ForkPlaylist : NaviampCoreCommand {
         data class Open(val playlist: app.naviamp.domain.provider.ForkAurralPlaylist) : ForkPlaylist
         data object Close : ForkPlaylist

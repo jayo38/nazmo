@@ -1,5 +1,6 @@
 package app.naviamp.domain.sonicautoplay
 
+import app.naviamp.domain.ForkDislike
 import app.naviamp.domain.Track
 import app.naviamp.domain.provider.MediaProvider
 import app.naviamp.domain.provider.isDiscoveryPreview
@@ -30,11 +31,11 @@ class ForkSmartQueue(private val provider: () -> MediaProvider?) {
         val queued = queue.tracks.mapTo(mutableSetOf()) { it.id }
 
         fun usable(tracks: List<Track>): List<Track> = ForkPlayHistory.preferFresh(
-            tracks.filterNot { it.id in queued || it.id.isDiscoveryPreview() }.distinctBy { it.id },
+            ForkDislike.skip(tracks).filterNot { it.id in queued || it.id.isDiscoveryPreview() }.distinctBy { it.id },
             limit.coerceIn(1, MaxSonicAutoplayAppendCount),
         )
 
-        sonic.continuationTracks(queue, limit, preferSonic, onResult).ifEmpty { null }?.let { return it }
+        ForkDislike.skip(sonic.continuationTracks(queue, limit, preferSonic, onResult)).ifEmpty { null }?.let { return it }
 
         val supportsSonic = active.capabilities.supportsSonicSimilarity
         if (supportsSonic) {

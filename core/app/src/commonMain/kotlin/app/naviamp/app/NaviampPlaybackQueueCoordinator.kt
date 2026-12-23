@@ -1,5 +1,6 @@
 package app.naviamp.app
 
+import app.naviamp.domain.ForkDislike
 import app.naviamp.domain.Track
 import app.naviamp.domain.playback.PlaybackQueueManager
 import app.naviamp.domain.playback.PlaybackQueueFinishedCommand
@@ -140,7 +141,7 @@ class NaviampPlaybackQueueCoordinator(
     ): PlaybackQueueUpdate =
         appendTracks(
             tracksToAdd = if (requestIsCurrent) {
-                generatedRadioTracksToAppend(seedTrack, fetchedTracks, currentQueue.tracks)
+                generatedRadioTracksToAppend(seedTrack, ForkDislike.skip(fetchedTracks), currentQueue.tracks)
             } else {
                 emptyList()
             },
@@ -157,7 +158,7 @@ class NaviampPlaybackQueueCoordinator(
         if (requestIsCurrent) {
             replaceUpcomingTracks(
                 currentTrack = currentTrack,
-                upcomingTracks = generatedRadioUpcomingTracks(currentTrack, fetchedTracks),
+                upcomingTracks = generatedRadioUpcomingTracks(currentTrack, ForkDislike.skip(fetchedTracks)),
                 maxHistory = maxHistory,
             )
         } else {
@@ -172,7 +173,7 @@ class NaviampPlaybackQueueCoordinator(
     ): PlaybackQueueUpdate =
         appendTracks(
             tracksToAdd = if (requestIsCurrent) {
-                generatedRadioUpcomingTracksToAppend(currentTrack, fetchedTracks, currentQueue.tracks)
+                generatedRadioUpcomingTracksToAppend(currentTrack, ForkDislike.skip(fetchedTracks), currentQueue.tracks)
             } else {
                 emptyList()
             },
@@ -182,7 +183,7 @@ class NaviampPlaybackQueueCoordinator(
 
     fun appendSonicContinuationTracks(tracks: List<Track>): PlaybackQueueUpdate =
         appendTracks(
-            tracksToAdd = tracks,
+            tracksToAdd = ForkDislike.skip(tracks),
             label = "Sonic Autoplay tracks",
             deduplicateExisting = true,
         )

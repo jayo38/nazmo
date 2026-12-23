@@ -447,6 +447,8 @@ class NaviampCore private constructor(
                 playSample = { samplePlayback.toggle(it) },
                 stopSample = samplePlayback::stop,
             )
+            val forkReviewController = ForkReviewController(stateStore, providerSource,
+                playSample = { samplePlayback.toggle(it) }, stopSample = samplePlayback::stop)
             var persistLibraryAlbumSortOrder: (app.naviamp.domain.settings.LibraryAlbumSortOrder) -> Unit = {}
             val catalog = NaviampCoreCatalogController(
                 stateStore,
@@ -698,6 +700,15 @@ class NaviampCore private constructor(
                 radio = radio,
                 registry = mediaRegistry,
             )
+            app.naviamp.domain.ForkDislike.resolve = { id ->
+                livePlayback.state.value.queue.tracks.firstOrNull { it.id.value == id } ?: mediaRegistry.forkFind(id)
+            }
+            app.naviamp.domain.ForkDislike.toggle = { id ->
+                app.naviamp.domain.ForkDislike.resolve(id)?.let { track ->
+                    val disliked = !app.naviamp.domain.ForkDislike.isDisliked(track)
+                    scope.launch { nowPlaying.forkSetDislike(track, disliked) }
+                }
+            }
             val recentRadio = NaviampCoreRecentRadioController(
                 recents = generatedRadioRecents,
                 media = mediaTransactions,
@@ -796,6 +807,9 @@ class NaviampCore private constructor(
                         services.content.providerSource.current()?.let { provider ->
                             services.providerActions.replay(sourceId, provider)
                         }
+                    }
+                    services.content.providerSource.current()?.let {
+                        app.naviamp.domain.provider.ForkAdmin.isAdmin.value = it.forkIsAdmin
                     }
                     services.content.providerSource.current()?.capabilities?.let { providerCapabilities ->
                         stateStore.updateShell { shell ->
@@ -964,6 +978,7 @@ class NaviampCore private constructor(
                     somethingNew,
                     noticeLifetimes,
                     forkAurralPlaylists,
+                    forkReviewController,
                 ),
                 onAsyncFailure = onAsyncFailure,
             )

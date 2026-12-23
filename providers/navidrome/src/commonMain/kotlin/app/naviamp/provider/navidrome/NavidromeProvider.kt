@@ -136,6 +136,13 @@ class NavidromeProvider(
     override val discoveryPreviewProvider: app.naviamp.domain.provider.MediaProvider? by lazy {
         aurralDiscovery?.let { app.naviamp.provider.aurral.forkAurralSampleTransport(this, it) }
     }
+    private var forkAdminRole: Boolean? = null
+    override val forkIsAdmin: Boolean get() = !profile.nativeAuthentication || forkAdminRole == true
+    /** Fork: «Para revisar», con la sesión nativa de Navidrome. */
+    override val forkReview: app.naviamp.domain.provider.ForkReviewService? by lazy {
+        if (!profile.nativeAuthentication) null
+        else app.naviamp.provider.aurral.ForkReviewClient(this.httpClient, { nativeToken }, { refreshNativeSession() })
+    }
     override val id: ProviderId = ProviderId(profile.providerId)
     override val displayName: String = profile.displayName
     override val supportsPlaybackByteTransport: Boolean = true
@@ -277,6 +284,7 @@ class NavidromeProvider(
             try {
                 val user = get("getUser.view", mapOf("username" to connection.username))
                     .subsonicResponse()["user"] as? JsonObject
+                forkAdminRole = user?.booleanValue("adminRole")
                 capabilities = capabilities.withAccountMediaRoles(
                     downloadRole = user?.booleanValue("downloadRole"),
                     streamRole = user?.booleanValue("streamRole"),

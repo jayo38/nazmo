@@ -1060,6 +1060,7 @@ data class NaviampHomeScreenUi(
     val forkRequestNotice: String? = null,
     /** Fork: filas de Solicitudes con una acción en marcha. */
     val forkRequestBusy: Set<String> = emptySet(),
+    val forkReview: ForkReviewUi = ForkReviewUi(),
 )
 
 data class SharedProviderDiscoveryUi(
@@ -1151,6 +1152,7 @@ data class NaviampHomeActions(
     val onDiscoveryRequestSelected: (String?, Long, String) -> Unit = { _, _, _ -> },
     val onDiscoveryRequestsExternal: (String?, Long) -> Unit = { _, _ -> },
     val forkPlaylist: ForkAurralPlaylistActions = ForkAurralPlaylistActions(),
+    val forkReview: ForkReviewActions = ForkReviewActions(),
 )
 
 data class NaviampMediaActions(

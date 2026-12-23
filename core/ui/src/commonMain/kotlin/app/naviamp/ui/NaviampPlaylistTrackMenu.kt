@@ -115,7 +115,7 @@ internal fun PlaylistTrackOverflowMenu(
         pair.first.copy(dividerBefore = index == 0 && firstSection.isNotEmpty())
     }
     ForkDownloadedBadge(track.id)
-    NaviampRowOverflowMenu(colors, firstSection + remaining,
+    NaviampRowOverflowMenu(colors, firstSection + remaining + forkDislikeItem(track.id),
         contentDescription = stringResource(Res.string.playlist_item_more_actions),
         openForTrackId = null)
     if (addToPlaylistOpen) AddToPlaylistDialog(

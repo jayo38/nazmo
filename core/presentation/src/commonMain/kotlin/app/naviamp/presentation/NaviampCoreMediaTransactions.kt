@@ -69,7 +69,8 @@ class NaviampCoreQueuePlaybackController(
 ) {
     fun play(
         tracks: List<Track>,
-        index: Int = 0,
+        /** Fork: -1 = no se ha pulsado ninguna en concreto. */
+        index: Int = -1,
         shuffle: Boolean = false,
         groupTarget: PlaybackProfileTarget? = null,
         groupLabel: String = "",
@@ -78,8 +79,12 @@ class NaviampCoreQueuePlaybackController(
         groupProfile: PlaybackProfile? = null,
     ): Boolean {
         if (downloadedOnly && !effects.capabilities.supportsDownloadedOnly) return false
-        val selected = if (shuffle) tracks.shuffled() else tracks
+        // Fork: «No me gusta» no suena sola; la pulsada a propósito sí.
+        val chosen = if (shuffle) null else tracks.getOrNull(index)
+        val playable = app.naviamp.domain.ForkDislike.skip(tracks, keep = chosen)
+        val selected = if (shuffle) playable.shuffled() else playable
         if (selected.isEmpty()) return false
+        val startIndex = chosen?.let { wanted -> selected.indexOfFirst { it === wanted } } ?: 0
         val profile = groupTarget?.let { target ->
             groupProfile?.normalized()
                 ?: activeSourceId()?.let { sourceId -> profiles.playbackProfile(sourceId, target) }
@@ -99,7 +104,7 @@ class NaviampCoreQueuePlaybackController(
         }
         val requestedQueue = PlaybackQueue(
             tracks = selected,
-            currentIndex = index.coerceIn(selected.indices),
+            currentIndex = startIndex.coerceIn(selected.indices),
             groups = listOfNotNull(group),
         )
         val capture = undo?.capture()
@@ -189,10 +194,10 @@ class NaviampCoreMediaTransactions(
     private val trackRadioBuild = Mutex()
     init {
         // v37: la UI puede reproducir o descargar una lista de canciones (p. ej. tus ❤ de un artista).
-        app.naviamp.domain.settings.ForkCloud.playTracks = { tracks, shuffle -> play(tracks, 0, shuffle) }
+        app.naviamp.domain.settings.ForkCloud.playTracks = { tracks, shuffle -> play(tracks, shuffle = shuffle) }
         app.naviamp.domain.settings.ForkCloud.downloadTracks = { label, tracks -> download(label, tracks) }
     }
-    fun play(tracks: List<Track>, index: Int = 0, shuffle: Boolean = false) {
+    fun play(tracks: List<Track>, index: Int = -1, shuffle: Boolean = false) {
         if (!queuePlayback.play(tracks, index, shuffle)) publish(NaviampStatusMessage.NoTracksAvailable)
     }
 
@@ -210,7 +215,7 @@ class NaviampCoreMediaTransactions(
         album: Album,
         tracks: List<Track>,
         shuffle: Boolean = false,
-        index: Int = 0,
+        index: Int = -1,
         profile: PlaybackProfile? = null,
     ) {
         if (!queuePlayback.play(
@@ -232,7 +237,7 @@ class NaviampCoreMediaTransactions(
         playlistName: String,
         tracks: List<Track>,
         shuffle: Boolean = false,
-        index: Int = 0,
+        index: Int = -1,
         profile: PlaybackProfile? = null,
     ) {
         if (!queuePlayback.play(

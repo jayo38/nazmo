@@ -41,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
@@ -396,11 +397,12 @@ fun TrackRow(
                 else -> null
             }
         }
+        val forkDislike = forkDislikeItem(track.id)
         ForkDownloadedBadge(track.id)
         if (showMenu || rowActions.isNotEmpty()) {
             NaviampRowOverflowMenu(
                 colors = colors,
-                items = rowActions,
+                items = if (rowActions.isEmpty()) rowActions else rowActions + forkDislike,
                 openForTrackId = forkMenuKey,
             )
         }
@@ -2148,6 +2150,8 @@ fun InternetRadioContent(
     headerActions: @Composable RowScope.() -> Unit = {},
 ) {
     val stations = screen.stations
+    // Fork: las emisoras son del servidor; solo el administrador las crea, edita o borra.
+    val forkAdmin by app.naviamp.domain.provider.ForkAdmin.isAdmin.collectAsState()
     var stationBeingEdited by remember { mutableStateOf<NaviampInternetRadioStationUi?>(null) }
     var stationBeingDeleted by remember { mutableStateOf<NaviampInternetRadioStationUi?>(null) }
     var creatingStation by remember { mutableStateOf(false) }
@@ -2174,7 +2178,7 @@ fun InternetRadioContent(
         ) {
             NaviampPageTitle(stringResource(Res.string.tv_library_internet_radio), colors)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onSaveStation != null) {
+                if (onSaveStation != null && forkAdmin) {
                     Button(
                         onClick = { creatingStation = true },
                         colors = ButtonDefaults.buttonColors(
@@ -2208,8 +2212,8 @@ fun InternetRadioContent(
                         handleStationAction(StationRowActionRequest(stationItem, StationRowAction.Select))
                     },
                     menuItems = stationRowActions(
-                        canEdit = onSaveStation != null,
-                        canDelete = true,
+                        canEdit = onSaveStation != null && forkAdmin,
+                        canDelete = forkAdmin,
                     ).mapNotNull { action ->
                         when (action.action) {
                             NaviampAction.EditStation -> NaviampRowMenuItem(

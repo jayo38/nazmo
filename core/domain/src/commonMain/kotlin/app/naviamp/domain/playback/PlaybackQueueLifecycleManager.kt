@@ -11,7 +11,9 @@ class PlaybackQueueLifecycleManager {
         val selectedIndex = index.takeIf { it in tracks.indices }
             ?: return PlaybackQueueMutationUpdate(queue = PlaybackQueue(), changed = false)
         return PlaybackQueueMutationUpdate(
-            queue = PlaybackQueue(tracks = tracks, currentIndex = selectedIndex),
+            queue = app.naviamp.domain.ForkDislike.skip(tracks, keep = tracks[selectedIndex]).let { playable ->
+                PlaybackQueue(tracks = playable, currentIndex = playable.indexOfFirst { it === tracks[selectedIndex] })
+            },
             changed = true,
             clearPreparedNext = true,
         )

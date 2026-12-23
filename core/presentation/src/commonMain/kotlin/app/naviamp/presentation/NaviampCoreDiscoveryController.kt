@@ -85,11 +85,14 @@ class NaviampCoreDiscoveryController(
                 ensureProviderDiscoveryInitialized()
                 publishAcquisitions()
                 updateDiscovery { it.copy(requestsOpen = true) }
-                stateStore.updateShell { it.copy(home = it.home.copy(forkRequestNotice = null)) }
+                stateStore.updateShell { it.copy(home = it.home.copy(forkRequestNotice = null,
+                    forkReview = it.home.forkReview.copy(open = true))) }
                 NaviampCoreImmediateCommandResult.Handled()
             }
             NaviampCoreCommand.Home.DismissDiscoveryRequests -> {
+                stopDiscoverySample()
                 updateDiscovery { it.copy(requestsOpen = false) }
+                stateStore.updateShell { it.copy(home = it.home.copy(forkReview = it.home.forkReview.copy(open = false))) }
                 NaviampCoreImmediateCommandResult.Handled()
             }
             NaviampCoreCommand.Home.RefreshDiscoveryRequests,
@@ -764,7 +767,8 @@ class NaviampCoreDiscoveryController(
         sourceGeneration++
         requestLedger.clear()
         browser.reset()
-        stateStore.updateShell { it.copy(home = it.home.copy(aurralPlaylist = null, forkRequestNotice = null)) }
+        stateStore.updateShell { it.copy(home = it.home.copy(aurralPlaylist = null, forkRequestNotice = null,
+            forkReview = app.naviamp.ui.ForkReviewUi())) }
         updateDiscovery { it.copy(feed = ProviderDiscoveryFeed(), loading = false, forYouPlaylists = emptyList(),
             sourceGeneration = sourceGeneration, acquisitions = emptyList(), requestActivity = ProviderDiscoveryActivities(),
             requestsOpen = false, requestsLoading = false, requestsStatus = null) }

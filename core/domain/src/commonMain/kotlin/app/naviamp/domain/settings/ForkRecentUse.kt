@@ -21,7 +21,7 @@ object ForkPrefs {
     /** v47: ajustes de Nazmo que viajan al exportar/importar ajustes. */
     val ExportedKeys = listOf(
         "mini_opacity", "nav_opacity", "nav_radio", "settings_shortcuts", "high_contrast",
-        "headset_multi", "pause_on_disconnect", "resume_on_connect",
+        "headset_multi", "pause_on_disconnect", "resume_on_connect", "review_url",
     )
     var onImported: () -> Unit = {}
     fun exportAll(): Map<String, String> = ExportedKeys.mapNotNull { k -> read(k)?.let { k to it } }.toMap()

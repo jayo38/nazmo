@@ -497,7 +497,7 @@ private fun NaviampSharedAppShellContent(
                             // v42: en Ajustes no sale (salvo para ver cómo queda su transparencia). v61: en Solicitudes sí.
                             if (canShowNowPlaying && !editingConnection && !restoringConnection && nowPlaying != null &&
                                 (selectedRoute != SharedRoute.Settings || ForkUi.settingsMiniPreview ||
-                                    home.providerDiscovery?.requestsOpen == true)) {
+                                    home.providerDiscovery?.requestsOpen == true || home.forkReview.open)) {
                                 run {
                                     NaviampMiniNowPlaying(
                                         nowPlaying = nowPlaying,
@@ -858,7 +858,7 @@ internal fun ConnectedContent(
     if (home.providerDiscovery != null) lastDiscovery = home.providerDiscovery
 
     val currentRouteDest: ForkRouteDest = when {
-        home.providerDiscovery?.requestsOpen == true -> ForkRouteDest.DiscoveryRequests
+        home.providerDiscovery?.requestsOpen == true || home.forkReview.open -> ForkRouteDest.DiscoveryRequests
         home.providerDiscovery?.let { it.artistPage && it.artistDetail != null } == true ->
             ForkRouteDest.DiscoveryArtist("${home.providerDiscovery.artistDetail?.artist?.id.orEmpty()}:${home.providerDiscovery.releasePage?.release?.id.orEmpty()}")
         home.providerDiscovery?.browser != null -> ForkRouteDest.DiscoveryBrowser(home.providerDiscovery.browser.page)
@@ -895,10 +895,8 @@ internal fun ConnectedContent(
         ) { dest ->
         when (dest) {
         ForkRouteDest.DiscoveryRequests -> {
-            val shown = home.providerDiscovery?.takeIf { it.requestsOpen } ?: lastDiscovery
-            if (shown != null) {
-                ForkAurralRequestsPage(shown, home.forkRequestNotice, home.forkRequestBusy, colors, homeActions)
-            }
+            // Sin Aurral la pantalla se abre igual, solo con «Para revisar».
+            ForkAurralRequestsPage(home.providerDiscovery, home.forkRequestNotice, home.forkRequestBusy, home.forkReview, colors, homeActions)
         }
         is ForkRouteDest.AurralPlaylist -> {
             (home.aurralPlaylist ?: lastAurralPlaylist)?.let {
@@ -985,6 +983,8 @@ internal fun ConnectedContent(
                             colors = colors,
                             hasAurral = home.providerDiscovery != null,
                             onOpenRequests = homeActions.onDiscoveryRequests,
+                            review = home.forkReview,
+                            onRefreshReview = homeActions.forkReview.onRefresh,
                             onRouteSelected = { route -> actions.navigationActions.onRouteSelected(route) },
                         )
                     }
@@ -1799,13 +1799,17 @@ private fun ForkSettingsShortcuts(
     colors: NaviampColors,
     hasAurral: Boolean,
     onOpenRequests: () -> Unit,
+    review: ForkReviewUi,
+    onRefreshReview: () -> Unit,
     onRouteSelected: (SharedRoute) -> Unit,
 ) {
+    // Al entrar en Ajustes se vuelve a mirar cuántas quedan por revisar.
+    LaunchedEffect(Unit) { onRefreshReview() }
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
     ) {
-        if (hasAurral) {
+        if (hasAurral || review.visible) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1817,7 +1821,7 @@ private fun ForkSettingsShortcuts(
                     .padding(vertical = 12.dp),
             ) {
                 Icon(NaviampIcons.Queue, contentDescription = null, tint = colors.accent, modifier = Modifier.size(24.dp))
-                Text("Solicitudes", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(if (review.pending > 0) "Solicitudes (${review.pending})" else "Solicitudes", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         } else {
             val downloads = SharedRoute.Downloads

@@ -15,6 +15,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,9 +33,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.naviamp.domain.provider.ForkAdmin
 import app.naviamp.domain.provider.ForkAurralPreview
 import app.naviamp.domain.provider.ForkRequestAction
 import app.naviamp.domain.provider.ProviderDiscoveryStatus
+import kotlinx.coroutines.delay
 
 internal val ForkStateGreen = Color(0xFF1ED760)
 internal val ForkStateRed = Color(0xFFFF5C5C)
@@ -130,26 +134,41 @@ internal fun ForkPlaylistStyleRow(
 /** Solicitudes de Nazmo: una lista como la de playlists, con el estado en un icono. */
 @Composable
 internal fun ForkAurralRequestsPage(
-    discovery: SharedProviderDiscoveryUi,
+    discovery: SharedProviderDiscoveryUi?,
     notice: String?,
     busy: Set<String>,
+    review: ForkReviewUi,
     colors: NaviampColors,
     actions: NaviampHomeActions,
 ) {
-    val allRows = remember(discovery.acquisitions, discovery.requestActivity) {
-        forkRequestRows(discovery.acquisitions, discovery.requestActivity.items)
+    val allRows = remember(discovery?.acquisitions, discovery?.requestActivity) {
+        discovery?.let { forkRequestRows(it.acquisitions, it.requestActivity.items) }.orEmpty()
+    }
+    var reviewSelected by remember { mutableStateOf(false) }
+    val showReview = review.visible && (reviewSelected || discovery == null)
+    LaunchedEffect(Unit) { actions.forkReview.onRefresh() }
+    // Mientras se busca otra versión se vuelve a preguntar cada 10 s; al salir se para solo.
+    val searching = review.songs.any { it.searching }
+    LaunchedEffect(showReview, searching) {
+        while (showReview && searching) {
+            delay(10_000)
+            actions.forkReview.onRefresh()
+        }
     }
     var limit by remember { mutableStateOf(ForkRequestLimit.read()) }
     val rows = allRows.take(limit)
-    val openWeb = { actions.onDiscoveryRequestsExternal(discovery.sourceId, discovery.sourceGeneration) }
+    val openWeb = { if (discovery != null) actions.onDiscoveryRequestsExternal(discovery.sourceId, discovery.sourceGeneration) }
+    val loading = if (showReview) review.loading else discovery?.requestsLoading == true
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             ForkHeaderIcon(NaviampIcons.Back, "Atrás", colors, onClick = actions.onDiscoveryRequestsDismiss)
             NaviampPageTitle("Solicitudes", colors, Modifier.weight(1f))
-            if (discovery.requestsLoading) Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
+            if (loading) Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
                 CircularProgressIndicator(color = colors.secondaryText, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-            } else ForkHeaderIcon(NaviampIcons.Refresh, "Actualizar", colors, onClick = actions.onDiscoveryRequestsRefresh)
-            Box {
+            } else ForkHeaderIcon(NaviampIcons.Refresh, "Actualizar", colors) {
+                if (showReview) actions.forkReview.onRefresh() else actions.onDiscoveryRequestsRefresh()
+            }
+            if (!showReview) Box {
                 var open by remember { mutableStateOf(false) }
                 ForkHeaderIcon(NaviampTransportIcons.MoreVertical, "Más opciones", colors) { open = true }
                 NaviampDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -164,7 +183,15 @@ internal fun ForkAurralRequestsPage(
                 }
             }
         }
+        if (review.visible && discovery != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
+                ForkPillButton("Pedidas", colors, selected = !showReview) { reviewSelected = false }
+                ForkPillButton("Para revisar (${review.pending})", colors, selected = showReview) { reviewSelected = true }
+            }
+        }
         val message = when {
+            showReview -> review.error
+            discovery == null -> null
             notice != null -> notice
             discovery.requestsStatus != null && discovery.requestsStatus != ProviderDiscoveryStatus.Ready ->
                 "No se ha podido actualizar desde Aurral"
@@ -177,7 +204,15 @@ internal fun ForkAurralRequestsPage(
             contentPadding = PaddingValues(bottom = ForkUi.bottomOverlay + 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            items(rows, key = { it.id }) { row ->
+            if (showReview) review.auto?.let { auto ->
+                item(key = "automatico") { ForkReviewAutoSwitch(auto, review.autoBusy, colors, actions.forkReview) }
+            }
+            if (showReview && review.songs.isEmpty() && !review.loading && review.error == null) item(key = "vacia") {
+                Text("Nada que revisar", color = colors.secondaryText, fontSize = 14.sp, modifier = Modifier.padding(8.dp))
+            }
+            if (showReview) items(review.songs, key = { "revisar:" + it.id }) { song ->
+                ForkReviewRow(song, review.covers[song.id], song.id in review.busy, colors, actions.forkReview)
+            } else items(rows, key = { it.id }) { row ->
                 val playable = row.isTrack && row.state == ForkAurralRequestVisualState.Available
                 ForkPlaylistStyleRow(
                     title = row.title,
@@ -202,8 +237,11 @@ private fun ForkRequestRowState(
     actions: ForkAurralPlaylistActions,
     openWeb: () -> Unit,
 ) {
+    // Aprobar o rechazar lo que encontró Aurral es solo del administrador.
+    val admin by ForkAdmin.isAdmin.collectAsState()
+    val canReview = row.canReview && admin
     val fixable = row.state == ForkAurralRequestVisualState.Failed || row.state == ForkAurralRequestVisualState.Review
-    if (busy || !fixable) {
+    if (busy || !fixable || (!row.canRetry && !canReview && row.state == ForkAurralRequestVisualState.Review)) {
         ForkRequestStateIcon(if (busy) ForkAurralRequestVisualState.Downloading else row.state, colors)
         return
     }
@@ -213,7 +251,7 @@ private fun ForkRequestRowState(
         ForkRequestStateIcon(row.state, colors)
         NaviampDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (row.canRetry) NaviampDropdownMenuItem("Reintentar", NaviampIcons.Refresh) { run(ForkRequestAction.Retry) }
-            if (row.canReview) {
+            if (canReview) {
                 val previewId = ForkAurralPreview.review(row.jobIds.first())
                 val playing = LocalForkSamplePlayback.current.forkSampleState(previewId) == ForkSampleState.Playing
                 NaviampDropdownMenuItem(if (playing) "Parar" else "Escuchar lo que ha encontrado",

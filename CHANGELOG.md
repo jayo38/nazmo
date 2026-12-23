@@ -1,3 +1,8 @@
+## Nazmo 63 (v2.13.4-nz.063)
+- «Para revisar» en Solicitudes, con modo automático
+- «No me gusta» en las canciones
+- Las opciones de administrador solo las ve el administrador
+
 ## Nazmo 62 (v2.13.4-nz.062)
 - Cola inteligente: al acabar una canción, la música sigue sola con parecidas
 - Nuevo nombre en Ajustes: «Cola inteligente»

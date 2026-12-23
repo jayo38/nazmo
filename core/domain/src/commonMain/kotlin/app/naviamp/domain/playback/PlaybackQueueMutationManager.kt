@@ -18,7 +18,8 @@ class PlaybackQueueMutationManager(
         group: PlaybackQueueGroup? = null,
     ): PlaybackQueueUpdate {
         val tracks = appendableTracks(
-            tracksToAdd = tracksToAdd,
+            // Fork: al añadir varias se saltan las de «No me gusta»; una sola es a propósito.
+            tracksToAdd = if (tracksToAdd.size > 1) app.naviamp.domain.ForkDislike.skip(tracksToAdd) else tracksToAdd,
             existingTracks = existingTracks,
             deduplicateExisting = deduplicateExisting,
         )
@@ -71,7 +72,8 @@ class PlaybackQueueMutationManager(
         group: PlaybackQueueGroup? = null,
     ): PlaybackQueueUpdate {
         val tracks = appendableTracks(
-            tracksToAdd = tracksToAdd,
+            // Fork: al añadir varias se saltan las de «No me gusta»; una sola es a propósito.
+            tracksToAdd = if (tracksToAdd.size > 1) app.naviamp.domain.ForkDislike.skip(tracksToAdd) else tracksToAdd,
             existingTracks = existingTracks,
             deduplicateExisting = deduplicateExisting,
         )

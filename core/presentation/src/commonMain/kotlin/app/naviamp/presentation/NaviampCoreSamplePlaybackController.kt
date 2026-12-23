@@ -4,6 +4,9 @@ import app.naviamp.app.NaviampPlaybackStreamRelay
 import app.naviamp.domain.StreamQuality
 import app.naviamp.domain.StreamRequest
 import app.naviamp.domain.Track
+import app.naviamp.domain.TrackId
+import app.naviamp.domain.provider.DiscoveryPreviewTrackPrefix
+import app.naviamp.domain.provider.ForkReviewService
 import app.naviamp.domain.playback.PlaybackEngine
 import app.naviamp.domain.playback.PlaybackRequest
 import app.naviamp.domain.playback.PlaybackState
@@ -47,13 +50,17 @@ internal class NaviampCoreEngineSamplePlayback(
         require(track.id.isDiscoveryPreview())
         val epoch = ++generation
         val native = checkNotNull(engine)
-        val sampleProvider = provider.discoveryPreviewProvider ?: provider
-        val request = StreamRequest(track.id, StreamQuality.Original)
+        // Fork: en «Para revisar» se escucha la canción real de Navidrome, no una muestra de Aurral.
+        val librarySong = track.id.value.removePrefix(DiscoveryPreviewTrackPrefix)
+            .takeIf { it.startsWith(ForkReviewService.PreviewPrefix) }?.removePrefix(ForkReviewService.PreviewPrefix)
+        val sampleProvider = if (librarySong != null) provider else provider.discoveryPreviewProvider ?: provider
+        val request = StreamRequest(librarySong?.let { TrackId(it) } ?: track.id, StreamQuality.Original)
         var transport: app.naviamp.domain.playback.PlaybackRandomAccessSource? = null
         val url = if (sampleProvider.requiresAuthenticatedPlaybackTransport) {
             val bytes = relay ?: NaviampPlaybackStreamRelay(scope) { candidate ->
                 providers.current()?.let { current ->
-                    current.discoveryPreviewProvider?.let { it === candidate } ?: providers.isCurrentDiscovery(candidate)
+                    current === candidate ||
+                        current.discoveryPreviewProvider?.let { it === candidate } ?: providers.isCurrentDiscovery(candidate)
                 } == true
             }.also { relay = it }
             bytes.url(NaviampPlaybackStreamRelay.Slot.Current, sampleProvider, request).also {

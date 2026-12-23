@@ -32,6 +32,10 @@ interface MediaProvider {
     val artistPopularTracksClient: ArtistPopularTracksClient? get() = this as? ArtistPopularTracksClient
     val similarArtistsClient: SimilarArtistsClient? get() = this as? SimilarArtistsClient
     val discovery: ProviderDiscovery? get() = null
+    /** Fork: «Para revisar» en Solicitudes. */
+    val forkReview: ForkReviewService? get() = null
+    /** Fork: sin información de cuentas, no se restringe nada. */
+    val forkIsAdmin: Boolean get() = true
     val discoveryProviderId: ProviderId? get() = null
     /** Optional independent account used exclusively for discovery sample playback. */
     val discoveryPreviewProvider: MediaProvider? get() = null

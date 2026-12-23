@@ -16,7 +16,7 @@ enum class NaviampBackTarget { NowPlaying, DiscoveryRequests, DiscoveryArtist, D
 
 fun naviampBackTarget(shell: NaviampAppShellUiState): NaviampBackTarget? = when {
     shell.shellChrome.nowPlayingOpen && !shell.shellChrome.playerDocked -> NaviampBackTarget.NowPlaying
-    shell.home.providerDiscovery?.requestsOpen == true -> NaviampBackTarget.DiscoveryRequests
+    shell.home.providerDiscovery?.requestsOpen == true || shell.home.forkReview.open -> NaviampBackTarget.DiscoveryRequests
     shell.home.providerDiscovery?.let { it.artistPage && it.artistDetail != null } == true -> NaviampBackTarget.DiscoveryArtist
     shell.home.providerDiscovery?.browser != null -> NaviampBackTarget.DiscoveryBrowser
     shell.shellChrome.selectedRoute == SharedRoute.Home && shell.home.collectionPage != null -> NaviampBackTarget.HomeCollection

@@ -319,6 +319,13 @@ fun createNaviampCoreActions(
             onDiscoveryViewport = { index, offset, section -> send(NaviampCoreCommand.Home.DiscoveryViewport(index, offset, section)) },
             onDiscoveryBrowse = { send(NaviampCoreCommand.Home.Browse(it)) },
             onDiscoveryRequests = { send(NaviampCoreCommand.Home.ShowDiscoveryRequests) },
+            forkReview = app.naviamp.ui.ForkReviewActions(
+                onRefresh = { send(NaviampCoreCommand.ForkReview.Refresh) },
+                onKeep = { send(NaviampCoreCommand.ForkReview.Keep(it)) },
+                onSearchAgain = { send(NaviampCoreCommand.ForkReview.SearchAgain(it)) },
+                onSetAutomatic = { send(NaviampCoreCommand.ForkReview.SetAutomatic(it)) },
+                onListen = { id, title, artist -> send(NaviampCoreCommand.ForkReview.Listen(id, title, artist)) },
+            ),
             onDiscoveryRequestsDismiss = { send(NaviampCoreCommand.Home.DismissDiscoveryRequests) },
             onDiscoveryRequestsRefresh = { send(NaviampCoreCommand.Home.RefreshDiscoveryRequests) },
             onDiscoveryRequestSelected = { source, generation, id -> send(NaviampCoreCommand.Home.OpenDiscoveryRequest(source, generation, id)) },

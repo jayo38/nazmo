@@ -1281,6 +1281,13 @@ private fun NowPlayingDetails(
                     },
                 )
             }
+            if (!nowPlaying.isLive) {
+                val forkDislike = forkDislikeItem(nowPlaying.id)
+                NaviampDropdownMenuItem(forkDislike.label, forkDislike.icon) {
+                    actionMenuExpanded = false
+                    forkDislike.onClick()
+                }
+            }
             if (!nowPlaying.isLive) NaviampDropdownMenuItem(
                 label = "DJ de radio",
                 icon = NaviampIcons.Turntable,
