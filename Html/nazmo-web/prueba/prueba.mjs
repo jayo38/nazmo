@@ -366,11 +366,16 @@ await paso(pc, '14f-no-me-gusta', async () => {
     );
     await pc.reload();
     await fila.waitFor();
+    // Por identificador: hay varias canciones con el mismo título y artista.
+    const pedidas = [];
+    const apunta = (r) => /stream/.test(r.url()) && pedidas.push(new URL(r.url()).searchParams.get('id'));
+    pc.on('request', apunta);
     await pc.locator('main').getByRole('button', { exact: true, name: 'Reproducir' }).click();
     await pc.waitForTimeout(1500);
+    pc.off('request', apunta);
     // La primera de la lista es la que no gusta: tiene que empezar por la segunda.
-    const suena = await repro(pc).innerText();
-    exige(suena.includes(otra.artist) && !suena.includes(c.artist), `suena la que no gusta: ${suena.slice(0, 80)}`);
+    console.log('no gusta:', c.id, 'siguiente:', otra.id, 'pedidas:', pedidas.join());
+    exige(pedidas.includes(otra.id) && !pedidas.includes(c.id), 'suena la que no gusta');
     await fila.click({ button: 'right' });
     await pc.getByText('Quitar «No me gusta»').click();
     await hasta(async () => !(await rest(`getSong?id=${c.id}`)).song.userRating, 'no se puede deshacer');
