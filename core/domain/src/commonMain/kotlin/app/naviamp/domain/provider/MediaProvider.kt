@@ -35,7 +35,7 @@ interface MediaProvider {
     /** Fork: «Para revisar» en Solicitudes. */
     val forkReview: ForkReviewService? get() = null
     /** Fork: sin información de cuentas, no se restringe nada. */
-    val forkIsAdmin: Boolean get() = true
+    suspend fun forkCheckAdmin(): Boolean = true
     val discoveryProviderId: ProviderId? get() = null
     /** Optional independent account used exclusively for discovery sample playback. */
     val discoveryPreviewProvider: MediaProvider? get() = null

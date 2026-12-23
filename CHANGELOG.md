@@ -1,3 +1,6 @@
+## Nazmo 63.1 (v2.13.4-nz.063.1)
+- Arreglado: «Para revisar» no aparecía al abrir la app
+
 ## Nazmo 63 (v2.13.4-nz.063)
 - «Para revisar» en Solicitudes, con modo automático
 - «No me gusta» en las canciones

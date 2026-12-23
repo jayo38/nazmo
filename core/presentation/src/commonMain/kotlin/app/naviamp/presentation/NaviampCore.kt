@@ -808,8 +808,10 @@ class NaviampCore private constructor(
                             services.providerActions.replay(sourceId, provider)
                         }
                     }
-                    services.content.providerSource.current()?.let {
-                        app.naviamp.domain.provider.ForkAdmin.isAdmin.value = it.forkIsAdmin
+                    scope.launch {
+                        services.content.providerSource.current()?.let {
+                            app.naviamp.domain.provider.ForkAdmin.isAdmin.value = it.forkCheckAdmin()
+                        }
                     }
                     services.content.providerSource.current()?.capabilities?.let { providerCapabilities ->
                         stateStore.updateShell { shell ->

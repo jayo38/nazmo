@@ -66,10 +66,12 @@ class ForkReviewController(
 
     private suspend fun load(keepError: String? = null) {
         val provider: MediaProvider = providerSource.current() ?: return
-        ForkAdmin.isAdmin.value = provider.forkIsAdmin
+        val admin = provider.forkCheckAdmin()
+        if (!providerSource.isCurrent(provider)) return
+        ForkAdmin.isAdmin.value = admin
         val service = provider.forkReview
         val url = url()
-        if (service == null || url.isEmpty() || !provider.forkIsAdmin) {
+        if (service == null || url.isEmpty() || !admin) {
             update { ForkReviewUi(open = it.open) }
             return
         }

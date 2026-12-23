@@ -137,7 +137,20 @@ class NavidromeProvider(
         aurralDiscovery?.let { app.naviamp.provider.aurral.forkAurralSampleTransport(this, it) }
     }
     private var forkAdminRole: Boolean? = null
-    override val forkIsAdmin: Boolean get() = !profile.nativeAuthentication || forkAdminRole == true
+    /** Al abrir la app no se valida la conexión (solo un ping): se pregunta aquí si hace falta. */
+    override suspend fun forkCheckAdmin(): Boolean {
+        if (!profile.nativeAuthentication) return true
+        forkAdminRole?.let { return it }
+        return try {
+            val user = get("getUser.view", mapOf("username" to connection.username))
+                .subsonicResponse()["user"] as? JsonObject
+            user?.booleanValue("adminRole").also { forkAdminRole = it } == true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false // Sin respuesta: no se enseña y se vuelve a preguntar la próxima vez.
+        }
+    }
     /** Fork: «Para revisar», con la sesión nativa de Navidrome. */
     override val forkReview: app.naviamp.domain.provider.ForkReviewService? by lazy {
         if (!profile.nativeAuthentication) null
