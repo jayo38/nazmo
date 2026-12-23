@@ -1012,6 +1012,12 @@ await paso(real, '35-barra-pegada', async () => {
 await paso(real, '36-teclado', async () => {
     await real.locator('#nazmo-bottom-bar').getByText('Buscar').click();
     const caja = real.getByPlaceholder('¿Qué quieres escuchar?');
+    await caja.waitFor();
+    await real.waitForTimeout(500);
+    exige(
+        !(await caja.evaluate((e) => e === document.activeElement)),
+        'Buscar abre el teclado solo',
+    );
     await caja.click();
     // El teclado encoge lo que se ve: la barra sube con él y se sigue pudiendo escribir.
     await real.setViewportSize({ height: 420, width: 412 });
@@ -1040,6 +1046,29 @@ await paso(tumbado, '37-tumbado', async () => {
         await ir(tumbado, ruta);
         await barraPegada(ruta, tumbado);
     }
+});
+
+// Pestaña de antes de actualizar: el archivo de la página ya no existe y se recarga sola.
+const vieja = await (
+    await browser.newContext({ serviceWorkers: 'block', viewport: { height: 800, width: 1360 } })
+).newPage();
+vieja.setDefaultTimeout(20000);
+await paso(vieja, '38-pestana-vieja', async () => {
+    const falta = await vieja.request.get(`${WEB}assets/no-existe-123.js`);
+    exige(falta.status() === 404, `un archivo que no existe da ${falta.status()}`);
+    exige(falta.headers()['cache-control'] === 'no-store', 'el 404 se queda guardado');
+    await entrar(vieja, false);
+    let fallidos = 0;
+    await vieja.route(/\/assets\/.*\.js/, (r) => {
+        if (fallidos > 0) return r.continue();
+        fallidos++;
+        return r.fulfill({ status: 404 });
+    });
+    const recarga = vieja.waitForEvent('load');
+    await vieja.locator('#left-sidebar').getByRole('link', { name: 'Ajustes' }).click();
+    await recarga;
+    exige(fallidos === 1, 'no ha pedido ningún archivo');
+    await vieja.getByRole('heading', { name: 'Configuración' }).waitFor();
 });
 
 // Como en casa: se entra con https y Navidrome solo tiene http.

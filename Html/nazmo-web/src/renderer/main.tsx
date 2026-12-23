@@ -23,6 +23,17 @@ function createIDBPersister(idbValidKey: IDBValidKey = 'reactQuery') {
     } as Persister;
 }
 
+// Pestaña abierta de antes de actualizar: pide archivos que ya no están. Se recarga sola, una vez.
+const RELOADED = 'nazmo_recargada';
+window.addEventListener('vite:preloadError', () => {
+    const last = Number(sessionStorage.getItem(RELOADED));
+    if (!navigator.onLine || Date.now() - last < 60_000) {
+        return;
+    }
+    sessionStorage.setItem(RELOADED, String(Date.now()));
+    window.location.reload();
+});
+
 const indexedDbPersister = createIDBPersister('feishin');
 
 createRoot(document.getElementById('root')!).render(

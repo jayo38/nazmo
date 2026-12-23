@@ -54,6 +54,9 @@ jobs:
           mkdir -p /tmp/p && cp prueba/prueba.mjs /tmp/p && cd /tmp/p
           npm init -y >/dev/null && npm i playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
           node prueba.mjs
+      - name: Registros sin claves
+        if: success() || failure()
+        run: sh prueba/registros.sh nazmo-web:prueba nazmo-web nazmo-https
       - name: Registros si falla
         if: failure()
         run: docker logs nazmo-web 2>&1 | tail -20; docker logs aurral-prueba 2>&1 | tail -30

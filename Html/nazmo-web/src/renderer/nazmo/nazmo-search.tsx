@@ -153,7 +153,8 @@ const Search = () => {
                 <h1 className={styles.title}>Buscar</h1>
             </div>
             <SearchField
-                autoFocus={!query}
+                // En el móvil no: abriría el teclado sin pedirlo.
+                autoFocus={!query && !window.matchMedia('(pointer: coarse)').matches}
                 onChange={setQuery}
                 placeholder="¿Qué quieres escuchar?"
                 value={query}

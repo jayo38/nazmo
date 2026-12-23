@@ -30,7 +30,17 @@ map $http_cf_connecting_ip $nazmo_ip {
 limit_req_zone $nazmo_ip zone=entrada_ip:1m rate=10r/m;
 limit_req_zone $server_port zone=entrada_total:1m rate=60r/m;
 
+# Registros sin lo que va detrás de «?»: ahí viaja la clave de acceso a Navidrome.
+map $request_uri $nazmo_ruta {
+  default "-";
+  "~^(?<ruta_limpia>[^?]*)" $ruta_limpia;
+}
+log_format nazmo '$nazmo_ip [$time_local] "$request_method $nazmo_ruta" $status $body_bytes_sent $request_time';
+
 server {
+  access_log /var/log/nginx/access.log nazmo;
+  # Los errores normales copian la dirección entera, clave incluida. El 502 o 504 ya sale en el registro de arriba.
+  error_log /var/log/nginx/error.log emerg;
   server_tokens off;
   listen 9180;
   listen [::]:9180;
@@ -54,6 +64,18 @@ server {
     add_header X-Content-Type-Options "nosniff";
     add_header Referrer-Policy "no-referrer";
     add_header Content-Security-Policy "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:";
+  }
+
+  # Un archivo de una versión anterior ya no existe: se dice, en vez de mandar la portada.
+  location ${PUBLIC_PATH}assets/ {
+    alias /usr/share/nginx/html/assets/;
+    error_page 404 = @sin_archivo;
+    add_header Cache-Control "no-cache";
+    add_header X-Content-Type-Options "nosniff";
+  }
+  location @sin_archivo {
+    add_header Cache-Control "no-store" always;
+    return 404;
   }
 
   # Solo lo que usa Nazmo Web; la página de Navidrome no se enseña.
