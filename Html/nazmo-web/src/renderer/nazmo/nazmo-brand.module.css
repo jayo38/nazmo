@@ -1,0 +1,11 @@
+.brand {
+    display: flex;
+    flex-shrink: 0;
+    gap: var(--theme-spacing-sm);
+    align-items: center;
+    padding: var(--theme-spacing-lg) var(--theme-spacing-lg) 0;
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    user-select: none;
+}

@@ -1,0 +1,19 @@
+# Nazmo Web para CasaOS. Cambia SERVER_URL por la dirección de tu Navidrome, tal como la abres en el navegador.
+# Si abres Nazmo Web con https, Navidrome también tiene que ir con https.
+name: nazmo-web
+
+services:
+    nazmo-web:
+        container_name: nazmo-web
+        image: ghcr.io/jayo38/nazmo-web:latest
+        restart: unless-stopped
+        environment:
+            SERVER_NAME: 'Mi música'
+            SERVER_TYPE: 'navidrome'
+            SERVER_URL: 'http://TU-SERVIDOR:4533'
+            SERVER_LOCK: 'true'
+            # Opcional: dirección de tu Aurral. Vacío = sin Aurral.
+            AURRAL_URL: ''
+            ANALYTICS_DISABLED: 'true'
+        ports:
+            - '9180:9180'

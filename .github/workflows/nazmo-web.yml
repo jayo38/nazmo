@@ -1,0 +1,76 @@
+name: Nazmo Web
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, nazmo-web-prueba]
+    paths: ['Html/nazmo-web/**', '.github/workflows/nazmo-web.yml']
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: nazmo-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Html/nazmo-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Construir
+        uses: docker/build-push-action@v6
+        with:
+          context: Html/nazmo-web
+          load: true
+          tags: nazmo-web:prueba
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Revisar tipos
+        run: |
+          docker buildx build --load --target builder --cache-from type=gha -t nazmo-web:builder .
+          docker run --rm nazmo-web:builder pnpm run typecheck:web
+      - name: Arrancar con un Navidrome de prueba
+        if: success() || failure()
+        run: |
+          export CLAVE_PRUEBA=$(openssl rand -hex 12); echo "::add-mask::$CLAVE_PRUEBA"; echo "CLAVE_PRUEBA=$CLAVE_PRUEBA" >> "$GITHUB_ENV"
+          CLAVE_PRUEBA=$CLAVE_PRUEBA sh prueba/navidrome.sh
+          sed -e 's#ghcr.io/jayo38/nazmo-web:latest#nazmo-web:prueba#' -e 's#http://TU-SERVIDOR:4533#http://localhost:4533#' -e "s#AURRAL_URL: ''#AURRAL_URL: 'http://aurral-prueba:3001/'#" docker-compose.yaml > /tmp/compose.yaml
+          docker compose -f /tmp/compose.yaml up -d
+          docker run -d --name aurral-prueba --network nazmo-web_default -e CLAVE_PRUEBA -v "$PWD/prueba:/p:ro" node:23-alpine node /p/aurral-falso.mjs
+          sleep 15; docker ps; curl -fsS localhost:9180/aurral/api/health/bootstrap; [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:9180/aurral/api/requests)" = 401 ]; curl -fsS localhost:9180/ | grep -q '<title>Nazmo</title>'; curl -fsS localhost:9180/settings.js | grep SERVER_URL
+      - name: Probar en el navegador
+        if: success() || failure()
+        run: |
+          mkdir -p /tmp/p && cp prueba/prueba.mjs /tmp/p && cd /tmp/p
+          npm init -y >/dev/null && npm i playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+          node prueba.mjs
+      - name: Registros si falla
+        if: failure()
+        run: docker logs nazmo-web 2>&1 | tail -20; docker logs aurral-prueba 2>&1 | tail -30
+      - name: Guardar capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: /tmp/p/capturas
+          retention-days: 7
+      - name: Entrar en el registro de imágenes
+        if: github.ref == 'refs/heads/main'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Publicar
+        if: github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
+        with:
+          context: Html/nazmo-web
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ghcr.io/jayo38/nazmo-web:latest
+          labels: org.opencontainers.image.source=https://github.com/jayo38/nazmo
+          cache-from: type=gha

@@ -1,0 +1,40 @@
+.layout {
+    position: relative;
+    display: grid;
+    grid-template-areas:
+        'window-bar'
+        'main-content'
+        'player'
+        'nav';
+    grid-template-rows: 0 minmax(0, 1fr) auto calc(56px + env(safe-area-inset-bottom));
+    grid-template-columns: 1fr;
+    gap: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--theme-colors-background);
+}
+
+.windows,
+.macos {
+    grid-template-rows: 30px minmax(0, 1fr) auto calc(56px + env(safe-area-inset-bottom));
+}
+
+.main-content {
+    position: relative;
+    grid-area: main-content;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.full-screen-player-overlay {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 200;
+    overflow: hidden;
+}
