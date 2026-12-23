@@ -67,6 +67,32 @@ class ForkSmartQueueTest {
         assertEquals(41, current.tracks.map { it.id }.distinct().size)
     }
 
+    @Test
+    fun whenAudioMuseComesBackItReplacesTheWeakOnesOnly() = runTest {
+        val down = mutableSetOf("sonic")
+        val provider = Fake(sonic = listOf(track("sq-good-1"), track("sq-good-2")),
+            regular = listOf(track("sq-weak-1"), track("sq-weak-2")), failing = down)
+        val smart = ForkSmartQueue { provider }
+        val weak = smart.continuationTracks(queue, 10, true)
+        val mine = track("sq-mine")
+        val full = PlaybackQueue(listOf(loose) + weak + mine, 0)
+        assertEquals(null, smart.upgradedUpcoming(full)) // Sigue caído: no se toca nada.
+        down.clear()
+        val better = smart.upgradedUpcoming(full)!!.map { it.id.value }
+        assertEquals(listOf("sq-mine"), better.drop(2))
+        assertEquals(setOf("sq-good-1", "sq-good-2"), better.take(2).toSet())
+        val after = PlaybackQueue(listOf(loose) + smart.upgradedUpcoming(full).orEmpty(), 0)
+        assertEquals(null, smart.upgradedUpcoming(after))
+    }
+
+    @Test
+    fun offlinePicksSameArtistThenSameGenreAmongDownloads() {
+        val genreOnly = track("sq-genre").copy(artistId = ArtistId("other"))
+        val nothing = track("sq-none").copy(artistId = ArtistId("other"), genres = listOf("Jazz"))
+        val picked = ForkOfflineSimilar.pick(loose, listOf(loose, nothing, genreOnly, track("sq-artist")), emptySet(), 10)
+        assertEquals(listOf("sq-artist", "sq-genre"), picked.map { it.id.value })
+    }
+
     private suspend fun ask(provider: MediaProvider) =
         ForkSmartQueue { provider }.continuationTracks(queue, 10, true).map { it.id.value }
 

@@ -1,3 +1,8 @@
+## Nazmo 67 (v2.13.4-nz.067)
+- «Similares» arriba en el reproductor
+- Parecidas también sin conexión, entre tus descargas
+- La Cola inteligente mejora sola las recomendaciones cuando AudioMuse responde
+
 ## Nazmo 66 (v2.13.4-nz.066)
 - «Seguir con parecidas» en el menú de las canciones
 - «Para revisar» coge sola la dirección desde Nazmo Web

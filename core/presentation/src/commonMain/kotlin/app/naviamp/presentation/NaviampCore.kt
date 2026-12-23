@@ -714,6 +714,12 @@ class NaviampCore private constructor(
                     scope.launch { nowPlaying.forkSetDislike(track, disliked) }
                 }
             }
+            playback.forkDownloadedTracks = {
+                stateStore.state.value.shell.connectionSettings.currentSourceId?.let { sourceId ->
+                    services.downloads.storage.availableDownloads(sourceId).orEmpty()
+                        .filter { it.sizeBytes > 0 }.map { it.track }
+                }.orEmpty()
+            }
             app.naviamp.domain.ForkSimilar.play = { id ->
                 app.naviamp.domain.ForkDislike.resolve(id)?.let { track ->
                     playback.forkPlaySimilar(track, mediaTransactions::playSong)

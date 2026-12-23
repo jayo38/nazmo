@@ -605,6 +605,7 @@ class NaviampCorePlaybackController(
         if (track.id == sidecarTrackId) return
         sidecarTrackId = track.id
         forkPrefetchIfLast()
+        forkUpgradeWeak()
         sidecarLoadJob?.cancel()
         sidecarLoadJob = scope.launch {
             loadTrackSidecars(track)
@@ -626,11 +627,17 @@ class NaviampCorePlaybackController(
 
     private fun forkPrefetchIfLast() {
         val expectedQueue = playback.state.value.queue
-        if (expectedQueue.tracks.isEmpty() || expectedQueue.currentIndex != expectedQueue.tracks.lastIndex) return
+        // Fork (Nazmo 67): cuando ya manda la cola inteligente, se rellena antes de llegar al final.
+        val left = expectedQueue.tracks.lastIndex - expectedQueue.currentIndex
+        val smart = expectedQueue.current?.let { smartQueue.isFromSmartQueue(it.id) } == true
+        if (expectedQueue.tracks.isEmpty() || expectedQueue.currentIndex < 0 || left > if (smart) 2 else 0) return
         val settings = stateStore.state.value.shell.playback.settings
         val isActiveRadio = app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId != null
         if (!settings.sonicAutoplayEnabled && !isActiveRadio) return
-        if (stateStore.state.value.shell.connectionSettings.connection.offline) return
+        if (forkOffline()) {
+            if (settings.sonicAutoplayEnabled) forkPrefetchOffline(expectedQueue)
+            return
+        }
         val provider = providerSource.current() ?: return
         val currentId = expectedQueue.current?.id ?: return
         if (forkPrefetchedFor == currentId) return
@@ -677,6 +684,60 @@ class NaviampCorePlaybackController(
         }
     }
 
+    // Fork (Nazmo 67): en cada canción nueva se vuelve a preguntar a AudioMuse, y si responde se cambian
+    // las recomendaciones flojas que aún no han sonado.
+    private var forkUpgradeJob: Job? = null
+
+    private fun forkUpgradeWeak() {
+        if (stateStore.state.value.shell.connectionSettings.connection.offline) return
+        if (!stateStore.state.value.shell.playback.settings.effectiveSonicSimilarityEnabled()) return
+        forkUpgradeJob?.cancel()
+        forkUpgradeJob = scope.launch {
+            forkPrefetchJob?.join()
+            val before = playback.state.value.queue
+            val current = before.current ?: return@launch
+            val upcoming = runCatching { smartQueue.upgradedUpcoming(before) }.getOrNull() ?: return@launch
+            val now = playback.state.value.queue
+            if (now.current?.id != current.id || now.tracks.map { it.id } != before.tracks.map { it.id }) return@launch
+            val update = queue.replaceUpcomingTracks(current, upcoming)
+            effects.applyQueue(update.queue, clearPreparedNext = true)
+            presenter.publish(display)
+        }
+    }
+
+    /** Fork: las descargas de la cuenta actual, para seguir sin conexión. */
+    var forkDownloadedTracks: suspend () -> List<app.naviamp.domain.Track> = { emptyList() }
+
+    private fun forkOffline(): Boolean = stateStore.state.value.shell.let {
+        it.connectionSettings.connection.offline || it.cache.settings.offlineModeEnabled
+    }
+
+    private suspend fun forkOfflinePicks(
+        seed: app.naviamp.domain.Track,
+        exclude: Set<app.naviamp.domain.TrackId>,
+        limit: Int,
+    ): List<app.naviamp.domain.Track> {
+        val downloads = app.naviamp.domain.ForkDislike.skip(runCatching { forkDownloadedTracks() }.getOrDefault(emptyList()))
+        return smartQueue.adopt(app.naviamp.domain.sonicautoplay.ForkOfflineSimilar.pick(seed, downloads, exclude, limit))
+    }
+
+    private fun forkPrefetchOffline(expectedQueue: app.naviamp.domain.queue.PlaybackQueue) {
+        val current = expectedQueue.current ?: return
+        if (forkPrefetchedFor == current.id) return
+        forkPrefetchedFor = current.id
+        forkPrefetchJob?.cancel()
+        forkPrefetchJob = scope.launch {
+            val tracks = forkOfflinePicks(current, expectedQueue.tracks.mapTo(mutableSetOf()) { it.id },
+                stateStore.state.value.shell.playback.settings.sonicAutoplayMinimumTracks)
+            val now = playback.state.value.queue
+            if (tracks.isEmpty() || now.current?.id != current.id || now.tracks.size != expectedQueue.tracks.size) return@launch
+            val update = queue.appendSonicContinuationTracks(tracks)
+            if (!update.tracksChanged) return@launch
+            effects.applyQueue(update.queue, clearPreparedNext = true)
+            presenter.publish(display)
+        }
+    }
+
     // Fork (Nazmo 64): «Siguiente» mientras aún se piden las parecidas espera y salta al llegar.
     private var forkFetching: Any? = null
     private var forkNextJob: Job? = null
@@ -715,10 +776,6 @@ class NaviampCorePlaybackController(
      * [track], aunque la Cola inteligente esté apagada. Si no es la que suena, [start] la pone antes.
      */
     internal fun forkPlaySimilar(track: app.naviamp.domain.Track, start: (app.naviamp.domain.Track) -> Unit) {
-        if (stateStore.state.value.shell.connectionSettings.connection.offline) {
-            publishStatus(NaviampStatusMessage.NoNextTrack)
-            return
-        }
         forkSimilarJob?.cancel()
         if (playback.state.value.queue.current?.id != track.id) start(track)
         forkSimilarJob = scope.launch {
@@ -734,7 +791,8 @@ class NaviampCorePlaybackController(
                     val before = playback.state.value.queue
                     val played = before.tracks.take(before.currentIndex + 1).mapTo(mutableSetOf()) { it.id }
                     val settings = stateStore.state.value.shell.playback.settings
-                    val similar = runCatching {
+                    val similar = if (forkOffline()) forkOfflinePicks(current, played, settings.sonicAutoplayMinimumTracks)
+                    else runCatching {
                         smartQueue.continuationTracks(
                             app.naviamp.domain.queue.PlaybackQueue(listOf(current), 0),
                             limit = settings.sonicAutoplayMinimumTracks,
@@ -766,6 +824,8 @@ class NaviampCorePlaybackController(
     /** Fork (Nazmo 65): como lo anterior, pero sigue sonando la misma canción. */
     internal fun forkForgetRadio(playlistId: String? = null) {
         app.naviamp.domain.settings.ForkRadioSessions.queueReplaced(playlistId)
+        smartQueue.reset()
+        forkUpgradeJob?.cancel()
         forkNextJob?.cancel()
         forkFetching = null
         forkPrefetchJob?.cancel()

@@ -4457,7 +4457,8 @@ private fun ForkPlayerTopBar(
         }
         // Solo el nombre de la playlist (o álbum / radio), en una línea y con "…" si no cabe.
         Text(
-            ForkUi.playingFrom?.takeIf { nowPlaying.id in it.second }?.first
+            forkSimilarLabel(nowPlaying.id)
+                ?: ForkUi.playingFrom?.takeIf { nowPlaying.id in it.second }?.first
                 ?: nowPlaying.queueContext?.name?.takeIf { it.isNotBlank() }
                 ?: nowPlaying.albumTitle.ifBlank { "Nazmo" },
             color = colors.primaryText,
@@ -4660,7 +4661,8 @@ private fun ForkVolumeButton(
 /** Fork (Nazmo): arriba del reproductor del PC, el nombre de la playlist/radio (o un hueco si no hay). */
 @Composable
 private fun ForkPcTopName(nowPlaying: NowPlayingUi, colors: NaviampColors) {
-    val name = ForkUi.playingFrom?.takeIf { nowPlaying.id in it.second }?.first
+    val name = forkSimilarLabel(nowPlaying.id)
+        ?: ForkUi.playingFrom?.takeIf { nowPlaying.id in it.second }?.first
         ?: nowPlaying.queueContext?.name?.takeIf { it.isNotBlank() }
     Box(
         contentAlignment = Alignment.Center,

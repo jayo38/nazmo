@@ -5,6 +5,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import app.naviamp.domain.ForkDislike
 
+/** «Similares» si esta canción la ha puesto la cola inteligente. */
+@Composable
+internal fun forkSimilarLabel(trackId: String): String? {
+    val ids by app.naviamp.domain.ForkSimilar.ids.collectAsState()
+    return "Similares".takeIf { trackId in ids }
+}
+
 /** Opción «Seguir con parecidas» del ⋮: activa la cola inteligente a partir de esta canción. */
 internal fun forkSimilarItem(trackId: String) = NaviampRowMenuItem(
     label = "Seguir con parecidas",
