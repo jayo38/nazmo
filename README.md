@@ -85,15 +85,16 @@ services:
             SERVER_URL: 'http://TU-SERVIDOR:4533'
             SERVER_LOCK: 'true'
             AURRAL_URL: ''
+            REVISAR_URL: ''
             ANALYTICS_DISABLED: 'true'
         ports:
             - '9180:9180'
 ```
 
-- En `SERVER_URL` va la dirección de tu Navidrome, la misma que abres en el navegador. En `AURRAL_URL`, la de tu Aurral; vacía, sale sin Aurral.
+- En `SERVER_URL` va la dirección de tu Navidrome, la misma que abres en el navegador. En `AURRAL_URL`, la de tu Aurral; vacía, sale sin Aurral. `REVISAR_URL` es para un revisor de canciones propio; si no lo tienes, déjala vacía.
 - Después se abre `http://TU-SERVIDOR:9180` y se entra con el usuario de Navidrome.
 - **Para actualizar** basta con descargar la imagen nueva; el Docker Compose no cambia.
-- **Con https** se puede además abrir sin conexión y elegir por qué altavoz suena: son límites del navegador. En ese caso, Navidrome también tiene que ir con https.
+- **Con https** se puede además abrir sin conexión y elegir por qué altavoz suena: son límites del navegador. Navidrome puede seguir con http: Nazmo Web hace de puente.
 
 ## Cómo se actualiza la app
 
