@@ -13,8 +13,53 @@ const rest = async (ruta) => {
     return (await (await fetch(`http://localhost:4533/rest/${ruta}&${q}`)).json())['subsonic-response'];
 };
 const { song: canciones } = (await rest('search3?query=Cancion&songCount=20')).searchResult3;
-for (const nombre of ['Para correr', 'Viaje largo', 'Domingo'])
+for (const nombre of ['Para correr', 'Viaje largo', 'Domingo', 'Radio Prueba', 'Canciones que te gustan'])
     await rest(`createPlaylist?name=${encodeURIComponent(nombre)}&${canciones.slice(0, 5).map((c) => `songId=${c.id}`).join('&')}`);
+
+// Datos compartidos como los deja la app (ForkCloud.encode): la web los lee y no puede estropearlos.
+const DATOS = 'Nazmo · datos';
+const listas = async () => (await rest('getPlaylists?')).playlists.playlist;
+const ids = Object.fromEntries((await listas()).map((p) => [p.name, p.id]));
+const hace = (min) => Date.now() - min * 60000;
+const guardar = async (texto) => {
+    const { id } = (await listas()).find((p) => p.name === DATOS);
+    await rest(`updatePlaylist?playlistId=${id}&comment=${encodeURIComponent(texto)}`);
+};
+const leer = async () => (await listas()).find((p) => p.name === DATOS)?.comment ?? '';
+const DE_LA_APP = [
+    `p:${hace(90)}=${ids['Para correr']}`,
+    `k:${ids['Viaje largo']}=${hace(80)},1`,
+    `h:${ids.Domingo}=${hace(10)}`,
+    `x:mixes~abc=${hace(70)}`,
+    `o:${ids['Viaje largo']}=${hace(60)},name-`,
+    `z:futuro=1,2`,
+];
+await rest(`createPlaylist?name=${encodeURIComponent(DATOS)}`);
+await guardar(
+    [
+        'nazmo1',
+        `s:${ids['Viaje largo']}=${hace(20)}`,
+        `s:${ids['Radio Prueba']}=${hace(30)}`,
+        `s:${ids['Para correr']}=${hace(40)}`,
+        `s:${ids.Domingo}=${hace(50)}`,
+        `r:${ids['Radio Prueba']}=3`,
+        ...DE_LA_APP,
+    ].join('|'),
+);
+const hasta = async (fn, texto) => {
+    for (let i = 0; i < 40; i++) {
+        if (await fn()) return;
+        await new Promise((ok) => setTimeout(ok, 500));
+    }
+    throw new Error(texto);
+};
+const hora = (texto, id) => Number(new RegExp(`\\|s:${id}=(\\d+)`).exec(texto)?.[1] ?? 0);
+const NOMBRES = ['Para correr', 'Viaje largo', 'Domingo', 'Radio Prueba', DATOS];
+const orden = (page) =>
+    page
+        .locator('main button')
+        .allInnerTexts()
+        .then((t) => t.map((x) => x.trim()).filter((x) => NOMBRES.includes(x)).join(' > '));
 
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const nueva = async (viewport) => {
@@ -65,9 +110,18 @@ await paso(pc, '01-inicio', async () => {
     for (const n of ['Inicio', 'Buscar', 'Biblioteca', 'Ajustes'])
         await pc.locator('#left-sidebar').getByRole('link', { name: n }).waitFor();
 });
+await paso(pc, '01b-recientes-de-la-app', async () => {
+    const visto = await orden(pc);
+    exige(visto === 'Viaje largo > Radio Prueba > Para correr', `recientes: ${visto}`);
+    const gustan = await pc.locator('main button', { hasText: 'Canciones que te gustan' }).count();
+    exige(gustan === 1, `«Canciones que te gustan» sale ${gustan} veces`);
+});
 await paso(pc, '02-biblioteca', async () => {
     await pc.locator('#left-sidebar').getByRole('link', { name: 'Biblioteca' }).click();
     await pc.getByText('Lista • 5 canciones').first().waitFor();
+    const texto = await pc.locator('main').innerText();
+    exige(!texto.includes(DATOS) && !texto.includes('Radio Prueba'), 'sobran listas en la biblioteca');
+    exige(texto.indexOf('Para correr') < texto.indexOf('Viaje largo'), 'la fijada no va arriba');
 });
 await paso(pc, '03-playlist', async () => {
     await pc.getByText('Domingo').first().click();
@@ -75,6 +129,14 @@ await paso(pc, '03-playlist', async () => {
     await pc.getByText('5 canciones').waitFor();
     await pc.locator('main').getByRole('button', { name: 'Reproducir' }).click();
     await pc.waitForFunction(() => document.title.includes('Cancion'));
+});
+await paso(pc, '03a-recientes-en-navidrome', async () => {
+    await hasta(async () => hora(await leer(), ids.Domingo) > hace(5), 'la web no guarda en Navidrome');
+    const texto = await leer();
+    for (const parte of [...DE_LA_APP, `r:${ids['Radio Prueba']}=3`])
+        exige(texto.split('|').includes(parte), `se ha perdido ${parte}`);
+    exige(hora(texto, ids['Viaje largo']) > 0, 'se ha perdido el uso de la app');
+    exige((await listas()).filter((p) => p.name === DATOS).length === 1, 'datos duplicados');
 });
 await paso(pc, '03b-playlist-menu', async () => {
     await pc.locator('main').getByRole('button', { exact: true, name: 'Más opciones' }).nth(1).click();
@@ -99,6 +161,21 @@ await paso(pc, '05-cola-inteligente', async () => {
     const antes = await pc.title();
     await pc.getByRole('button', { name: 'Siguiente' }).first().click({ timeout: 5000 });
     await pc.waitForFunction((t) => document.title !== t && document.title.includes('Cancion'), antes);
+});
+await paso(pc, '05b-recientes-al-dia', async () => {
+    // La app pone «Para correr»: la web lo ve sin recargar. Domingo, puesta aquí, vuelve a salir.
+    const texto = await leer();
+    await guardar(
+        texto.replace(/s:([^=]+)=\d+/g, (parte, id) =>
+            id === ids['Para correr'] ? `s:${id}=${Date.now()}` : parte,
+        ),
+    );
+    await pc.locator('#left-sidebar').getByRole('link', { name: 'Inicio' }).click();
+    const bien = 'Para correr > Domingo > Viaje largo > Radio Prueba';
+    let visto = '';
+    await hasta(async () => (visto = await orden(pc)) === bien, 'no se pone al día').catch(() => {
+        throw new Error(`recientes: ${visto}`);
+    });
 });
 await paso(pc, '06-aurral-inicio', async () => {
     await pc.locator('#left-sidebar').getByRole('link', { name: 'Inicio' }).click();
@@ -211,6 +288,15 @@ await paso(movil, '22-movil-biblioteca', () =>
 await paso(movil, '23-movil-playlist', async () => {
     await movil.getByText('Viaje largo').first().click();
     await movil.getByText('Cancion 1').first().waitFor();
+});
+await paso(movil, '23b-movil-datos-nuevos', async () => {
+    // Usuario que nunca ha usado la app: la web crea los datos, privados.
+    const vieja = (await listas()).find((p) => p.name === DATOS);
+    await rest(`deletePlaylist?id=${vieja.id}`);
+    await movil.locator('main').getByRole('button', { name: 'Reproducir' }).click();
+    await hasta(async () => hora(await leer(), ids['Viaje largo']) > hace(5), 'no crea los datos');
+    const datos = (await listas()).filter((p) => p.name === DATOS);
+    exige(datos.length === 1 && !datos[0].public, 'datos duplicados o públicos');
 });
 await paso(movil, '24-movil-reproductor', async () => {
     await movil.locator('.media-player [role=button]').first().click();

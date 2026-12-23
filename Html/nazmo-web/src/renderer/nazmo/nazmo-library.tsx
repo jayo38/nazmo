@@ -1,21 +1,19 @@
 import type { MouseEvent } from 'react';
 
-import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { generatePath, Link, useNavigate } from 'react-router';
 
-import { sortByRecent, useRecentStamps } from './nazmo-recents';
+import { useNazmoPlaylists } from './nazmo-recents';
 import { countLabel, ItemCover, LikedCover, RoundButton, Row, SearchField } from './nazmo-ui';
 import styles from './nazmo.module.css';
 
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
-import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { openCreatePlaylistModal } from '/@/renderer/features/playlists/components/create-playlist-form';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer } from '/@/renderer/store';
-import { LibraryItem, Playlist, PlaylistListSort, SortOrder } from '/@/shared/types/domain-types';
+import { LibraryItem, Playlist } from '/@/shared/types/domain-types';
 
 const SHORTCUTS = [
     { label: 'Álbumes', to: AppRoute.LIBRARY_ALBUMS },
@@ -25,17 +23,6 @@ const SHORTCUTS = [
     { label: 'Carpetas', to: AppRoute.LIBRARY_FOLDERS },
     { label: 'Radio', to: AppRoute.RADIO },
 ];
-
-export const useNazmoPlaylists = () => {
-    const server = useCurrentServer();
-    return useQuery(
-        playlistsQueries.list({
-            options: { enabled: Boolean(server?.id) },
-            query: { sortBy: PlaylistListSort.UPDATED_AT, sortOrder: SortOrder.DESC, startIndex: 0 },
-            serverId: server?.id || '',
-        }),
-    );
-};
 
 export const openPlaylistMenu = (event: MouseEvent<HTMLElement>, playlist: Playlist) => {
     event.preventDefault();
@@ -48,18 +35,17 @@ export const openPlaylistMenu = (event: MouseEvent<HTMLElement>, playlist: Playl
 const Library = () => {
     const navigate = useNavigate();
     const server = useCurrentServer();
-    const stamps = useRecentStamps();
     const [query, setQuery] = useState('');
     const [byName, setByName] = useState(() => localStorage.getItem('nazmo_orden') === 'nombre');
-    const { data, isError, isFetching, isLoading, refetch } = useNazmoPlaylists();
+    const { isError, isFetching, isLoading, library, pin, refetch } = useNazmoPlaylists();
 
     const playlists = useMemo(() => {
         const text = query.trim().toLocaleLowerCase();
-        const all = (data?.items ?? []).filter((p) => p.name.toLocaleLowerCase().includes(text));
+        const all = library.filter((p) => p.name.toLocaleLowerCase().includes(text));
         return byName
-            ? all.sort((a, b) => a.name.localeCompare(b.name, 'es'))
-            : sortByRecent(all, stamps, server?.id || '');
-    }, [byName, data, query, server?.id, stamps]);
+            ? all.sort((a, b) => pin(a) - pin(b) || a.name.localeCompare(b.name, 'es'))
+            : all;
+    }, [byName, library, pin, query]);
 
     const order = (value: boolean) => {
         setByName(value);

@@ -18,6 +18,7 @@ import {
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/add-to-playlist-mutation';
 import { queryClient } from '/@/renderer/lib/react-query';
+import { DATA_NAME } from '/@/renderer/nazmo/nazmo-recents';
 import { useCurrentServerId } from '/@/renderer/store';
 import { formatDurationString } from '/@/renderer/utils';
 import { Box } from '/@/shared/components/box/box';
@@ -98,6 +99,7 @@ export const AddToPlaylistContextModal = ({
         const playlistMap = new Map<string, string>();
 
         for (const playlist of playlistList.data?.items ?? []) {
+            if (playlist.name === DATA_NAME) continue;
             existingPlaylists.push({ ...playlist, label: playlist.name, value: playlist.id });
             playlistMap.set(playlist.id, playlist.name);
         }

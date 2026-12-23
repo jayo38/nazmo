@@ -16,6 +16,7 @@ import {
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { useRecentPlaylists } from '/@/renderer/features/playlists/hooks/use-recent-playlists';
 import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/add-to-playlist-mutation';
+import { DATA_NAME } from '/@/renderer/nazmo/nazmo-recents';
 import { useCurrentServer, useCurrentServerId } from '/@/renderer/store';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
@@ -58,7 +59,10 @@ export const AddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProp
 
     const { recentPlaylistId } = useRecentPlaylists(serverId);
 
-    const playlists = playlistsQuery.data?.items;
+    const playlists = useMemo(
+        () => playlistsQuery.data?.items.filter((playlist) => playlist.name !== DATA_NAME),
+        [playlistsQuery.data],
+    );
 
     const fuse = useMemo(() => {
         if (!playlists) return null;

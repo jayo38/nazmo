@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { generatePath, Link, useNavigate, useParams } from 'react-router';
 
 import { openPlaylistMenu } from './nazmo-library';
+import { useNazmoPlaylists } from './nazmo-recents';
 import { SongRow } from './nazmo-search';
 import {
     countLabel,
@@ -214,6 +215,7 @@ const Playlist = () => {
 };
 
 const Liked = () => {
+    const { likedId } = useNazmoPlaylists();
     const serverId = useCurrentServerId();
     const songs = useQuery(
         songsQueries.list({
@@ -245,6 +247,7 @@ const Liked = () => {
             isError={songs.isError}
             isLoading={songs.isLoading}
             itemType={LibraryItem.SONG}
+            playlistId={likedId}
             songs={songs.data?.items ?? []}
             title="Canciones que te gustan"
         />

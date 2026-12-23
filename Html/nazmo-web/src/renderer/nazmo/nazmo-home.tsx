@@ -1,25 +1,17 @@
-import { useMemo } from 'react';
 import { generatePath, Link, useNavigate } from 'react-router';
 
-import { openPlaylistMenu, useNazmoPlaylists } from './nazmo-library';
-import { sortByRecent, useRecentStamps } from './nazmo-recents';
+import { openPlaylistMenu } from './nazmo-library';
+import { useNazmoPlaylists } from './nazmo-recents';
 import { ItemCover, LikedCover } from './nazmo-ui';
 import styles from './nazmo.module.css';
 
 import { AppRoute } from '/@/renderer/router/routes';
-import { useCurrentServer } from '/@/renderer/store';
 import { LibraryItem } from '/@/shared/types/domain-types';
 
 /** Arriba de Inicio, como en la app: título, «Recientes» y la rejilla de playlists. */
 export const NazmoHomeTop = () => {
     const navigate = useNavigate();
-    const server = useCurrentServer();
-    const stamps = useRecentStamps();
-    const { data } = useNazmoPlaylists();
-    const recent = useMemo(
-        () => sortByRecent(data?.items ?? [], stamps, server?.id || '').slice(0, 7),
-        [data, server?.id, stamps],
-    );
+    const recent = useNazmoPlaylists().recent.slice(0, 7);
 
     return (
         <div>

@@ -1,30 +1,62 @@
-import { useEffect, useSyncExternalStore } from 'react';
-import { useLocation } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
-import { useCurrentServerId } from '/@/renderer/store';
+import { api } from '/@/renderer/api';
+import { queryKeys } from '/@/renderer/api/query-keys';
+import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
+import { queryClient } from '/@/renderer/lib/react-query';
+import { getServerById, useCurrentServer } from '/@/renderer/store';
+import { logger } from '/@/renderer/utils/logger';
+import { Playlist, PlaylistListSort, SortOrder } from '/@/shared/types/domain-types';
 
-// Cuándo se abrió o se puso cada playlist en este navegador (para «Recientes»).
-const KEY = 'nazmo_recientes';
+// «Recientes» compartido con la app: va en el comentario de la playlist privada «Nazmo · datos» de
+// Navidrome. Mismo formato que ForkCloud en la app (ForkRecentUse.kt): "nazmo1|s:id=hora|r:id=veces|…".
+// La web solo cambia «s» (último uso) y «r» (veces de cada radio); lo demás se devuelve igual.
+export const DATA_NAME = 'Nazmo · datos';
+export const LIKED_NAME = 'Canciones que te gustan';
+const MAGIC = 'nazmo1';
+const MAX_USED = 60;
+
+interface Cloud {
+    hidden: Record<string, number>;
+    kept: Set<string>;
+    pins: string[];
+    radios: Set<string>;
+    used: Record<string, number>;
+}
+
+/** Lo de este navegador: horas vistas y veces que aún no se han podido guardar en Navidrome. */
+interface Local {
+    pending: Record<string, number>;
+    used: Record<string, number>;
+}
+
+type Server = { id: string; userId: null | string; username: string };
+
+const EMPTY: Local = { pending: {}, used: {} };
 const listeners = new Set<() => void>();
-const EMPTY: Record<string, number> = {};
-let cache: null | Record<string, number> = null;
+const cache = new Map<string, Local>();
 
-const read = (): Record<string, number> => {
-    if (cache) return cache;
-    try {
-        cache = JSON.parse(localStorage.getItem(KEY) || '{}') as Record<string, number>;
-    } catch {
-        cache = EMPTY;
+const storageKey = (server: Server) => `nazmo_uso:${server.id}:${server.username}`;
+
+const readLocal = (server: null | Server): Local => {
+    if (!server) return EMPTY;
+    const key = storageKey(server);
+    let local = cache.get(key);
+    if (!local) {
+        try {
+            local = { ...EMPTY, ...JSON.parse(localStorage.getItem(key) || '{}') } as Local;
+        } catch {
+            local = EMPTY;
+        }
+        cache.set(key, local);
     }
-    return cache;
+    return local;
 };
 
-export const markRecent = (serverId: string, playlistId: string) => {
-    const next = Object.entries({ ...read(), [`${serverId}:${playlistId}`]: Date.now() })
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 200);
-    cache = Object.fromEntries(next);
-    localStorage.setItem(KEY, JSON.stringify(cache));
+const writeLocal = (server: Server, local: Local) => {
+    cache.set(storageKey(server), local);
+    localStorage.setItem(storageKey(server), JSON.stringify(local));
     listeners.forEach((listener) => listener());
 };
 
@@ -33,24 +65,188 @@ const subscribe = (listener: () => void) => {
     return () => listeners.delete(listener);
 };
 
-export const useRecentStamps = () => useSyncExternalStore(subscribe, read);
+const split = (part: string) => {
+    const colon = part.indexOf(':');
+    const equal = part.indexOf('=', colon);
+    if (colon < 0 || equal < 0) return null;
+    return {
+        key: part.slice(colon + 1, equal),
+        kind: part.slice(0, colon),
+        value: part.slice(equal + 1),
+    };
+};
 
-/** Ordena por uso reciente; las que nunca se han abierto conservan su orden, detrás. */
-export const sortByRecent = <T extends { id: string }>(
-    items: T[],
-    stamps: Record<string, number>,
-    serverId: string,
-) =>
-    [...items].sort(
-        (a, b) => (stamps[`${serverId}:${b.id}`] ?? 0) - (stamps[`${serverId}:${a.id}`] ?? 0),
-    );
+const newest = (used: Record<string, number>) =>
+    Object.entries(used)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, MAX_USED);
 
-export const useTrackRecentPlaylists = () => {
-    const { pathname } = useLocation();
-    const serverId = useCurrentServerId();
+const isOurs = (comment: null | string) => comment === MAGIC || comment?.startsWith(`${MAGIC}|`);
 
+const parse = (comment: null | string): Cloud => {
+    const cloud: Cloud = { hidden: {}, kept: new Set(), pins: [], radios: new Set(), used: {} };
+    if (!comment || !isOurs(comment)) return cloud;
+    for (const part of comment.split('|').slice(1)) {
+        const item = split(part);
+        if (!item) continue;
+        const { key, kind, value } = item;
+        if (kind === 's' && Number(value)) cloud.used[key] = Number(value);
+        else if (kind === 'r') cloud.radios.add(key);
+        else if (kind === 'h' && Number(value)) cloud.hidden[key] = Number(value);
+        else if (kind === 'k' && value.split(',')[1] === '1') cloud.kept.add(key);
+        else if (kind === 'p') cloud.pins = value.split(',').filter(Boolean);
+    }
+    return cloud;
+};
+
+const mergeUsed = (a: Record<string, number>, b: Record<string, number>) => {
+    const next = { ...a };
+    for (const [id, at] of Object.entries(b)) next[id] = Math.max(next[id] ?? 0, at);
+    return next;
+};
+
+/** Mete el uso de este navegador en el comentario, sin tocar lo que guarda la app. */
+const update = (comment: null | string, local: Local) => {
+    const used = newest(mergeUsed(parse(comment).used, local.used));
+    const rest = (comment ?? '')
+        .split('|')
+        .slice(1)
+        .filter((part) => !part.startsWith('s:'))
+        .map((part) => {
+            const item = split(part);
+            const plays = item?.kind === 'r' ? local.pending[item.key] : 0;
+            return item && plays ? `r:${item.key}=${(Number(item.value) || 0) + plays}` : part;
+        });
+    return [MAGIC, ...used.map(([id, at]) => `s:${id}=${at}`), ...rest].join('|');
+};
+
+const isMine = (playlist: Playlist, server: Server) =>
+    (Boolean(server.userId) && playlist.ownerId === server.userId) ||
+    playlist.owner?.toLowerCase() === server.username.toLowerCase();
+
+const findData = (items: Playlist[], server: Server) =>
+    items.find((playlist) => playlist.name === DATA_NAME && isMine(playlist, server));
+
+const push = async (server: Server) => {
+    const sent = readLocal(server);
+    if (Object.keys(sent.pending).length === 0) return;
+    const apiClientProps = { serverId: server.id };
+    // Siempre se lee antes de escribir: otro aparato puede haber guardado algo.
+    const list = await api.controller.getPlaylistList({
+        apiClientProps,
+        query: { sortBy: PlaylistListSort.NAME, sortOrder: SortOrder.ASC, startIndex: 0 },
+    });
+    if (!list) throw new Error('sin lista de playlists');
+    const data = findData(list.items, server);
+    // Un formato que no conocemos no se pisa.
+    if (data?.description && !isOurs(data.description)) return;
+
+    const comment = update(data?.description ?? null, sent);
+    if (data) {
+        await api.controller.updatePlaylist({
+            apiClientProps,
+            body: {
+                comment,
+                name: data.name,
+                ownerId: data.ownerId ?? undefined,
+                public: data.public ?? false,
+            },
+            query: { id: data.id },
+        });
+    } else {
+        await api.controller.createPlaylist({
+            apiClientProps,
+            body: { comment, name: DATA_NAME, public: false },
+        });
+    }
+
+    // Lo que se haya puesto mientras se guardaba sigue pendiente.
+    const now = readLocal(server);
+    const pending: Record<string, number> = {};
+    for (const [id, count] of Object.entries(now.pending)) {
+        const left = count - (sent.pending[id] ?? 0);
+        if (left > 0) pending[id] = left;
+    }
+    writeLocal(server, { pending, used: now.used });
+    queryClient.invalidateQueries({ queryKey: queryKeys.playlists.list(server.id) });
+};
+
+let queue: Promise<void> = Promise.resolve();
+const flush = (server: Server) => {
+    queue = queue
+        .then(() => push(server))
+        .catch((error) => logger.warn('Recientes: se guardará más tarde', { error: `${error}` }));
+};
+
+/** Se ha puesto una playlist: apuntarla y guardarla en Navidrome, como hace la app. */
+export const markPlaylistPlayed = (serverId: string | undefined, playlistId: string) => {
+    const server = getServerById(serverId);
+    if (!server) return;
+    const local = readLocal(server);
+    writeLocal(server, {
+        pending: { ...local.pending, [playlistId]: (local.pending[playlistId] ?? 0) + 1 },
+        used: Object.fromEntries(newest({ ...local.used, [playlistId]: Date.now() })),
+    });
+    flush(server);
+};
+
+/** Al entrar, guarda lo que quedara pendiente de otra vez. */
+export const useRetryRecents = () => {
+    const server = useCurrentServer();
+    const serverId = server?.id;
     useEffect(() => {
-        const id = /^\/playlists\/([^/]+)\/songs/.exec(pathname)?.[1];
-        if (id && serverId) markRecent(serverId, decodeURIComponent(id));
-    }, [pathname, serverId]);
+        const current = getServerById(serverId);
+        if (current) flush(current);
+    }, [serverId, server?.username]);
+};
+
+const isFingerprint = (name: string) =>
+    name
+        .toLowerCase()
+        .replace(/[^\p{L}]/gu, '')
+        .includes('sonicfingerprint');
+
+/** Playlists como las enseña la app: «Recientes», Tu biblioteca y sus fijadas. */
+export const useNazmoPlaylists = () => {
+    const server = useCurrentServer();
+    const local = useSyncExternalStore(subscribe, () => readLocal(server));
+    const query = useQuery({
+        ...playlistsQueries.list({
+            query: { sortBy: PlaylistListSort.UPDATED_AT, sortOrder: SortOrder.DESC, startIndex: 0 },
+            serverId: server?.id || '',
+        }),
+        enabled: Boolean(server?.id),
+        // Para ver lo que se pone en la app sin recargar la página.
+        refetchInterval: 60_000,
+        refetchOnMount: 'always',
+        refetchOnWindowFocus: 'always',
+    });
+    const items = query.data?.items;
+
+    const lists = useMemo(() => {
+        const all = items ?? [];
+        const cloud = parse((server && findData(all, server)?.description) || null);
+        const used = mergeUsed(cloud.used, local.used);
+        const at = (playlist: Playlist) => used[playlist.id] ?? 0;
+        const pin = (playlist: Playlist) => {
+            const index = cloud.pins.indexOf(playlist.id);
+            return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+        };
+        const visible = all
+            .filter((p) => p.name !== DATA_NAME && p.name !== LIKED_NAME && !isFingerprint(p.name))
+            .sort((a, b) => at(b) - at(a));
+        const recent = visible.filter((p) => at(p) > 0);
+        return {
+            library: visible
+                .filter((p) => !cloud.radios.has(p.id) || cloud.kept.has(p.id))
+                .sort((a, b) => pin(a) - pin(b)),
+            likedId: all.find((p) => p.name === LIKED_NAME)?.id,
+            pin,
+            recent: (recent.length > 0 ? recent : visible).filter(
+                (p) => !cloud.hidden[p.id] || cloud.hidden[p.id] < at(p),
+            ),
+        };
+    }, [items, local, server]);
+
+    return { ...query, ...lists };
 };

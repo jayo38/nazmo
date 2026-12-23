@@ -17,6 +17,7 @@ import {
 } from '/@/renderer/features/player/utils';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
+import { markPlaylistPlayed } from '/@/renderer/nazmo/nazmo-recents';
 import {
     AddToQueueOptions,
     AddToQueueType,
@@ -313,6 +314,9 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                     });
 
                     storeActions.addToQueueByType(filteredData, type as Play, playSongId);
+                    if (resolvedContextId && isReplaceQueueType(type) && filteredData.length > 0) {
+                        markPlaylistPlayed(filteredData[0]._serverId, resolvedContextId);
+                    }
                 }
             };
 
@@ -421,6 +425,13 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                         );
                     } else {
                         storeActions.addToQueueByType(filteredSongs, type as Play);
+                        if (
+                            resolvedContextId &&
+                            isReplaceQueueType(type) &&
+                            filteredSongs.length > 0
+                        ) {
+                            markPlaylistPlayed(serverId, resolvedContextId);
+                        }
                     }
                 };
 
