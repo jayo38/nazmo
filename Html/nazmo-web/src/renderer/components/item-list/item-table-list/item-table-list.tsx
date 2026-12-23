@@ -29,6 +29,8 @@ import {
     ItemListStateItemWithRequiredProperties,
     useItemListState,
 } from '/@/renderer/components/item-list/helpers/item-list-state';
+import { useIsMobile } from '/@/renderer/hooks/use-is-mobile';
+import { mobileColumns } from '/@/renderer/nazmo/nazmo-columns';
 import { parseTableColumns } from '/@/renderer/components/item-list/helpers/parse-table-columns';
 import { useListHotkeys } from '/@/renderer/components/item-list/helpers/use-list-hotkeys';
 import { useContainerWidthTracking } from '/@/renderer/components/item-list/item-table-list/hooks/use-container-width-tracking';
@@ -1241,7 +1243,7 @@ ItemTableListStickyUI.displayName = 'ItemTableListStickyUI';
 
 const BaseItemTableList = ({
     activeRowId,
-    autoFitColumns = false,
+    autoFitColumns: autoFitColumnsProp = false,
     autoScrollToActiveRow = false,
     CellComponent = ItemTableListColumn,
     cellPadding = 'sm',
@@ -1281,6 +1283,8 @@ const BaseItemTableList = ({
 }: ItemTableListProps) => {
     const { playlistId: routePlaylistId } = useParams() as { playlistId?: string };
     const tableId = useId();
+    const isMobile = useIsMobile();
+    const autoFitColumns = autoFitColumnsProp && !isMobile;
     const albumGroupImageSize = useAlbumGroupImageSize();
     const albumGroupItems = useAlbumGroupItems();
     const albumGroupShowFavoriteRating = useAlbumGroupShowFavoriteRating();
@@ -1320,8 +1324,8 @@ const BaseItemTableList = ({
     const [totalContainerWidth, setTotalContainerWidth] = useState(0);
 
     const columnsForLayout = useMemo(
-        () => appendLayoutFillColumn(columns, autoFitColumns),
-        [autoFitColumns, columns],
+        () => appendLayoutFillColumn(isMobile ? mobileColumns(columns) : columns, autoFitColumns),
+        [autoFitColumns, columns, isMobile],
     );
 
     const {

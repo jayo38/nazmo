@@ -63,8 +63,10 @@ const AlbumArtistDetailFavoriteSongsListRoute = lazy(
     () => import('../features/artists/routes/album-artist-detail-favorite-songs-list-route'),
 );
 
-const AlbumDetailRoute = lazy(
-    () => import('/@/renderer/features/albums/routes/album-detail-route'),
+const AlbumDetailRoute = lazy(() =>
+    import('/@/renderer/nazmo/nazmo-playlist').then((module) => ({
+        default: module.NazmoAlbumRoute,
+    })),
 );
 
 const DummyAlbumDetailRoute = lazy(

@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import { AnimatePresence } from 'motion/react';
-import { Suspense } from 'react';
-import { Outlet } from 'react-router';
+import { Suspense, useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router';
 
 import styles from './mobile-layout.module.css';
 
@@ -11,7 +11,11 @@ import { MobileFullscreenPlayer } from '/@/renderer/features/player/components/m
 import { PlayerBar } from '/@/renderer/layouts/default-layout/player-bar';
 import { WindowBar } from '/@/renderer/layouts/window-bar';
 import { NazmoBottomBar } from '/@/renderer/nazmo/nazmo-nav';
-import { useFullScreenPlayerOverlayState, useWindowBarStyle } from '/@/renderer/store';
+import {
+    useFullScreenPlayerOverlayState,
+    useSetFullScreenPlayerStore,
+    useWindowBarStyle,
+} from '/@/renderer/store';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Platform } from '/@/shared/types/types';
 
@@ -25,6 +29,13 @@ export const MobileLayout = ({ shell }: MobileLayoutProps) => {
         visualizerExpanded: isFullScreenVisualizerExpanded,
     } = useFullScreenPlayerOverlayState();
     const windowBarStyle = useWindowBarStyle();
+    const setFullScreenPlayerStore = useSetFullScreenPlayerStore();
+    const { pathname } = useLocation();
+
+    // Al cambiar de página (también con «atrás»), el reproductor grande se cierra.
+    useEffect(() => {
+        setFullScreenPlayerStore({ expanded: false, visualizerExpanded: false });
+    }, [pathname, setFullScreenPlayerStore]);
 
     return (
         <>

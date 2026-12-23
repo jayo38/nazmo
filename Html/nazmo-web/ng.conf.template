@@ -22,6 +22,8 @@ server {
   location ${PUBLIC_PATH} {
     alias /usr/share/nginx/html/;
     try_files $uri $uri/ /index.html =404;
+    # Tras actualizar la imagen, el navegador coge la versión nueva sin borrar nada.
+    add_header Cache-Control "no-cache";
   }
 
   # Aurral en la misma dirección que Nazmo Web: solo su API.

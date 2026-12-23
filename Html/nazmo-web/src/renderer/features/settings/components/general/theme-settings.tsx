@@ -401,7 +401,7 @@ export const ThemeSettings = memo(() => {
         <SettingsSection
             extra={
                 <>
-                    <CustomThemesManager />
+                    {localSettings && <CustomThemesManager />}
                     <StylesSettings />
                 </>
             }

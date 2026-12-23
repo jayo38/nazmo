@@ -135,6 +135,9 @@ await paso(pc, '10-album', async () => {
     await ir(pc, '/library/albums');
     await pc.getByText('Primer disco').first().click();
     await pc.getByText('Cancion 3').first().waitFor();
+    await pc.getByText('3 canciones').waitFor();
+    await pc.locator('main').getByRole('button', { exact: true, name: 'Reproducir' }).click();
+    await pc.waitForFunction(() => document.title.includes('Cancion 1'));
 });
 await paso(pc, '11-artistas', () => ir(pc, '/library/album-artists'));
 await paso(pc, '11b-artista', async () => {
@@ -197,6 +200,12 @@ await paso(movil, '24-movil-reproductor', async () => {
 await paso(movil, '25-movil-cola', async () => {
     await movil.locator('button:has(svg)').nth(-3).click();
     await movil.waitForTimeout(800);
+});
+
+await paso(movil, '26-movil-album', async () => {
+    await movil.goto(WEB);
+    await movil.getByText('Primer disco').first().click();
+    await movil.getByText('Cancion 3').first().waitFor();
 });
 
 await browser.close();

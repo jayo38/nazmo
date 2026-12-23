@@ -16,11 +16,14 @@ import {
 } from './nazmo-ui';
 import styles from './nazmo.module.css';
 
+import { albumQueries } from '/@/renderer/features/albums/api/album-api';
+import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
+import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServerId } from '/@/renderer/store';
 import { LibraryItem, Song, SongListSort, SortOrder } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
@@ -36,6 +39,8 @@ interface SongPageProps {
     onMenu?: (event: MouseEvent<HTMLElement>) => void;
     playlistId?: string;
     songs: Song[];
+    sortNames?: { fecha: string; nombre: string };
+    subtitle?: ReactNode;
     title: string;
 }
 
@@ -49,6 +54,8 @@ const SongPage = ({
     onMenu,
     playlistId,
     songs,
+    sortNames = { fecha: 'Fecha', nombre: 'Nombre' },
+    subtitle,
     title,
 }: SongPageProps) => {
     const navigate = useNavigate();
@@ -101,6 +108,7 @@ const SongPage = ({
             <div className={styles.detail}>
                 {cover}
                 <div className={styles.grow}>
+                    {subtitle}
                     <div className={styles.muted}>
                         {isLoading ? 'Cargando…' : countLabel(songs.length)}
                     </div>
@@ -138,7 +146,7 @@ const SongPage = ({
                         onClick={() => pick(by)}
                         type="button"
                     >
-                        {`${by === 'nombre' ? 'Nombre' : 'Fecha'}${
+                        {`${sortNames[by]}${
                             sort.by === by ? (sort.down ? ' ↓' : ' ↑') : ''
                         }`}
                     </button>
@@ -240,6 +248,69 @@ const Liked = () => {
             songs={songs.data?.items ?? []}
             title="Canciones que te gustan"
         />
+    );
+};
+
+const Album = () => {
+    const { albumId = '' } = useParams();
+    const serverId = useCurrentServerId();
+    const { data, isError, isLoading } = useQuery(
+        albumQueries.detail({ query: { id: albumId }, serverId }),
+    );
+    const menu = (event: MouseEvent<HTMLElement>) => {
+        if (!data) return;
+        event.preventDefault();
+        ContextMenuController.call({
+            cmd: { items: [data], type: LibraryItem.ALBUM },
+            event: event as MouseEvent<HTMLDivElement>,
+        });
+    };
+    return (
+        <SongPage
+            cover={
+                <ItemCover
+                    id={data?.imageId ?? null}
+                    itemType={LibraryItem.ALBUM}
+                    serverId={serverId}
+                    size={120}
+                />
+            }
+            isError={isError}
+            isLoading={isLoading}
+            itemType={LibraryItem.SONG}
+            onMenu={data ? menu : undefined}
+            songs={data?.songs ?? []}
+            sortNames={{ fecha: 'Disco', nombre: 'Nombre' }}
+            subtitle={
+                <div className={styles.artists}>
+                    {(data?.albumArtists ?? []).map((artist) => (
+                        <Link
+                            key={artist.id}
+                            to={generatePath(AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL, {
+                                albumArtistId: artist.id,
+                            })}
+                        >
+                            {artist.name}
+                        </Link>
+                    ))}
+                    {data?.releaseYear ? (
+                        <span className={styles.muted}>{data.releaseYear}</span>
+                    ) : null}
+                </div>
+            }
+            title={data?.name ?? ''}
+        />
+    );
+};
+
+export const NazmoAlbumRoute = () => {
+    const { albumId } = useParams();
+    return (
+        <PageErrorBoundary>
+            <AnimatedPage key={albumId}>
+                <Album />
+            </AnimatedPage>
+        </PageErrorBoundary>
     );
 };
 
