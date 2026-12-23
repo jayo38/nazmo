@@ -87,9 +87,11 @@ const Artist = () => {
             serverId,
         }),
     );
-    const liked = useQuery(
-        artistsQueries.favoriteSongs({ query: { artistId: id }, serverId }),
-    );
+    // Siempre al día: se puede haber marcado una canción en la app o en otra página.
+    const liked = useQuery({
+        ...artistsQueries.favoriteSongs({ query: { artistId: id }, serverId }),
+        refetchOnMount: 'always',
+    });
     const artist = detail.data;
     const top = useQuery(
         artistsQueries.topSongs({
@@ -323,7 +325,11 @@ const ArtistLiked = () => {
     const id = useArtistId();
     const serverId = useCurrentServerId();
     const detail = useQuery(artistsQueries.albumArtistDetail({ query: { id }, serverId }));
-    const liked = useQuery(artistsQueries.favoriteSongs({ query: { artistId: id }, serverId }));
+    // Siempre al día: se puede haber marcado una canción en la app o en otra página.
+    const liked = useQuery({
+        ...artistsQueries.favoriteSongs({ query: { artistId: id }, serverId }),
+        refetchOnMount: 'always',
+    });
     return (
         <SongPage
             cover={<LikedCover size={120} />}

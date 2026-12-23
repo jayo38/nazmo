@@ -13,6 +13,7 @@ const rest = async (ruta) => {
     return (await (await fetch(`http://localhost:4533/rest/${ruta}&${q}`)).json())['subsonic-response'];
 };
 const { song: canciones } = (await rest('search3?query=Cancion&songCount=20')).searchResult3;
+const deTrio = canciones.find((c) => c.artist === 'Trio Demo');
 for (const nombre of ['Para correr', 'Viaje largo', 'Domingo', 'Radio Prueba', 'Canciones que te gustan'])
     await rest(`createPlaylist?name=${encodeURIComponent(nombre)}&${canciones.slice(0, 5).map((c) => `songId=${c.id}`).join('&')}`);
 
@@ -295,12 +296,12 @@ await paso(pc, '11b-artista', async () => {
     await pc.waitForFunction(() => document.title.includes('Trio Demo') || document.title.includes('Cancion'));
 });
 await paso(pc, '12-me-gusta', async () => {
-    await rest(`star?id=${canciones[0].id}`);
+    await rest(`star?id=${deTrio.id}`);
     await ir(pc, '/favorites');
     await pc.getByText('1 canción').waitFor();
 });
 await paso(pc, '12b-artista-me-gusta', async () => {
-    await ir(pc, `/library/album-artists/${canciones[0].artistId}`);
+    await ir(pc, `/library/album-artists/${deTrio.artistId}`);
     await pc.getByText('Canciones que te gustan').click();
     await pc.getByText('1 canción').waitFor();
 });
