@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 
 import { useSample } from './aurral-sample';
+import { shareReviewAddress } from './nazmo-recents';
 import { ItemCover, RoundButton, Row } from './nazmo-ui';
 import styles from './nazmo.module.css';
 
@@ -57,6 +59,18 @@ const call = async (serverId: string, path: string, init: RequestInit = {}) => {
         status,
         data?.error || (status === 401 ? 'Vuelve a iniciar sesión' : 'Prueba más tarde'),
     );
+};
+
+/** Si aquí funciona el revisor, apunta su dirección en Navidrome para que la app la use sola. */
+export const useShareReview = (ready: boolean) => {
+    const serverId = useCurrentServerId();
+    const isAdmin = Boolean(useCurrentServer()?.isAdmin);
+    useEffect(() => {
+        if (!ready || !serverId || !isAdmin) return;
+        call(serverId, SONGS)
+            .then(() => shareReviewAddress(serverId, new URL('revisar', document.baseURI).href))
+            .catch(() => undefined);
+    }, [isAdmin, ready, serverId]);
 };
 
 /** `null` si no está puesto en el servidor o el usuario no es administrador. */

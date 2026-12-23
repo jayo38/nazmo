@@ -579,6 +579,22 @@ await paso(pc, '09c-para-revisar', async () => {
     await fila('La que está bien').getByRole('button', { exact: true, name: 'Guardar' }).click();
     await pc.getByText('Para revisar (2)').waitFor();
 });
+await paso(pc, '09i-direccion-para-la-app', async () => {
+    // La web deja su dirección en los datos compartidos, sin tocar lo de la app ni cambiar https por http.
+    const buena = `u:revisar=${encodeURIComponent(`${WEB}revisar`)}`;
+    await hasta(async () => (await leer()).includes(buena), 'no guarda la dirección del revisor');
+    const texto = await leer();
+    exige(
+        DE_LA_APP.every((parte) => texto.includes(parte)),
+        'ha tocado los datos de la app',
+    );
+    const segura = `u:revisar=${encodeURIComponent('https://ejemplo.test/revisar')}`;
+    await guardar(texto.replace(buena, segura));
+    await pc.reload();
+    await pc.waitForTimeout(4000);
+    exige((await leer()).split('u:revisar=').length === 2, 'dirección repetida');
+    exige((await leer()).includes(segura), 'cambia la de https por la de http');
+});
 await paso(pc, '09g-automatico', async () => {
     const boton = pc.getByRole('switch', { name: 'Modo automático' });
     const pulsar = () => boton.evaluate((e) => e.click());

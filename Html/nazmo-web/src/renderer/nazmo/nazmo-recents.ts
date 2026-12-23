@@ -127,9 +127,8 @@ const isMine = (playlist: Playlist, server: Server) =>
 const findData = (items: Playlist[], server: Server) =>
     items.find((playlist) => playlist.name === DATA_NAME && isMine(playlist, server));
 
-const push = async (server: Server) => {
-    const sent = readLocal(server);
-    if (Object.keys(sent.pending).length === 0) return;
+/** Lee los datos, los cambia y los guarda. `change` devuelve `null` si no hay nada que cambiar. */
+const rewrite = async (server: Server, change: (comment: null | string) => null | string) => {
     const apiClientProps = { serverId: server.id };
     // Siempre se lee antes de escribir: otro aparato puede haber guardado algo.
     const list = await api.controller.getPlaylistList({
@@ -139,9 +138,10 @@ const push = async (server: Server) => {
     if (!list) throw new Error('sin lista de playlists');
     const data = findData(list.items, server);
     // Un formato que no conocemos no se pisa.
-    if (data?.description && !isOurs(data.description)) return;
+    if (data?.description && !isOurs(data.description)) return false;
 
-    const comment = update(data?.description ?? null, sent);
+    const comment = change(data?.description ?? null);
+    if (comment === null) return false;
     if (data) {
         await api.controller.updatePlaylist({
             apiClientProps,
@@ -159,6 +159,25 @@ const push = async (server: Server) => {
             body: { comment, name: DATA_NAME, public: false },
         });
     }
+    return true;
+};
+
+const REVIEW = 'u:revisar=';
+
+/** Deja la dirección del revisor («u:revisar=…») en los datos compartidos, para que la app no la pida. */
+const withReview = (comment: null | string, address: string) => {
+    const parts = (comment ?? MAGIC).split('|');
+    const saved = parts.find((part) => part.startsWith(REVIEW))?.slice(REVIEW.length) ?? '';
+    const next = encodeURIComponent(address);
+    // La de https sirve también fuera de casa: no se cambia por una de http.
+    if (saved === next || (saved.startsWith('https') && !next.startsWith('https'))) return null;
+    return [...parts.filter((part) => !part.startsWith(REVIEW)), `${REVIEW}${next}`].join('|');
+};
+
+const push = async (server: Server) => {
+    const sent = readLocal(server);
+    if (Object.keys(sent.pending).length === 0) return;
+    if (!(await rewrite(server, (comment) => update(comment, sent)))) return;
 
     // Lo que se haya puesto mientras se guardaba sigue pendiente.
     const now = readLocal(server);
@@ -176,6 +195,16 @@ const flush = (server: Server) => {
     queue = queue
         .then(() => push(server))
         .catch((error) => logger.warn('Recientes: se guardará más tarde', { error: `${error}` }));
+};
+
+export const shareReviewAddress = (serverId: string, address: string) => {
+    const server = getServerById(serverId);
+    if (!server) return;
+    queue = queue
+        .then(async () => {
+            await rewrite(server, (comment) => withReview(comment, address));
+        })
+        .catch((error) => logger.warn('Revisor: no se ha guardado', { error: `${error}` }));
 };
 
 /** Se ha puesto una playlist: apuntarla y guardarla en Navidrome, como hace la app. */
