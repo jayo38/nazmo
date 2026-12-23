@@ -12,7 +12,7 @@
 
     transition: background 0.5s;
 
-    @media (width <= 768px) {
+    @media (width <= 768px), (device-width <= 500px), (device-height <= 500px) {
         background: var(--theme-colors-background) !important;
     }
 }

@@ -49,10 +49,19 @@ img {
     -webkit-user-drag: none;
 }
 
-@media only screen and (width < 640px) {
+/* En el móvil la página no se amplía ni se mueve entera: solo se desliza lo de dentro, como en la app. */
+@media (width <= 768px), (device-width <= 500px), (device-height <= 500px) {
     body,
     html {
-        overflow-x: auto;
+        overscroll-behavior: none;
+        touch-action: pan-x pan-y;
+    }
+
+    /* Con menos de 16px, el iPhone amplía la página al escribir. */
+    input,
+    select,
+    textarea {
+        font-size: 16px !important;
     }
 }
 

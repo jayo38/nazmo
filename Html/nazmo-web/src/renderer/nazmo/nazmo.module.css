@@ -94,7 +94,7 @@
         flex-shrink: 0;
     }
 
-    @media (width <= 768px) {
+    @media (width <= 768px), (device-width <= 500px), (device-height <= 500px) {
         padding: 14px 14px 24px;
     }
 }

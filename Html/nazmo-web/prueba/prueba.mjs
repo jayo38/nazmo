@@ -1,6 +1,6 @@
 // Prueba automática con Navidrome y Aurral de mentira. Cada paso va aparte: un fallo no tapa los demás.
 import { mkdirSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { chromium, devices } from 'playwright';
 
 const WEB = 'http://localhost:9180/';
 const CLAVE = process.env.CLAVE_PRUEBA;
@@ -968,6 +968,78 @@ await paso(movil, '29-cerrar-sesion', async () => {
         !(await movil.locator('#nazmo-bottom-bar, .media-player').count()),
         'siguen las barras tras cerrar sesión',
     );
+});
+
+// Un móvil de verdad: la barra de abajo va siempre pegada, y la página ni se amplía ni se mueve.
+const real = await (
+    await browser.newContext({
+        ...devices['Galaxy S9+'],
+        screen: { height: 760, width: 412 },
+        viewport: { height: 760, width: 412 },
+    })
+).newPage();
+real.setDefaultTimeout(20000);
+const barraPegada = async (donde, page = real) => {
+    await page.waitForTimeout(500);
+    const m = await page.evaluate(() => {
+        window.scrollTo(200, 400);
+        const barra = document.querySelector('#nazmo-bottom-bar')?.getBoundingClientRect();
+        const { height, scale } = window.visualViewport;
+        return { alto: height, barra: barra?.bottom, escala: scale, x: scrollX, y: scrollY };
+    });
+    exige(
+        m.barra !== undefined && Math.abs(m.barra - m.alto) < 2 && !m.x && !m.y && m.escala === 1,
+        `barra fuera de sitio (${donde}): ${JSON.stringify(m)}`,
+    );
+};
+await paso(real, '35-barra-pegada', async () => {
+    await entrar(real, false);
+    for (const ruta of [
+        '/',
+        '/library',
+        '/search',
+        '/settings',
+        `/playlists/${ids['Viaje largo']}/songs`,
+    ]) {
+        await ir(real, ruta);
+        await barraPegada(ruta);
+    }
+    // Ampliar con los dedos no hace nada, como en la app.
+    const cdp = await real.context().newCDPSession(real);
+    await cdp.send('Input.synthesizePinchGesture', { scaleFactor: 2, x: 200, y: 350 });
+    await barraPegada('ampliar');
+});
+await paso(real, '36-teclado', async () => {
+    await real.locator('#nazmo-bottom-bar').getByText('Buscar').click();
+    const caja = real.getByPlaceholder('¿Qué quieres escuchar?');
+    await caja.click();
+    // El teclado encoge lo que se ve: la barra sube con él y se sigue pudiendo escribir.
+    await real.setViewportSize({ height: 420, width: 412 });
+    await barraPegada('teclado');
+    await real.keyboard.type('Cancion');
+    exige(
+        (await caja.inputValue()) === 'Cancion',
+        'se pierde lo que se escribe al salir el teclado',
+    );
+    await foto(real, '36b-teclado');
+    await real.setViewportSize({ height: 760, width: 412 });
+    await barraPegada('teclado cerrado');
+});
+const tumbado = await (
+    await browser.newContext({
+        ...devices['Galaxy S9+'],
+        screen: { height: 360, width: 830 },
+        viewport: { height: 360, width: 830 },
+    })
+).newPage();
+tumbado.setDefaultTimeout(20000);
+await paso(tumbado, '37-tumbado', async () => {
+    await entrar(tumbado, false);
+    exige((await tumbado.evaluate(() => innerWidth)) === 830, 'no está tumbado');
+    for (const ruta of ['/', '/search', '/settings']) {
+        await ir(tumbado, ruta);
+        await barraPegada(ruta, tumbado);
+    }
 });
 
 // Como en casa: se entra con https y Navidrome solo tiene http.

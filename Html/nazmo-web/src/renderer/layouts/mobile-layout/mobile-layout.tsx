@@ -7,6 +7,7 @@ import styles from './mobile-layout.module.css';
 
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { FullScreenVisualizer } from '/@/renderer/features/player/components/full-screen-visualizer';
+import { useVisibleHeight } from '/@/renderer/hooks/use-visible-height';
 import { PlayerBar } from '/@/renderer/layouts/default-layout/player-bar';
 import { WindowBar } from '/@/renderer/layouts/window-bar';
 import { NazmoBottomBar } from '/@/renderer/nazmo/nazmo-nav';
@@ -32,6 +33,7 @@ export const MobileLayout = ({ shell }: MobileLayoutProps) => {
     const windowBarStyle = useWindowBarStyle();
     const setFullScreenPlayerStore = useSetFullScreenPlayerStore();
     const { pathname } = useLocation();
+    useVisibleHeight();
 
     // Al cambiar de página (también con «atrás»), el reproductor grande se cierra.
     useEffect(() => {
