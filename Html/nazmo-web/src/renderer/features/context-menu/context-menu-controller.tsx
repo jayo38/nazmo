@@ -30,6 +30,15 @@ interface ContextMenuControllerProps {
     event: React.MouseEvent<unknown>;
 }
 
+// Ancho del menú (16rem) más un margen.
+const MENU_SPACE = 266;
+
+/** En el móvil el menú puede no caber a ningún lado del dedo: se arrima para que se vea entero. */
+const menuX = (x: number) =>
+    x + MENU_SPACE > window.innerWidth && x < MENU_SPACE
+        ? Math.max(4, window.innerWidth - MENU_SPACE)
+        : x;
+
 export const ContextMenuController = createCallable<ContextMenuControllerProps, void>(
     ({ call, cmd, event }) => {
         const { libraryId } = useParams() as { libraryId: string };
@@ -53,7 +62,7 @@ export const ContextMenuController = createCallable<ContextMenuControllerProps, 
                 triggerRef.current?.dispatchEvent(
                     new MouseEvent('contextmenu', {
                         bubbles: true,
-                        clientX: event.clientX,
+                        clientX: menuX(event.clientX),
                         clientY: event.clientY,
                     }),
                 );

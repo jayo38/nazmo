@@ -18,7 +18,6 @@ import { AuthState } from '/@/shared/types/types';
 
 const localSettings = isElectron() ? window.api.localSettings : null;
 
-const MIN_AUTH_DELAY_MS = 1000;
 const MAX_NETWORK_RETRIES = 1;
 const NETWORK_RETRY_DELAY_MS = 500;
 
@@ -43,10 +42,24 @@ const isNetworkError = (error: any): boolean => {
     );
 };
 
+/** Ya se entró antes en este navegador: se abre sin esperar y la sesión se comprueba por detrás. */
+const isKnown = (serverId: null | string | undefined) => {
+    const server = serverId ? getServerById(serverId) : null;
+    return Boolean(
+        navigator.onLine &&
+        server?.credential &&
+        server.ndCredential &&
+        server.features &&
+        server.version,
+    );
+};
+
 export const useServerAuthenticated = () => {
     const priorServerId = useRef<string | undefined>(undefined);
     const serverId = useCurrentServerId();
-    const [ready, setReady] = useState(AuthState.LOADING);
+    const [ready, setReady] = useState(() =>
+        isKnown(serverId) ? AuthState.VALID : AuthState.LOADING,
+    );
     const navigate = useNavigate();
     const navigateRef = useRef(navigate);
     const retryCountRef = useRef<number>(0);
@@ -59,10 +72,8 @@ export const useServerAuthenticated = () => {
 
     const authenticateServer = useCallback(
         async (serverWithAuth: NonNullable<ReturnType<typeof getServerById>>, retryAttempt = 0) => {
-            const authStartTime = Date.now();
-
             try {
-                setReady(AuthState.LOADING);
+                if (!isKnown(serverWithAuth.id)) setReady(AuthState.LOADING);
 
                 // Use userId if available, otherwise fall back to username (for Subsonic/Navidrome)
                 const userId = serverWithAuth.userId || serverWithAuth.username;
@@ -149,13 +160,6 @@ export const useServerAuthenticated = () => {
                         serverType: serverWithAuth.type,
                         userId: userInfo.id,
                     });
-
-                    const elapsedTime = Date.now() - authStartTime;
-                    const remainingDelay = Math.max(0, MIN_AUTH_DELAY_MS - elapsedTime);
-
-                    if (remainingDelay > 0) {
-                        await new Promise((resolve) => setTimeout(resolve, remainingDelay));
-                    }
 
                     setReady(AuthState.VALID);
                     return;
@@ -252,14 +256,6 @@ export const useServerAuthenticated = () => {
                                 username: authData.username,
                             });
 
-                            // Ensure minimum delay before completing authentication
-                            const elapsedTime = Date.now() - authStartTime;
-                            const remainingDelay = Math.max(0, MIN_AUTH_DELAY_MS - elapsedTime);
-
-                            if (remainingDelay > 0) {
-                                await new Promise((resolve) => setTimeout(resolve, remainingDelay));
-                            }
-
                             setReady(AuthState.VALID);
                             return;
                         }
@@ -349,7 +345,7 @@ export const useServerAuthenticated = () => {
         () =>
             debounce((serverWithAuth: NonNullable<ReturnType<typeof getServerById>>) => {
                 authenticateServer(serverWithAuth).catch(console.error);
-            }, 300),
+            }, 0),
         [authenticateServer],
     );
 
@@ -376,7 +372,7 @@ export const useServerAuthenticated = () => {
                 return;
             }
 
-            setReady(AuthState.LOADING);
+            setReady(isKnown(serverId) ? AuthState.VALID : AuthState.LOADING);
             debouncedAuth(serverWithAuth);
         }
         return () => {

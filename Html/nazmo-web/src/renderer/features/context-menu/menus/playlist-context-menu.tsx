@@ -6,7 +6,9 @@ import { EditPlaylistAction } from '/@/renderer/features/context-menu/actions/ed
 import { GetInfoAction } from '/@/renderer/features/context-menu/actions/get-info-action';
 import { PlayAction } from '/@/renderer/features/context-menu/actions/play-action';
 import { ContextMenuPreview } from '/@/renderer/features/context-menu/components/context-menu-preview';
-import { usePermissions } from '/@/renderer/store';
+import { KeepAction } from '/@/renderer/nazmo/nazmo-keep';
+import { mixName } from '/@/renderer/nazmo/nazmo-mixes';
+import { useCurrentServer, usePermissions } from '/@/renderer/store';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
 import { LibraryItem, Playlist } from '/@/shared/types/domain-types';
 
@@ -21,6 +23,9 @@ export const PlaylistContextMenu = ({ items, type }: PlaylistContextMenuProps) =
         return { ids };
     }, [items]);
 
+    const username = useCurrentServer()?.username;
+    const shown = items.map((item) => ({ ...item, name: mixName(item, username) }));
+
     const { userId, ...permissions } = usePermissions();
 
     const canEditPublic = permissions.playlists.editPublic;
@@ -32,10 +37,11 @@ export const PlaylistContextMenu = ({ items, type }: PlaylistContextMenuProps) =
 
     return (
         <ContextMenu.Content
-            bottomStickyContent={<ContextMenuPreview items={items} itemType={type} />}
+            bottomStickyContent={<ContextMenuPreview items={shown} itemType={type} />}
         >
             <PlayAction ids={ids} itemType={LibraryItem.PLAYLIST} />
             <ContextMenu.Divider />
+            {items.length === 1 && <KeepAction playlist={items[0]} />}
             <AddToPlaylistAction items={ids} itemType={LibraryItem.PLAYLIST} />
             <ContextMenu.Divider />
             <EditPlaylistAction disabled={!canEditPlaylist} items={items} />

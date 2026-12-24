@@ -1,13 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
+import { isWeeklyMix, pickWeekly } from './nazmo-mixes';
+import { useSaveSnapshot, useSnapshot } from './nazmo-snapshot';
+
 import { api } from '/@/renderer/api';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { getServerById, useCurrentServer } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
-import { Playlist, PlaylistListSort, SortOrder } from '/@/shared/types/domain-types';
+import {
+    Playlist,
+    PlaylistListResponse,
+    PlaylistListSort,
+    SortOrder,
+} from '/@/shared/types/domain-types';
 
 // «Recientes» compartido con la app: va en el comentario de la playlist privada «Nazmo · datos» de
 // Navidrome. Mismo formato que ForkCloud en la app (ForkRecentUse.kt): "nazmo1|s:id=hora|r:id=veces|…".
@@ -174,6 +182,12 @@ const withReview = (comment: null | string, address: string) => {
     return [...parts.filter((part) => !part.startsWith(REVIEW)), `${REVIEW}${next}`].join('|');
 };
 
+/** Marca «Guardar en Tu biblioteca» con el formato de la app: «k:id=hora,1», o «,0» al quitarla. */
+const withKept = (comment: null | string, id: string, keep: boolean) => {
+    const parts = (comment ?? MAGIC).split('|').filter((part) => !part.startsWith(`k:${id}=`));
+    return [...parts, `k:${id}=${Date.now()},${keep ? 1 : 0}`].join('|');
+};
+
 const push = async (server: Server) => {
     const sent = readLocal(server);
     if (Object.keys(sent.pending).length === 0) return;
@@ -205,6 +219,22 @@ export const shareReviewAddress = (serverId: string, address: string) => {
             await rewrite(server, (comment) => withReview(comment, address));
         })
         .catch((error) => logger.warn('Revisor: no se ha guardado', { error: `${error}` }));
+};
+
+export const keepInLibrary = (serverId: string, playlistId: string, keep: boolean) => {
+    const server = getServerById(serverId);
+    if (!server) return Promise.resolve(false);
+    const saved = queue
+        .then(() => rewrite(server, (comment) => withKept(comment, playlistId, keep)))
+        .catch((error) => {
+            logger.warn('Tu biblioteca: no se ha guardado', { error: `${error}` });
+            return false;
+        });
+    queue = saved.then(() => undefined);
+    return saved.then(async (ok) => {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.playlists.list(server.id) });
+        return ok;
+    });
 };
 
 /** Se ha puesto una playlist: apuntarla y guardarla en Navidrome, como hace la app. */
@@ -239,21 +269,25 @@ const isFingerprint = (name: string) =>
 export const useNazmoPlaylists = () => {
     const server = useCurrentServer();
     const local = useSyncExternalStore(subscribe, () => readLocal(server));
+    const options = playlistsQueries.list({
+        query: {
+            sortBy: PlaylistListSort.UPDATED_AT,
+            sortOrder: SortOrder.DESC,
+            startIndex: 0,
+        },
+        serverId: server?.id || '',
+    });
+    const snapshot = useSnapshot<PlaylistListResponse>('listas', options.queryKey);
     const query = useQuery({
-        ...playlistsQueries.list({
-            query: {
-                sortBy: PlaylistListSort.UPDATED_AT,
-                sortOrder: SortOrder.DESC,
-                startIndex: 0,
-            },
-            serverId: server?.id || '',
-        }),
+        ...options,
+        ...snapshot.initial,
         enabled: Boolean(server?.id),
         // Para ver lo que se pone en la app sin recargar la página.
         refetchInterval: 60_000,
         refetchOnMount: 'always',
         refetchOnWindowFocus: 'always',
     });
+    useSaveSnapshot(snapshot, query);
     const items = query.data?.items;
 
     const lists = useMemo(() => {
@@ -265,22 +299,32 @@ export const useNazmoPlaylists = () => {
             const index = cloud.pins.indexOf(playlist.id);
             return index < 0 ? Number.MAX_SAFE_INTEGER : index;
         };
+        const weekly = pickWeekly(all, server?.username ?? '');
+        const own = new Set(weekly.map(({ playlist }) => playlist.id));
+        // Radios y semanales: en Tu biblioteca solo si se han guardado.
+        const optional = (p: Playlist) => cloud.radios.has(p.id) || own.has(p.id);
         const visible = all
+            // Un administrador recibe también las semanales de los demás: fuera.
+            .filter((p) => !isWeeklyMix(p) || own.has(p.id))
             .filter((p) => p.name !== DATA_NAME && p.name !== LIKED_NAME && !isFingerprint(p.name))
             .sort((a, b) => at(b) - at(a));
         const recent = visible.filter((p) => at(p) > 0);
         return {
+            kept: (playlist: Playlist) => cloud.kept.has(playlist.id),
             library: visible
-                .filter((p) => !cloud.radios.has(p.id) || cloud.kept.has(p.id))
+                .filter((p) => !optional(p) || cloud.kept.has(p.id))
                 .sort((a, b) => pin(a) - pin(b)),
             likedAt: used[all.find((p) => p.name === LIKED_NAME)?.id ?? ''] ?? 0,
             likedId: all.find((p) => p.name === LIKED_NAME)?.id,
+            optional,
             pin,
             pinned: (playlist: Playlist) => cloud.pins.includes(playlist.id),
             recent: (recent.length > 0 ? recent : visible).filter(
                 (p) => !cloud.hidden[p.id] || cloud.hidden[p.id] < at(p),
             ),
+            searchable: visible.filter((p) => !cloud.radios.has(p.id) || cloud.kept.has(p.id)),
             usedAt: at,
+            weekly,
         };
     }, [items, local, server]);
 

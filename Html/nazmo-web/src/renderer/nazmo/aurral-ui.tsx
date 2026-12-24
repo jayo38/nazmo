@@ -197,13 +197,16 @@ export const AurralForYou = () => {
     const available = useAurralAvailable();
     const session = useAurralSession();
     const open = useOpenAurralPlaylist();
-    const { data } = useQuery({
+    const { data, isError, isFetching, refetch } = useQuery({
         enabled: available && Boolean(session),
         queryFn: ({ signal }) => aurralApi.forYou(signal),
         queryKey: ['aurral', session?.username, 'para-ti'],
+        // De serie reintenta sin fin y no avisaría nunca.
+        retry: 2,
         staleTime: 10 * 60_000,
     });
-    if (!available || !session) return null;
+    // Sin nada que enseñar no ocupa sitio, como en la app.
+    if (!available || !session || (data?.length === 0 && !isError)) return null;
     return (
         <section>
             <div className={styles.header} style={{ marginBottom: 12 }}>
@@ -213,6 +216,18 @@ export const AurralForYou = () => {
                     Solicitudes
                 </Link>
             </div>
+            {!data && (
+                <div className={styles.header}>
+                    <div className={styles.muted}>
+                        {isError && !isFetching ? 'Aurral no responde ahora.' : 'Cargando…'}
+                    </div>
+                    {isError && !isFetching && (
+                        <button className={styles.chip} onClick={() => refetch()} type="button">
+                            Reintentar
+                        </button>
+                    )}
+                </div>
+            )}
             <div className={styles.railCards}>
                 {data?.map((playlist) => (
                     <button

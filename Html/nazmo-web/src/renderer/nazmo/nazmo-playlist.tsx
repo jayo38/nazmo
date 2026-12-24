@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { generatePath, Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { openPlaylistMenu } from './nazmo-library';
+import { mixName } from './nazmo-mixes';
 import { download, isDownloaded, removeDownload, useOffline } from './nazmo-offline';
 import { useNazmoPlaylists } from './nazmo-recents';
 import { SongRow } from './nazmo-search';
@@ -26,7 +27,7 @@ import { AnimatedPage } from '/@/renderer/features/shared/components/animated-pa
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { AppRoute } from '/@/renderer/router/routes';
-import { useCurrentServerId } from '/@/renderer/store';
+import { useCurrentServer, useCurrentServerId } from '/@/renderer/store';
 import { LibraryItem, Song, SongListSort, SortOrder } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
 
@@ -209,6 +210,7 @@ const Playlist = () => {
     const songs = useQuery(playlistsQueries.songList({ query: { id: playlistId }, serverId }));
     const playlist = detail.data;
 
+    const username = useCurrentServer()?.username;
     return (
         <SongPage
             actions={
@@ -233,7 +235,7 @@ const Playlist = () => {
             onMenu={playlist ? (event) => openPlaylistMenu(event, playlist) : undefined}
             playlistId={playlistId}
             songs={songs.data?.items ?? []}
-            title={playlist?.name ?? ''}
+            title={playlist ? mixName(playlist, username) : ''}
         />
     );
 };

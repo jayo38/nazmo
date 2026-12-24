@@ -8,8 +8,8 @@ const fallos = [];
 const externos = new Set();
 mkdirSync('capturas', { recursive: true });
 
-const rest = async (ruta) => {
-    const q = new URLSearchParams({ c: 'prueba', f: 'json', p: CLAVE, u: 'admin', v: '1.16.1' });
+const rest = async (ruta, u = 'admin') => {
+    const q = new URLSearchParams({ c: 'prueba', f: 'json', p: CLAVE, u, v: '1.16.1' });
     return (await (await fetch(`http://localhost:4533/rest/${ruta}&${q}`)).json())[
         'subsonic-response'
     ];
@@ -117,7 +117,7 @@ const ir = (page, ruta) => page.goto(`${WEB}#${ruta}`);
 const exige = (ok, texto) => {
     if (!ok) throw new Error(texto);
 };
-const entrar = async (page, conAurral) => {
+const entrar = async (page, conAurral, usuario = 'admin') => {
     await page.goto(WEB);
     await page.getByLabel('También uso Aurral').waitFor();
     exige(
@@ -127,7 +127,7 @@ const entrar = async (page, conAurral) => {
     if (conAurral) await page.getByLabel('También uso Aurral').check();
     await page.waitForTimeout(600);
     await foto(page, conAurral ? '00-entrar' : '19-movil-entrar');
-    await page.locator('form input').first().fill('admin');
+    await page.locator('form input').first().fill(usuario);
     await page.locator('input[type=password]').first().fill(CLAVE);
     if (conAurral) {
         await page.getByLabel('Usuario de Aurral').fill('prueba');
@@ -135,7 +135,7 @@ const entrar = async (page, conAurral) => {
     }
     await page.locator('button[type=submit]').click();
     await page.getByRole('heading', { exact: true, name: 'Inicio' }).waitFor();
-    await page.getByText('Viaje largo').first().waitFor();
+    if (usuario === 'admin') await page.getByText('Viaje largo').first().waitFor();
 };
 const repro = (page) => page.locator('#nazmo-reproductor');
 const cola = (page) => page.getByRole('region', { name: 'Cola' });
@@ -1069,6 +1069,173 @@ await paso(vieja, '38-pestana-vieja', async () => {
     await recarga;
     exige(fallidos === 1, 'no ha pedido ningún archivo');
     await vieja.getByRole('heading', { name: 'Configuración' }).waitFor();
+});
+
+// Cuenta recién creada, sin historial ni listas: Inicio no puede salir vacío.
+// Sin la parte de sin conexión: atendería ella las peticiones y no se podría simular el fallo de Aurral.
+const maite = await (
+    await browser.newContext({
+        hasTouch: true,
+        serviceWorkers: 'block',
+        viewport: { height: 812, width: 390 },
+    })
+).newPage();
+maite.setDefaultTimeout(20000);
+await paso(maite, '39-cuenta-nueva', async () => {
+    const { token } = await (
+        await fetch('http://localhost:4533/auth/login', {
+            body: JSON.stringify({ password: CLAVE, username: 'admin' }),
+            method: 'POST',
+        })
+    ).json();
+    const creada = await fetch('http://localhost:4533/api/user', {
+        body: JSON.stringify({ isAdmin: false, name: 'maite', password: CLAVE, userName: 'maite' }),
+        headers: { 'X-ND-Authorization': `Bearer ${token}` },
+        method: 'POST',
+    });
+    exige(creada.ok, `no se crea la cuenta: ${creada.status}`);
+    let falla = true;
+    await maite.route(/made-for-you/, (r) =>
+        falla ? r.fulfill({ json: {}, status: 503 }) : r.continue(),
+    );
+    await entrar(maite, true, 'maite');
+    const main = maite.locator('main').first();
+    await main
+        .getByRole('button', { name: /^Mix de / })
+        .first()
+        .waitFor();
+    exige(
+        (await main.getByRole('button', { name: /^Mix de / }).count()) === 3,
+        'no hay un mix por artista',
+    );
+    await main.getByRole('heading', { name: 'Más de Pop' }).waitFor();
+    await foto(maite, '39b-sin-listas');
+    // Aurral falla: lo dice y deja reintentar.
+    await main.getByRole('heading', { name: 'Playlists que te podrían gustar' }).waitFor();
+    await main.getByText('Aurral no responde ahora.').waitFor({ timeout: 40000 });
+    falla = false;
+    await main.getByRole('button', { name: 'Reintentar' }).click();
+    await main.getByText('Mix diario 1').waitFor();
+    // La lista semanal llega con el usuario delante; la de otra persona no es suya.
+    const lista = (nombre, u) =>
+        rest(
+            `createPlaylist?name=${encodeURIComponent(nombre)}&songId=${canciones[0].id}&songId=${canciones[5].id}`,
+            u,
+        );
+    await lista('Discover Weekly');
+    const publica = (await listas()).find((p) => p.name === 'Discover Weekly');
+    await rest(`updatePlaylist?playlistId=${publica.id}&public=true`);
+    const ajena = maite.waitForResponse((r) => /playlist/.test(r.url()) && r.ok());
+    await maite.reload();
+    await ajena;
+    await main.getByText('Mix diario 1').waitFor();
+    await maite.waitForTimeout(1500);
+    exige(!(await main.innerText()).includes('Discover Weekly'), 'enseña la lista de otra persona');
+    await lista('maite - Discover Weekly', 'maite');
+    const suya = (await rest('getPlaylists?', 'maite')).playlists.playlist.find(
+        (p) => p.name === 'maite - Discover Weekly',
+    );
+    await maite.reload();
+    const tarjeta = main.getByRole('button', { exact: true, name: 'Discover Weekly' });
+    await main.getByText('Música nueva según tus gustos').waitFor();
+    exige(!(await main.innerText()).includes('maite - '), 'enseña el usuario delante');
+    await tarjeta.last().scrollIntoViewIfNeeded();
+    await foto(maite, '39c-con-lista');
+    await tarjeta.last().click();
+    await maite.waitForURL(new RegExp(`/playlists/${suya.id}/`));
+    await main.getByRole('heading', { exact: true, name: 'Discover Weekly' }).waitFor();
+    // Se guarda en Tu biblioteca desde sus tres puntos, como cualquier otra, y se puede quitar.
+    const barra = maite.locator('#nazmo-bottom-bar');
+    const enBiblioteca = async (sale, texto) => {
+        await barra.getByRole('link', { name: 'Biblioteca' }).click();
+        await main.getByRole('heading', { name: 'Tu biblioteca' }).waitFor();
+        await hasta(
+            async () => (await main.innerText()).includes('Discover Weekly') === sale,
+            texto,
+        );
+    };
+    await enBiblioteca(false, 'sale en Tu biblioteca sin guardarla');
+    await barra.getByRole('link', { name: 'Inicio' }).click();
+    const tres = main
+        .getByText('Música nueva según tus gustos')
+        .locator('xpath=ancestor::button/following-sibling::div//button');
+    await tres.scrollIntoViewIfNeeded();
+    // Con la carátula ya cargada, que es cuando tapaba los tres puntos.
+    await main.getByRole('button', { name: 'Discover Weekly' }).last().locator('img').waitFor();
+    await maite.waitForTimeout(500);
+    await tres.click();
+    const menu = await maite.getByRole('menu').boundingBox();
+    exige(menu.x >= 0 && menu.x + menu.width <= 390, 'el menú se sale de la pantalla');
+    await foto(maite, '39d-menu');
+    await maite.getByRole('menuitem', { name: 'Guardar en Tu biblioteca' }).click();
+    await maite.getByText('Guardada en Tu biblioteca').waitFor();
+    await enBiblioteca(true, 'no se guarda en Tu biblioteca');
+    await foto(maite, '39e-guardada');
+    const datos = (await rest('getPlaylists?', 'maite')).playlists.playlist.find(
+        (p) => p.name === DATOS && p.owner === 'maite',
+    );
+    exige(
+        new RegExp(`^nazmo1.*\\|k:${suya.id}=\\d+,1`).test(datos?.comment ?? ''),
+        `la app no lo entendería: ${datos?.comment}`,
+    );
+    await main.getByRole('button', { name: 'Más opciones' }).first().click();
+    await maite.getByRole('menuitem', { name: 'Quitar de Tu biblioteca' }).click();
+    await enBiblioteca(false, 'no se quita de Tu biblioteca');
+    // Y el administrador ve la suya, no la de maite.
+    const jefe = await nueva({ height: 800, width: 1360 });
+    await entrar(jefe, false);
+    await jefe.locator('main').getByText('Música nueva según tus gustos').waitFor();
+    exige(
+        !(await jefe.locator('main').first().innerText()).includes('maite'),
+        'Inicio enseña la de maite',
+    );
+    await jefe.locator('#left-sidebar').getByRole('link', { name: 'Biblioteca' }).click();
+    await jefe.locator('main').getByText('Para correr').waitFor();
+    exige(
+        !(await jefe.locator('main').first().innerText()).includes('Discover Weekly'),
+        'Tu biblioteca enseña listas semanales',
+    );
+    await jefe.context().close();
+    await rest(`deletePlaylist?id=${publica.id}`);
+});
+
+// Con Navidrome lento, al volver a abrir sale enseguida lo de la última vez.
+const rapida = await (
+    await browser.newContext({ serviceWorkers: 'block', viewport: { height: 800, width: 1360 } })
+).newPage();
+rapida.setDefaultTimeout(20000);
+await paso(rapida, '40-abre-rapido', async () => {
+    await entrar(rapida, false);
+    const main = rapida.locator('main').first();
+    const mix = main.getByRole('button', { name: /^Mix de / }).first();
+    await mix.waitFor();
+    await rapida.waitForTimeout(1500);
+    const copia = await rapida.evaluate(() =>
+        Object.entries(localStorage)
+            .filter(([k]) => k.startsWith('nazmo_copia:'))
+            .map(([, v]) => v)
+            .join(' '),
+    );
+    exige(copia.length > 100, 'no guarda la copia');
+    exige(!/[?&](t|s|p|jwt|token)=/.test(copia), 'la copia lleva claves');
+    await rapida.route(/:4533\/(api|rest)\//, async (r) => {
+        await new Promise((ok) => setTimeout(ok, 6000));
+        await r.continue().catch(() => undefined);
+    });
+    await rapida.reload();
+    const t = Date.now();
+    await main.getByText('Viaje largo').first().waitFor({ timeout: 4000 });
+    await mix.waitFor({ timeout: 4000 });
+    console.log('abre en', Date.now() - t, 'ms con Navidrome a 6 s');
+    // Y sin copia de otra persona: va por usuario.
+    exige(
+        await rapida.evaluate(() =>
+            Object.keys(localStorage)
+                .filter((k) => k.startsWith('nazmo_copia:'))
+                .every((k) => k.includes(':admin:')),
+        ),
+        'la copia no va por usuario',
+    );
 });
 
 // Como en casa: se entra con https y Navidrome solo tiene http.

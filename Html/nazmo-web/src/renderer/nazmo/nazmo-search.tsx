@@ -6,6 +6,7 @@ import { generatePath, useNavigate } from 'react-router';
 
 import { aurralApi, spanishName, useAurralAvailable, useAurralSession } from './aurral-api';
 import { AurralCover, AurralTrackRow, normalize, useOpenAurralPlaylist } from './aurral-ui';
+import { mixName } from './nazmo-mixes';
 import { useNazmoPlaylists } from './nazmo-recents';
 import { Swipe } from './nazmo-swipe';
 import { countLabel, ItemCover, RoundButton, Row, SearchField } from './nazmo-ui';
@@ -126,11 +127,12 @@ const Search = () => {
         queryKey: ['aurral', session?.username, 'playlists', debounced],
         staleTime: 60_000,
     });
-    const { library } = useNazmoPlaylists();
+    const { searchable } = useNazmoPlaylists();
+    const username = server?.username;
 
     const songs = active ? (local.data?.songs ?? []) : [];
     const playlists = active
-        ? library.filter((p) => normalize(p.name).includes(normalize(debounced)))
+        ? searchable.filter((p) => normalize(mixName(p, username)).includes(normalize(debounced)))
         : [];
     const have = new Set(songs.map((s) => `${normalize(s.name)}|${normalize(s.artistName)}`));
     const missing = (remoteTracks.data ?? []).filter(
@@ -221,7 +223,7 @@ const Search = () => {
                             )
                         }
                         subtitle={countLabel(playlist.songCount)}
-                        title={playlist.name}
+                        title={mixName(playlist, username)}
                     />
                 ))}
                 {active &&

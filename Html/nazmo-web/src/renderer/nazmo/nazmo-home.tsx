@@ -7,8 +7,10 @@ import { generatePath, Link, useNavigate } from 'react-router';
 import { AurralForYou } from './aurral-ui';
 import { ContinueCard } from './nazmo-continue';
 import { openPlaylistMenu } from './nazmo-library';
+import { mixName } from './nazmo-mixes';
 import { fetchSimilar, useStartMix } from './nazmo-radio';
 import { useNazmoPlaylists } from './nazmo-recents';
+import { useSaveSnapshot, useSnapshot } from './nazmo-snapshot';
 import { ItemCover, LikedCover, RoundButton } from './nazmo-ui';
 import styles from './nazmo.module.css';
 
@@ -17,15 +19,38 @@ import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { useIsMobile } from '/@/renderer/hooks/use-is-mobile';
 import { AppRoute } from '/@/renderer/router/routes';
-import { useCurrentServerId } from '/@/renderer/store';
+import { useCurrentServer, useCurrentServerId } from '/@/renderer/store';
 import { LibraryItem, Song, SongListSort, SortOrder } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
 
 const KEY = 'nazmo-inicio';
+/** Lo elegido al azar dura medio día: así no cambia mientras se mira. «Actualizar» lo renueva. */
+const RANDOM_MS = 12 * 60 * 60_000;
+
+/** Una sección de Inicio: enseña la última copia al instante y la pone al día por detrás. */
+const useSection = (
+    name: string,
+    id: string | undefined,
+    options: {
+        enabled: boolean;
+        queryFn: () => Promise<Song[]>;
+        refetchInterval?: number;
+        refetchOnMount?: 'always';
+        staleTime?: number;
+    },
+) => {
+    const server = useCurrentServer();
+    const queryKey = [KEY, server?.id, server?.username, name, id];
+    const snapshot = useSnapshot<Song[]>(name, queryKey);
+    const query = useQuery({ ...options, ...snapshot.initial, queryKey });
+    useSaveSnapshot(snapshot, query);
+    return query;
+};
 
 const Recents = () => {
     const navigate = useNavigate();
     const { likedAt, recent, usedAt } = useNazmoPlaylists();
+    const username = useCurrentServer()?.username;
     const cards = recent.map((playlist) => ({
         at: usedAt(playlist),
         card: (
@@ -46,7 +71,7 @@ const Recents = () => {
                     serverId={playlist._serverId}
                     size={56}
                 />
-                <span>{playlist.name}</span>
+                <span>{mixName(playlist, username)}</span>
             </button>
         ),
     }));
@@ -183,10 +208,11 @@ export const NazmoHome = () => {
     const queryClient = useQueryClient();
     const serverId = useCurrentServerId();
     const startMix = useStartMix();
-    const { refetch } = useNazmoPlaylists();
+    const navigate = useNavigate();
+    const { refetch, weekly } = useNazmoPlaylists();
     const busy = useIsFetching({ queryKey: [KEY] }) > 0;
 
-    const { data: played = [] } = useQuery({
+    const { data: played = [], isFetchedAfterMount } = useSection('escuchado', undefined, {
         enabled: Boolean(serverId),
         queryFn: async () => {
             const list = await queryClient.fetchQuery(
@@ -202,32 +228,51 @@ export const NazmoHome = () => {
             );
             return (list?.items ?? []).filter((song) => song.playCount > 0);
         },
-        queryKey: [KEY, serverId, 'escuchado'],
         refetchInterval: 60_000,
         refetchOnMount: 'always',
     });
     const last = played[0];
-    const { data: similar = [] } = useQuery({
-        enabled: Boolean(last),
+    const { data: similar = [] } = useSection('parecido', last?.id, {
+        enabled: Boolean(last) && isFetchedAfterMount,
         queryFn: () => fetchSimilar(queryClient, last),
-        queryKey: [KEY, serverId, 'parecido', last?.id],
         staleTime: 10 * 60_000,
+    });
+
+    // Con una cuenta nueva no hay historial: se completa con música al azar de la biblioteca, como la app.
+    const { data: random = [] } = useSection('azar', undefined, {
+        enabled: Boolean(serverId),
+        queryFn: async () => {
+            const list = await queryClient.fetchQuery(
+                songsQueries.list({
+                    query: {
+                        limit: 40,
+                        sortBy: SongListSort.RANDOM,
+                        sortOrder: SortOrder.ASC,
+                        startIndex: 0,
+                    },
+                    serverId,
+                }),
+            );
+            return list?.items ?? [];
+        },
+        staleTime: RANDOM_MS,
     });
 
     const mixes = useMemo(() => {
         const seen = new Set<string>();
-        return played
+        return [...played, ...random]
             .filter((song) => !seen.has(song.artistName) && Boolean(seen.add(song.artistName)))
             .slice(0, 8);
-    }, [played]);
+    }, [played, random]);
 
     const genre = useMemo(() => {
         const count = new Map<string, { id: string; name: string; times: number }>();
-        for (const { id, name } of played.flatMap((song) => song.genres ?? []))
+        const known = played.some((song) => song.genres?.length) ? played : random;
+        for (const { id, name } of known.flatMap((song) => song.genres ?? []))
             count.set(id, { id, name, times: (count.get(id)?.times ?? 0) + 1 });
         return [...count.values()].sort((a, b) => b.times - a.times)[0];
-    }, [played]);
-    const { data: ofGenre = [] } = useQuery({
+    }, [played, random]);
+    const { data: ofGenre = [] } = useSection('genero', genre?.id, {
         enabled: Boolean(genre),
         queryFn: async () => {
             const list = await queryClient.fetchQuery(
@@ -244,8 +289,7 @@ export const NazmoHome = () => {
             );
             return list?.items ?? [];
         },
-        queryKey: [KEY, serverId, 'genero', genre?.id],
-        staleTime: 10 * 60_000,
+        staleTime: RANDOM_MS,
     });
 
     return (
@@ -268,7 +312,7 @@ export const NazmoHome = () => {
                         }}
                     />
                 </div>
-                <ContinueCard latest={last} />
+                <ContinueCard latest={isFetchedAfterMount ? last : undefined} />
                 <Recents />
             </div>
             <Songs
@@ -277,8 +321,42 @@ export const NazmoHome = () => {
                 title="Reproducido recientemente"
             />
             <Songs songs={similar.slice(0, 20)} title="Más como lo que escuchas" />
-            {mixes.length > 0 && (
+            {weekly.length + mixes.length > 0 && (
                 <Carousel title="Mixes para ti">
+                    {weekly.map(({ name, playlist, subtitle }) => (
+                        <div className={styles.songCard} key={playlist.id}>
+                            <button
+                                aria-label={name}
+                                className={styles.card}
+                                onClick={() =>
+                                    navigate(
+                                        generatePath(AppRoute.PLAYLISTS_DETAIL_SONGS, {
+                                            playlistId: playlist.id,
+                                        }),
+                                    )
+                                }
+                                onContextMenu={(event) => openPlaylistMenu(event, playlist)}
+                                style={{ width: 200 }}
+                                type="button"
+                            >
+                                <ItemCover
+                                    id={playlist.imageId}
+                                    itemType={LibraryItem.PLAYLIST}
+                                    serverId={playlist._serverId}
+                                    size="100%"
+                                />
+                                <div className={styles.cardTitle}>{name}</div>
+                                <div className={styles.cardSub}>{subtitle}</div>
+                            </button>
+                            <div>
+                                <RoundButton
+                                    icon="ellipsisVertical"
+                                    label="Más opciones"
+                                    onClick={(event) => openPlaylistMenu(event, playlist)}
+                                />
+                            </div>
+                        </div>
+                    ))}
                     {mixes.map((song) => (
                         <SongCard
                             key={song.id}

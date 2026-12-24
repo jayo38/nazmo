@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { generatePath, useNavigate } from 'react-router';
 
+import { mixName } from './nazmo-mixes';
 import { useNazmoPlaylists } from './nazmo-recents';
 import { countLabel, ItemCover, LikedCover, RoundButton, Row, SearchField } from './nazmo-ui';
 import styles from './nazmo.module.css';
@@ -130,7 +131,7 @@ const Library = () => {
                                 {listLabel(playlist.songCount)}
                             </>
                         }
-                        title={playlist.name}
+                        title={mixName(playlist, server?.username)}
                         trailing={
                             <RoundButton
                                 icon="ellipsisVertical"

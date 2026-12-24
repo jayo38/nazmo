@@ -26,6 +26,12 @@ map $http_cf_connecting_ip $nazmo_ip {
   "" $remote_addr;
 }
 
+# Las carátulas no cambian: el navegador las guarda y no vuelve a preguntar por cada una al abrir.
+map $request_uri $nazmo_cache {
+  default $upstream_http_cache_control;
+  "~/rest/getCoverArt" "private, max-age=604800, immutable";
+}
+
 # Freno a quien prueba contraseñas: por persona y en total.
 limit_req_zone $nazmo_ip zone=entrada_ip:1m rate=10r/m;
 limit_req_zone $server_port zone=entrada_total:1m rate=60r/m;
@@ -106,6 +112,8 @@ server {
     resolver ${NGINX_LOCAL_RESOLVERS} valid=30s;
     set $nd_ruta $navidrome_path;
     rewrite ^.*?/navidrome(/.*)$ $nd_ruta$1 break;
+    proxy_hide_header Cache-Control;
+    add_header Cache-Control $nazmo_cache;
     proxy_pass $navidrome_base;
     proxy_http_version 1.1;
     proxy_ssl_server_name on;
