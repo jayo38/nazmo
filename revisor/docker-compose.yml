@@ -1,7 +1,8 @@
-# Todo se configura en el .env. No hace falta tocar este archivo.
+# Solo el revisor. Todo se configura en el .env; no hace falta tocar este archivo.
+# (Para instalar Nazmo Web y el revisor juntos: ../instalar/docker-compose.yml)
 x-comun: &comun
   build: .
-  image: revisor-musica:local
+  image: ghcr.io/jayo38/nazmo-revisor:latest
   env_file: .env
   user: "${PUID:-1000}:${PGID:-1000}"
   init: true

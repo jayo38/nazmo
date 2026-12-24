@@ -70,7 +70,7 @@ La misma idea, en el navegador: en el ordenador se parece a la app de PC y en el
 - **Descargas** en el propio navegador, para escuchar sin conexión.
 - **Aurral** (opcional): playlists para ti, muestras de 30 segundos y Solicitudes.
 
-Se instala con Docker Compose (también en CasaOS, como app personalizada):
+Para instalarla con todo lo demás, mira [Instalarlo](#instalarlo). Si quieres **solo la web**:
 
 ```yaml
 name: nazmo-web
@@ -105,23 +105,80 @@ A veces se descarga una canción y el audio es de otra. El revisor escucha tu bi
 
 También tiene un modo automático para las que están claramente mal. Viene **apagado**.
 
-Es un programa aparte y va en el mismo servidor que Navidrome. La guía completa está en [`revisor`](revisor).
+Es un programa aparte y va en el mismo servidor que Navidrome. Viene incluido en [Instalarlo](#instalarlo); para montarlo solo, mira [`revisor`](revisor).
 
-## Montarlo todo, en orden
+## Instalarlo
 
-Solo hace falta Navidrome; lo demás es opcional.
+Un solo archivo, [`instalar/docker-compose.yml`](instalar/docker-compose.yml), trae **Nazmo Web y el revisor ya conectados**. Vale para Docker Compose y para CasaOS.
 
-1. **[Navidrome](https://www.navidrome.org/docs/installation/)**, con tu música.
-2. **[Aurral](https://github.com/lklynet/aurral)**, si quieres playlists para ti y Solicitudes.
-3. **[Revisor](revisor)**, si quieres comprobar las canciones.
-4. **[Nazmo Web](#nazmo-web)**: pon en su Docker Compose `SERVER_URL` y, si los usas, `AURRAL_URL` y `REVISAR_URL`.
-5. **[La app](#descargar)**: entra con tu usuario de Navidrome. Para que «Para revisar» salga también en ella, entra antes una vez en Nazmo Web como administrador, por la dirección que uses siempre: la app coge de ahí la del revisor.
+### Antes
 
-No abras a internet los puertos del revisor. Si sales de casa, usa https o una VPN.
+1. **[Navidrome](https://www.navidrome.org/docs/installation/)** funcionando, con tu música. El revisor tiene que ir en el mismo servidor.
+2. Para el revisor, una **[clave de AcoustID](https://acoustid.org/new-application)** (gratis).
+3. Opcional: **[Aurral](https://github.com/lklynet/aurral)**, para playlists para ti y Solicitudes.
+
+### Qué dato va en cada sitio
+
+Solo se cambia lo marcado con `<-- CAMBIA`, y cada dato se escribe una vez.
+
+| En el archivo | Qué pones | Para qué |
+|---|---|---|
+| `SERVER_URL` | La dirección de Navidrome, como la abres en el navegador | Web |
+| `AURRAL_URL` | La de tu Aurral. Vacío si no lo usas | Web |
+| `'1000:1000'` | Usuario y grupo dueños de la música y de `navidrome.db` (orden `id`) | Revisor |
+| `ACOUSTID_CLAVE` | Tu clave de AcoustID | Revisor |
+| `TZ` | Tu zona horaria | Revisor |
+| `/ruta/a/tu/musica` | La carpeta de tu música en el servidor | Revisor |
+| `/ruta/a/navidrome/data` | La carpeta donde está `navidrome.db` | Revisor |
+| `NAVIDROME_MUSICA` | Tu música como la ve Navidrome. Con Docker suele ser `/music` | Revisor |
+
+La carpeta de datos del revisor (`/DATA/AppData/nazmo-revisor/datos`) se crea y se le ponen los permisos sola.
+
+### En CasaOS
+
+1. «+» → «Instalar una app personalizada» → «Importar».
+2. Pega el contenido del archivo, ya con tus datos.
+3. Instala. Verás `nazmo-revisor-permisos` parado: es normal, solo trabaja al arrancar.
+
+### Con Docker Compose
+
+Guarda el archivo en una carpeta, ponle tus datos y:
+
+```bash
+docker compose up -d
+```
+
+Después abre `http://TU-SERVIDOR:9180` y entra con tu usuario de Navidrome. Para que «Para revisar» salga también en [la app](#descargar), entra antes una vez en la web como administrador, por la dirección que uses siempre.
+
+### Sin revisor, o quitarlo después
+
+1. Pon `REVISAR_URL: ''`.
+2. Borra desde la línea `>>> REVISOR` hasta la línea `<<< REVISOR`.
+3. Vuelve a instalar (`docker compose up -d --remove-orphans`).
+
+Para **ponerlo** otra vez, vuelve a copiar esas líneas y pon `REVISAR_URL: 'http://revisor-api:9190'`.
+
+### Actualizar
+
+El archivo no cambia; se descargan las imágenes nuevas:
+
+```bash
+docker compose pull
+```
+
+```bash
+docker compose up -d
+```
+
+En CasaOS, usa el botón de actualizar la app, o Watchtower si lo tienes.
+
+El revisor usa `yt-dlp`, que envejece cuando YouTube cambia. Su imagen se reconstruye sola cada lunes, pero hay que descargarla en tu servidor. Si **Rebuscar** deja de encontrar canciones, actualiza.
+
+No abras el puerto 9180 a internet sin https. El revisor no abre ningún puerto: la web habla con él por dentro.
 
 ## Cómo se actualiza la app
 
-Esto va solo: cada día GitHub mira si goosepod ha publicado una versión estable nueva de Naviamp. Si la hay, le aplica mis cambios, compila y la publica en Releases (las versiones se llaman `vX.Y.Z-nz.NNN`, con la más nueva arriba).
+Las versiones nuevas se publican en Releases (se llaman `vX.Y.Z-nz.NNN`, con la más nueva arriba). Parten de una versión fija de Naviamp, la v2.13.4.
 
 La app avisa de que hay una actualización, en el móvil y en el PC, y el botón descarga directamente el APK o el instalador.
 

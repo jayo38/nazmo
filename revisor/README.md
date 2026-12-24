@@ -19,6 +19,8 @@ También tiene un **modo automático**, apagado de serie, que cambia solo las qu
 
 ## Instalación
 
+¿Quieres también Nazmo Web? No sigas esta guía: usa [`instalar/docker-compose.yml`](../instalar), que lo trae todo ya conectado. Esta es para instalar **solo el revisor**.
+
 1. Descarga esta carpeta y entra en ella.
 
 2. Crea tu configuración y rellena la parte obligatoria. Cada opción está explicada dentro:
@@ -37,7 +39,7 @@ También tiene un **modo automático**, apagado de serie, que cambia solo las qu
 4. Arráncalo:
 
    ```bash
-   docker compose up -d --build
+   docker compose up -d
    ```
 
 5. Mira si funciona. Deberías ver `escuchando en 9190` y, tras la primera tanda (un par de minutos), un recuento de canciones:
@@ -98,10 +100,10 @@ Cada cambio queda apuntado en `datos/cambios-automaticos.log`.
 
 ## Actualizar
 
-Si Rebuscar deja de encontrar canciones, casi siempre es que YouTube ha cambiado algo. Vuelve a montar la imagen para tener el último `yt-dlp`:
+Si Rebuscar deja de encontrar canciones, casi siempre es que YouTube ha cambiado algo y `yt-dlp` se ha quedado viejo. La imagen se vuelve a construir sola cada lunes con el último, pero **tu servidor no la cambia solo**: hay que descargarla.
 
 ```bash
-docker compose build --pull --no-cache
+docker compose pull
 ```
 
 ```bash
@@ -115,6 +117,16 @@ docker compose down --rmi all
 ```
 
 Después borra esta carpeta y quita `REVISAR_URL` de Nazmo Web. Tu música y Navidrome se quedan como están.
+
+## Construir la imagen tú mismo
+
+Solo si has cambiado el código:
+
+```bash
+docker compose up -d --build
+```
+
+La prueba automática es [`prueba/probar.sh`](prueba/probar.sh).
 
 ## Privacidad y uso
 

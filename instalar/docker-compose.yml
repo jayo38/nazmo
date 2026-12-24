@@ -1,0 +1,136 @@
+# Nazmo Web + revisor de canciones, en un solo archivo. Vale para Docker Compose y para CasaOS.
+# Cambia solo lo marcado con  <-- CAMBIA. Cada dato se escribe una sola vez.
+#
+# ¿Sin revisor? Haz dos cosas:
+#   1. Pon  REVISAR_URL: ''
+#   2. Borra desde la línea ">>> REVISOR" hasta la línea "<<< REVISOR".
+#
+# No subas a ningún sitio público este archivo con tus datos puestos.
+name: nazmo-web
+
+networks:
+  nazmo:
+    name: nazmo
+
+services:
+  nazmo-web:
+    container_name: nazmo-web
+    image: ghcr.io/jayo38/nazmo-web:latest
+    restart: unless-stopped
+    networks: [nazmo]
+    environment:
+      SERVER_NAME: 'Mi música'
+      SERVER_TYPE: 'navidrome'
+      SERVER_URL: 'http://TU-SERVIDOR:4533' # <-- CAMBIA: tu Navidrome, como lo abres en el navegador
+      SERVER_LOCK: 'true'
+      AURRAL_URL: '' # <-- opcional: la dirección de tu Aurral. Vacío = sin Aurral
+      REVISAR_URL: 'http://revisor-api:9190' # sin revisor: ''
+      ANALYTICS_DISABLED: 'true'
+    ports:
+      - '9180:9180'
+
+  # >>> REVISOR ----------------------------------------------------------------
+
+  # Se ejecuta un momento al arrancar y se para: deja la carpeta de datos a tu usuario.
+  # Es normal verlo "parado".
+  revisor-permisos:
+    container_name: nazmo-revisor-permisos
+    image: ghcr.io/jayo38/nazmo-revisor:latest
+    user: '0:0'
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE]
+    security_opt: ['no-new-privileges:true']
+    command:
+      - chown
+      - '-R'
+      - &usuario '1000:1000' # <-- CAMBIA: usuario:grupo dueños de la música y de navidrome.db (orden: id)
+      - /datos
+    volumes:
+      - type: bind
+        source: &datos /DATA/AppData/nazmo-revisor/datos # donde guarda sus datos el revisor
+        target: /datos
+        bind:
+          create_host_path: true
+
+  # La parte que responde a «Para revisar».
+  revisor-api:
+    container_name: nazmo-revisor
+    image: ghcr.io/jayo38/nazmo-revisor:latest
+    restart: unless-stopped
+    networks: [nazmo]
+    user: *usuario
+    init: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    extra_hosts: ['host.docker.internal:host-gateway']
+    depends_on:
+      revisor-permisos:
+        condition: service_completed_successfully
+    command: ['python3', 'api.py']
+    environment: &ajustes
+      ACOUSTID_CLAVE: 'pon-aqui-tu-clave' # <-- CAMBIA: gratis en https://acoustid.org/new-application
+      NAVIDROME_URL: 'http://host.docker.internal:4533' # vale así si Navidrome está en este servidor
+      NAVIDROME_MUSICA: '/music' # tu música como la ve Navidrome (con Docker suele ser /music)
+      NAVIDROME_ACCESO: 'rw'
+      TZ: 'Europe/Madrid' # <-- CAMBIA: tu zona horaria
+    volumes:
+      - type: bind
+        source: &musica /ruta/a/tu/musica # <-- CAMBIA: la carpeta de tu música
+        target: /musica
+      - type: bind
+        source: &navidrome /ruta/a/navidrome/data # <-- CAMBIA: la carpeta donde está navidrome.db
+        target: /navidrome
+      - type: bind
+        source: *datos
+        target: /datos
+      # Aurral (opcional, solo lectura): quita las # y pon la carpeta donde está aurral.db
+      # - type: bind
+      #   source: /ruta/a/aurral/data
+      #   target: /aurral
+      #   read_only: true
+    healthcheck:
+      test: ['CMD', 'python3', '-c', "import socket; socket.create_connection(('127.0.0.1', 9190), 5).close()"]
+      interval: 60s
+      timeout: 10s
+      start_period: 15s
+    logging:
+      options: { max-size: '5m', max-file: '3' }
+
+  # La parte que va comprobando las canciones. No puede cambiar tu música.
+  revisor-tandas:
+    container_name: nazmo-revisor-tandas
+    image: ghcr.io/jayo38/nazmo-revisor:latest
+    restart: unless-stopped
+    networks: [nazmo]
+    user: *usuario
+    init: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    extra_hosts: ['host.docker.internal:host-gateway']
+    depends_on:
+      revisor-permisos:
+        condition: service_completed_successfully
+    command: ['python3', 'revisor.py', 'bucle']
+    environment: *ajustes
+    volumes:
+      - type: bind
+        source: *musica
+        target: /musica
+        read_only: true
+      - type: bind
+        source: *navidrome
+        target: /navidrome
+        read_only: true
+      - type: bind
+        source: *datos
+        target: /datos
+      # Aurral (opcional): igual que arriba
+      # - type: bind
+      #   source: /ruta/a/aurral/data
+      #   target: /aurral
+      #   read_only: true
+    logging:
+      options: { max-size: '5m', max-file: '3' }
+
+  # <<< REVISOR ----------------------------------------------------------------

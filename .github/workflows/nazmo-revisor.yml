@@ -1,0 +1,70 @@
+name: Nazmo Revisor
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, nazmo-revisor-prueba]
+    paths: ['revisor/**', 'instalar/**', '.github/workflows/nazmo-revisor.yml']
+  # Cada lunes: yt-dlp envejece (YouTube cambia) y así la imagen trae el último.
+  schedule:
+    - cron: '17 5 * * 1'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: nazmo-revisor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  revisor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Construir
+        uses: docker/build-push-action@v6
+        with:
+          context: revisor
+          load: true
+          pull: true
+          no-cache: true # siempre el último yt-dlp
+          tags: nazmo-revisor:prueba
+          cache-to: type=gha,scope=revisor,mode=max
+      - name: Probar con un Navidrome de prueba (con y sin revisor)
+        run: sh revisor/prueba/probar.sh nazmo-revisor:prueba
+      - name: Construir para arm64
+        uses: docker/build-push-action@v6
+        with:
+          context: revisor
+          load: true
+          platforms: linux/arm64
+          tags: nazmo-revisor:arm64
+          cache-to: type=gha,scope=revisor-arm64,mode=max
+      - name: Probar en arm64
+        run: |
+          docker run --rm --platform linux/arm64 nazmo-revisor:arm64 sh -c 'python3 -c "import mutagen, config, rescate, revisor, api" && yt-dlp --version && node --version && fpcalc -version && ffmpeg -version | head -1'
+      - name: Entrar en el registro de imágenes
+        if: github.ref == 'refs/heads/main'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Publicar
+        if: github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
+        with:
+          context: revisor
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ghcr.io/jayo38/nazmo-revisor:latest
+          cache-from: |
+            type=gha,scope=revisor
+            type=gha,scope=revisor-arm64
+          labels: |
+            org.opencontainers.image.source=https://github.com/jayo38/nazmo
+            org.opencontainers.image.url=https://github.com/jayo38/nazmo
+            org.opencontainers.image.title=Nazmo Revisor
+            org.opencontainers.image.description=Revisor de canciones de Nazmo
+            org.opencontainers.image.licenses=GPL-3.0
+            org.opencontainers.image.revision=${{ github.sha }}
