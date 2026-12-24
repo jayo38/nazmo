@@ -2335,6 +2335,23 @@ class NavidromeProviderTest {
     }
 
     @Test
+    fun weeklyMixesShowOnlyTheOwnOneWithoutTheUsernameInFront() = runTest {
+        val connection = connection("https://music.example.test")
+        val me = connection.username
+        val http = SequencedHttpClient(listOf("""{"subsonic-response":{"status":"ok","playlists":{"playlist":[
+            {"id":"ajena","name":"Discover Weekly","songCount":30,"owner":"otra-persona","public":true},
+            {"id":"mia","name":"$me - Discover Weekly","songCount":30,"owner":"servidor","public":true},
+            {"id":"de-otra","name":"otra-persona - Library Blend","songCount":30,"owner":"$me"}
+        ]}}}"""))
+
+        val playlist = NavidromeProvider(connection, http).playlists(20).single()
+
+        assertEquals("mia", playlist.id)
+        assertEquals("Discover Weekly", playlist.name)
+        assertFalse(playlist.canManage)
+    }
+
+    @Test
     fun playlistsAreFetchedOnceAcrossSelectedMusicFolders() = runTest {
         val http = SequencedHttpClient(listOf(playlistsResponse("playlist-1", "Classical")))
         val provider = NavidromeProvider(connection("https://music.example.test").copy(selectedMusicFolderIds = listOf("2", "4")), http)

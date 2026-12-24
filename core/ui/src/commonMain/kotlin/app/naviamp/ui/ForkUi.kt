@@ -595,6 +595,20 @@ internal fun androidx.compose.ui.Modifier.forkSecondaryClick(onSecondary: () -> 
         },
     )
 
+/** Fork: «Guardar en / Quitar de Tu biblioteca» de una lista semanal; null si no lo es. */
+internal fun forkWeeklyKeepItem(playlistId: String, title: String): NaviampRowMenuItem? {
+    if (!app.naviamp.domain.settings.ForkHomeMixes.isHomeMix(title)) return null
+    ForkUi.pinsVersion
+    val cloud = app.naviamp.domain.settings.ForkCloud
+    val kept = cloud.isKept(playlistId)
+    return NaviampRowMenuItem(if (kept) "Quitar de Tu biblioteca" else "Guardar en Tu biblioteca", ForkUi.LibraryIcon, {
+        @OptIn(kotlin.time.ExperimentalTime::class)
+        cloud.setKept(playlistId, !kept, kotlin.time.Clock.System.now().toEpochMilliseconds())
+        ForkUi.pinsVersion += 1
+        ForkUi.refreshPlaylists()
+    })
+}
+
 /**
  * Fork: menú de una playlist (Recientes o biblioteca). Las opciones que no borran nada van arriba;
  * "Eliminar playlist" va al final, separada y con confirmación.
@@ -630,7 +644,8 @@ internal fun ForkPlaylistContextMenu(
         NaviampDropdownMenuItem("Añadir a la cola", NaviampIcons.Queue, onClick = {
             onDismiss(); detail(NaviampPlaylistDetailCommand.AddToQueue)
         })
-        if (isRadio) {
+        val forkWeekly = app.naviamp.domain.settings.ForkHomeMixes.isHomeMix(playlist.title)
+        if (isRadio || forkWeekly) {
             val kept = cloud.isKept(playlist.id)
             NaviampDropdownMenuItem(if (kept) "Quitar de Tu biblioteca" else "Guardar en Tu biblioteca", ForkUi.LibraryIcon, onClick = {
                 onDismiss()
@@ -639,8 +654,7 @@ internal fun ForkPlaylistContextMenu(
                 ForkUi.refreshPlaylists()
             })
         }
-        val forkWeekly = app.naviamp.domain.settings.ForkHomeMixes.isHomeMix(playlist.title)
-        if (!forkWeekly && cloud.showInLibrary(playlist.id)) {
+        if (if (forkWeekly) cloud.isKept(playlist.id) else cloud.showInLibrary(playlist.id)) {
             val pinned = playlist.id in cloud.pinned
             NaviampDropdownMenuItem(if (pinned) "Quitar de fijadas" else "Fijar en Tu biblioteca", ForkUi.PinIcon, onClick = {
                 onDismiss(); ForkUi.togglePin(playlist.id); ForkUi.refreshPlaylists()

@@ -967,6 +967,7 @@ private fun homeCollectionMenuItems(
         }
         SharedMediaItemKind.Playlist -> {
             // Fork (Nazmo): playlists de Inicio: cola y descarga.
+            forkWeeklyKeepItem(item.mediaItem.id, item.mediaItem.title)?.let(::add)
             add(NaviampRowMenuItem(forkAddToQueue, NaviampIcons.Queue, {
                 mediaActions.onMediaItemAction(
                     item.mediaItem.playlistActionRequest(NaviampPlaylistMediaCommand.Detail(NaviampPlaylistDetailCommand.AddToQueue)),

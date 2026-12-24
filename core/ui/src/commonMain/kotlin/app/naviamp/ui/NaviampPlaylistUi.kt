@@ -294,8 +294,10 @@ internal fun List<SharedMediaItemUi>.sortedForPlaylistScreen(
     recentPlaylistIds: List<String>,
 ): List<SharedMediaItemUi> {
     val pins = app.naviamp.domain.settings.ForkCloud.pinned
-    // Las semanales del servidor solo salen en Inicio y en Buscar.
-    return filterNot { app.naviamp.domain.settings.ForkHomeMixes.isHomeMix(it.title) }
+    // Las semanales del servidor solo salen en Tu biblioteca si las has guardado.
+    return filterNot {
+        app.naviamp.domain.settings.ForkHomeMixes.isHomeMix(it.title) && !app.naviamp.domain.settings.ForkCloud.isKept(it.id)
+    }
         .forkSortedForPlaylistScreen(sortMode, recentPlaylistIds)
         .sortedBy { pins.indexOf(it.id).let { index -> if (index == -1) Int.MAX_VALUE else index } }
         .sortedBy { if (it.title == app.naviamp.domain.settings.ForkCloud.LikedName) 0 else 1 }
@@ -484,7 +486,8 @@ private fun PlaylistListRow(
                     ForkUi.PinIcon,
                     { ForkUi.togglePin(playlist.id); ForkUi.flashId = playlist.id },
                 ),
-            ) + (if (playlist.id in app.naviamp.domain.settings.ForkCloud.radios) listOf(
+            ) + listOfNotNull(forkWeeklyKeepItem(playlist.id, playlist.title)) +
+                (if (playlist.id in app.naviamp.domain.settings.ForkCloud.radios) listOf(
                 NaviampRowMenuItem("Quitar de Tu biblioteca", ForkUi.LibraryIcon, {
                     @OptIn(kotlin.time.ExperimentalTime::class)
                     val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
@@ -873,6 +876,7 @@ private fun PlaylistDetailContent(
                     add(NaviampRowMenuItem(stringResource(Res.string.playlists_add_to_queue), NaviampIcons.Queue, onAddPlaylistToQueue, forkCanPlay))
                     add(NaviampRowMenuItem(stringResource(Res.string.playlists_download), NaviampIcons.Downloads, onDownloadPlaylist, forkCanPlay))
                     add(forkLikeItem)
+                    forkWeeklyKeepItem(detail.playlist.id, detail.playlist.title)?.let(::add)
                     if (!detail.playlist.isSmartPlaylist) {
                         add(NaviampRowMenuItem(stringResource(Res.string.playlists_add_to_playlist), NaviampIcons.Playlist, { addToPlaylistOpen = true }, forkCanPlay))
                     }

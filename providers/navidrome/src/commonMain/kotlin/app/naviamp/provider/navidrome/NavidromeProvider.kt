@@ -1158,15 +1158,19 @@ class NavidromeProvider(
             .orEmpty()
         val nativeSmartIds = if (canQueryNativeSmartPlaylists()) smartPlaylistIds() else null
 
-        return playlists
-            // v51 (Nazmo): aunque seas ADMIN, solo tus playlists (nunca las radios/mixes de otros usuarios).
-            .filter { element ->
-                val owner = (element as? JsonObject)?.stringValue("owner")
-                owner.isNullOrBlank() || authenticatedUsername.isNullOrBlank() || owner == authenticatedUsername
-            }
+        // v51 (Nazmo): aunque seas ADMIN, solo tus playlists (nunca las radios/mixes de otros usuarios).
+        // Las semanales del servidor se enseñan sin el «usuario - » de delante.
+        val visible = app.naviamp.domain.settings.ForkHomeMixes.visibleFor(
+            items = playlists.mapNotNull { it as? JsonObject },
+            username = authenticatedUsername,
+            name = { it.stringValue("name").orEmpty() },
+            owner = { it.stringValue("owner") },
+            trackCount = { it.intValue("songCount") ?: 0 },
+        )
+
+        return visible
             .take(limit)
-            .mapNotNull { element ->
-                val playlist = element as? JsonObject ?: return@mapNotNull null
+            .mapNotNull { (playlist, shownName) ->
                 val id = playlist.stringValue("id") ?: return@mapNotNull null
                 val kind = when {
                     id in nativeSmartIds.orEmpty() || playlist.isSmartPlaylistObject() -> {
@@ -1182,13 +1186,14 @@ class NavidromeProvider(
                         PlaylistKind.Regular
                     }
                 }
-                when (kind) {
+                val mapped = when (kind) {
                     PlaylistKind.Smart -> playlist.toPlaylist(forceSmart = true)
                     PlaylistKind.Regular -> playlist.toPlaylist(forceSmart = false)
                     // Smart or file-synced is unknown: grant neither smart status nor management.
                     PlaylistKind.Unresolved -> playlist.toPlaylist(forceSmart = false)
                         .copy(canEdit = false, canManage = false, kindUnresolved = true)
                 }
+                if (shownName.isEmpty()) mapped else mapped.copy(name = shownName)
             }
             // Nazmo: las playlists semanales del servidor son de solo lectura.
             .map(app.naviamp.domain.settings.ForkHomeMixes::protect)

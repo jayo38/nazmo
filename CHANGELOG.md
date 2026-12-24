@@ -1,3 +1,6 @@
+## Nazmo 70 (v2.13.4-nz.070)
+- Listas semanales: cada usuario ve las suyas y puede guardarlas
+
 ## Nazmo 69 (v2.13.4-nz.069)
 - Cuatro listas semanales nuevas al principio de «Mixes para ti»
 
