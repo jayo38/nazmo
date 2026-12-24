@@ -3,6 +3,15 @@ import { createServer } from 'node:http';
 
 const TOKEN = 'token-de-prueba';
 const jobs = [
+    ...['cancelled', 'canceled', 'unchanged'].map((status) => ({
+        artistName: 'Los Ejemplos',
+        id: status,
+        jobId: `job-${status}`,
+        kind: 'track_download',
+        requestedAt: '2026-01-01T00:00:00Z',
+        status,
+        trackName: `Prueba ${status}`,
+    })),
     {
         artistName: 'Los Ejemplos',
         id: 'a',

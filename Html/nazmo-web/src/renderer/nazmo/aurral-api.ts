@@ -236,7 +236,12 @@ export const aurralApi = {
     requests: async (signal?: AbortSignal) => {
         const rows = list(await get('/api/requests', signal));
         return rows
-            .filter((row) => row.id != null && (row.albumMbid || KINDS.has(row.kind)))
+            .filter(
+                (row) =>
+                    row.id != null &&
+                    (row.albumMbid || KINDS.has(row.kind)) &&
+                    !CANCELLED.has(String(row.status ?? '').toLowerCase()),
+            )
             .slice(0, 200)
             .map(toRequest)
             .sort((a, b) => b.at - a.at);
@@ -267,13 +272,14 @@ const KINDS = new Set([
     'track_download',
 ]);
 
+// Al renovar sus listas, Aurral cancela lo que seguía en cola: no es un fallo ni hay nada que hacer.
+const CANCELLED = new Set(['canceled', 'cancelled']);
+
 // Mismos estados que la app; lo desconocido queda en «Revisar».
 const STATES: Record<string, RequestState> = {
     added: 'available',
     adding: 'downloading',
     available: 'available',
-    canceled: 'failed',
-    cancelled: 'failed',
     complete: 'available',
     completed: 'available',
     downloaded: 'available',
@@ -287,6 +293,8 @@ const STATES: Record<string, RequestState> = {
     queued: 'downloading',
     saved: 'downloading',
     searching: 'downloading',
+    // Buscó una versión mejor y no la había: la canción ya está.
+    unchanged: 'available',
     unreleased: 'downloading',
 };
 

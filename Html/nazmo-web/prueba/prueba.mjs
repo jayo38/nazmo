@@ -514,12 +514,17 @@ await paso(pc, '08-solicitar', async () => {
 await paso(pc, '09-solicitudes', async () => {
     await ir(pc, '/aurral/solicitudes');
     await pc.getByText('Descarga rota').waitFor();
+    await pc.getByText('Prueba unchanged').waitFor();
+    exige((await pc.getByText('Prueba cancel').count()) === 0, 'salen las canceladas');
+    const disponibles = pc.getByRole('button', { exact: true, name: 'Disponible' });
+    const antes = await disponibles.count();
+    exige(antes > 0, 'sin mejora no sale como Disponible');
     await pc.getByRole('button', { exact: true, name: 'Revisar' }).click();
     await pc.getByText('Me vale, guardar').waitFor();
     await pc.waitForTimeout(500);
     await foto(pc, '09b-menu-revisar');
     await pc.getByText('Me vale, guardar').click();
-    await pc.getByText('Disponible').first().waitFor();
+    await disponibles.nth(antes).waitFor();
     await pc.getByRole('button', { exact: true, name: 'Fallido' }).click();
     await pc.getByText('Reintentar').click();
     await pc.getByRole('button', { exact: true, name: 'Fallido' }).waitFor({ state: 'detached' });
