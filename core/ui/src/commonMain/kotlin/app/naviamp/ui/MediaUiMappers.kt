@@ -282,7 +282,22 @@ fun HomeContent.toSharedHomeUi(
             )
         }
 
-        addSection(HomeSectionIds.MixesForYou, "MIXES FOR YOU", mixAlbums.map { album ->
+        // Fork: las playlists semanales del servidor van delante de los mixes de álbum.
+        val forkWeekly = forkMixPlaylists.map { playlist ->
+            SharedHomeCollectionItemUi(
+                mediaItem = playlist.toSharedMediaItemUi(
+                    coverArtUrl = coverArtUrl,
+                    tracks = forkMixTracks[playlist.id].orEmpty(),
+                    keepDownloadedActive = playlist.id in keepDownloadedPlaylistIds,
+                ),
+                mediaKind = SharedMediaItemKind.Playlist,
+                title = playlist.name,
+                subtitle = app.naviamp.domain.settings.ForkHomeMixes.subtitles[playlist.name].orEmpty(),
+                subtitleLabel = null,
+                action = SharedHomeCollectionItemAction.OpenPlaylist,
+            )
+        }
+        addSection(HomeSectionIds.MixesForYou, "MIXES FOR YOU", forkWeekly + mixAlbums.map { album ->
             val mediaItem = album.toSharedMediaItemUi(coverArtUrl, canFavoriteAlbums)
             SharedHomeCollectionItemUi(
                 mediaItem = mediaItem,

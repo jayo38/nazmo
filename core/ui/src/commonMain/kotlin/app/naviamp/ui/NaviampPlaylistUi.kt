@@ -294,7 +294,9 @@ internal fun List<SharedMediaItemUi>.sortedForPlaylistScreen(
     recentPlaylistIds: List<String>,
 ): List<SharedMediaItemUi> {
     val pins = app.naviamp.domain.settings.ForkCloud.pinned
-    return forkSortedForPlaylistScreen(sortMode, recentPlaylistIds)
+    // Las semanales del servidor solo salen en Inicio y en Buscar.
+    return filterNot { app.naviamp.domain.settings.ForkHomeMixes.isHomeMix(it.title) }
+        .forkSortedForPlaylistScreen(sortMode, recentPlaylistIds)
         .sortedBy { pins.indexOf(it.id).let { index -> if (index == -1) Int.MAX_VALUE else index } }
         .sortedBy { if (it.title == app.naviamp.domain.settings.ForkCloud.LikedName) 0 else 1 }
 }

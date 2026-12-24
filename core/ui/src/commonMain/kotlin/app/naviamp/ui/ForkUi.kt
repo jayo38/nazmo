@@ -639,7 +639,8 @@ internal fun ForkPlaylistContextMenu(
                 ForkUi.refreshPlaylists()
             })
         }
-        if (cloud.showInLibrary(playlist.id)) {
+        val forkWeekly = app.naviamp.domain.settings.ForkHomeMixes.isHomeMix(playlist.title)
+        if (!forkWeekly && cloud.showInLibrary(playlist.id)) {
             val pinned = playlist.id in cloud.pinned
             NaviampDropdownMenuItem(if (pinned) "Quitar de fijadas" else "Fijar en Tu biblioteca", ForkUi.PinIcon, onClick = {
                 onDismiss(); ForkUi.togglePin(playlist.id); ForkUi.refreshPlaylists()
@@ -649,7 +650,7 @@ internal fun ForkPlaylistContextMenu(
             onDismiss(); detail(NaviampPlaylistDetailCommand.Download(null))
         })
         // v31: desde Inicio no se borra nada (las playlists se borran en Tu biblioteca).
-        if (!recent && playlist.title != app.naviamp.domain.settings.ForkCloud.LikedName) {
+        if (!recent && !forkWeekly && playlist.title != app.naviamp.domain.settings.ForkCloud.LikedName) {
             androidx.compose.material3.HorizontalDivider(color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f))
             NaviampDropdownMenuItem("Eliminar playlist…", NaviampIcons.Trash, onClick = {
                 onDismiss(); confirmDelete = true

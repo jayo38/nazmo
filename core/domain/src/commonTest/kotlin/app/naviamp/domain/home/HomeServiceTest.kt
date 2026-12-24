@@ -128,6 +128,18 @@ class HomeServiceTest {
     }
 
     @Test
+    fun loadFindsTheWeeklyPlaylistsEvenBeyondTheFirstFifty() = runTest {
+        val provider = FakeHomeProvider(
+            playlists = List(60) { Playlist("p$it", "Lista $it", 1) } + Playlist("weekly", "Discover Weekly", 30),
+        )
+
+        val home = HomeService(provider = provider, date = HomeDate(year = 2026, dayOfYear = 1)).load()
+
+        assertEquals(listOf("weekly"), home.forkMixPlaylists.map { it.id })
+        assertEquals(50, home.playlists.size)
+    }
+
+    @Test
     fun loadUsesDefaultArtistLimit() = runTest {
         val provider = FakeHomeProvider()
 

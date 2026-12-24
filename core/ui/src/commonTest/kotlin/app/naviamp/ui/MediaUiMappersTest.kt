@@ -55,6 +55,34 @@ class NavibeatHomeCardMapperTest {
     }
 
     @Test
+    fun weeklyServerPlaylistsGoFirstInMixesForYouAndOpenAsReadOnlyPlaylists() {
+        val home = HomeContent(
+            mixAlbums = listOf(app.naviamp.domain.Album(app.naviamp.domain.AlbumId("single"), "Single", "Seed Artist", null, null)),
+            forkMixPlaylists = app.naviamp.domain.settings.ForkHomeMixes.pick(
+                listOf(Playlist("blend", "Library Blend", 4), Playlist("weekly", "Discover Weekly", 30)),
+            ),
+        )
+
+        val items = home.toSharedHomeUi(coverArtUrl = { null })
+            .collectionSections
+            .single { it.id == SharedHomeCollectionSectionIds.MixesForYou }
+            .items
+
+        assertEquals(listOf("weekly", "blend", "single"), items.map { it.mediaItem.id })
+        assertEquals("Música nueva según tus gustos", items.first().subtitle)
+        assertEquals(SharedHomeCollectionItemAction.OpenPlaylist, items.first().action)
+        assertEquals(false, items.first().mediaItem.canEditPlaylist)
+        assertEquals(false, items.first().mediaItem.canManagePlaylist)
+    }
+
+    @Test
+    fun weeklyServerPlaylistsStayOutOfTheLibraryList() {
+        val items = listOf(SharedMediaItemUi("w", "Discover Weekly", ""), SharedMediaItemUi("m", "Mi lista", ""))
+
+        assertEquals(listOf("m"), items.sortedForPlaylistScreen(SharedPlaylistSortMode.Alphabetical, emptyList()).map { it.id })
+    }
+
+    @Test
     fun mixTileDispatchRequestsTheSharedAlbumMixCommandForEveryHost() {
         val requests = mutableListOf<NaviampMediaItemActionRequest>()
         val item = SharedHomeCollectionItemUi(

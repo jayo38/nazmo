@@ -12,6 +12,7 @@ import app.naviamp.domain.navibeat.partitionNavibeatMixes
 import app.naviamp.domain.navibeat.prioritizedForHour
 import app.naviamp.domain.provider.AlbumListType
 import app.naviamp.domain.provider.MediaProvider
+import app.naviamp.domain.settings.ForkHomeMixes
 import app.naviamp.domain.settings.RecentRadioStream
 
 data class HomeContent(
@@ -38,6 +39,10 @@ data class HomeContent(
     val decadeFromYear: Int = 0,
     val decadeToYear: Int = 0,
     val decadeAlbums: List<Album> = emptyList(),
+    /** Fork: playlists semanales del servidor para "Mixes para ti" (ver ForkHomeMixes). */
+    val forkMixPlaylists: List<Playlist> = emptyList(),
+    /** Canciones de las que no tienen portada, para su mosaico. */
+    val forkMixTracks: Map<String, List<Track>> = emptyMap(),
 ) {
     val isEmpty: Boolean
         get() = recentlyAddedAlbums.isEmpty() &&
@@ -55,7 +60,8 @@ data class HomeContent(
             recentInternetRadioStations.isEmpty() &&
             genres.isEmpty() &&
             genreSpotlightAlbums.isEmpty() &&
-            decadeAlbums.isEmpty()
+            decadeAlbums.isEmpty() &&
+            forkMixPlaylists.isEmpty()
 }
 
 fun HomeContent.mixBuilderAlbumCandidates(): List<Album> =
@@ -153,9 +159,15 @@ class HomeService(
             .rotatedBy(date.dayOfYear)
         val genreSpotlight = genres.firstOrNull()
         val decadePick = pickHomeDecade()
-        val playlistPartition = runCatching { playlists(limit = 50) }
-            .getOrDefault(emptyList())
-            .partitionNavibeatMixes()
+        val firstPlaylists = runCatching { playlists(limit = 50) }.getOrDefault(emptyList())
+        // Fork: si hay 50 o más, se piden todas para encontrar las semanales.
+        val allPlaylists = if (firstPlaylists.size < 50) firstPlaylists
+            else runCatching { provider.playlists(500) }.getOrDefault(firstPlaylists)
+        val playlistPartition = firstPlaylists.take(50).partitionNavibeatMixes()
+        val forkMixes = ForkHomeMixes.pick(allPlaylists)
+        val forkMixTracks = forkMixes.filter { it.coverArtId == null }.associate { playlist ->
+            playlist.id to runCatching { provider.playlistTracks(playlist.id) }.getOrDefault(emptyList())
+        }
 
         val favoriteArtists = loadFavoriteArtists()
         val randomPool = runCatching { albumList(AlbumListType.Random, limit = 14) }.getOrDefault(emptyList())
@@ -196,6 +208,8 @@ class HomeService(
             decadeFromYear = decadePick?.fromYear ?: 0,
             decadeToYear = decadePick?.toYear ?: 0,
             decadeAlbums = decadePick?.albums.orEmpty(),
+            forkMixPlaylists = forkMixes,
+            forkMixTracks = forkMixTracks,
         )
     }
 

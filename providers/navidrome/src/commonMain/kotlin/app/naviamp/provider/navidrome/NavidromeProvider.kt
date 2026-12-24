@@ -1190,6 +1190,8 @@ class NavidromeProvider(
                         .copy(canEdit = false, canManage = false, kindUnresolved = true)
                 }
             }
+            // Nazmo: las playlists semanales del servidor son de solo lectura.
+            .map(app.naviamp.domain.settings.ForkHomeMixes::protect)
     }
 
     private fun canQueryNativeSmartPlaylists(): Boolean =

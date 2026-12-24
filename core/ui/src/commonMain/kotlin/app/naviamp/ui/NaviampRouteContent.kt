@@ -724,6 +724,13 @@ internal fun HomeCollectionArtwork(
     val artwork = when (item.artwork) {
         SharedHomeCollectionArtwork.CoverArt -> {
             val cornerRadius = resolvedMediaArtworkCornerRadius(item.mediaKind, size, 7.dp)
+            // Fork: playlist sin portada propia = mosaico con sus primeras canciones.
+            if (item.mediaItem.coverArtUrl == null && item.mediaItem.coverArtUrls.isNotEmpty()) {
+                Box(modifier) {
+                    MultiCoverArt(colors, item.mediaItem.coverArtUrls, size, cornerRadius, mediaKind = item.mediaKind)
+                }
+                return
+            }
             NaviampCoverArt(item.mediaItem.coverArtUrl, colors, size, cornerRadius, modifier, mediaKind = item.mediaKind)
             return
         }

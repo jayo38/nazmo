@@ -1,3 +1,6 @@
+## Nazmo 69 (v2.13.4-nz.069)
+- Cuatro listas semanales nuevas al principio de «Mixes para ti»
+
 ## Nazmo 68 (v2.13.4-nz.068)
 - Arreglado: «Para revisar» pedía iniciar sesión otra vez
 

@@ -3,6 +3,7 @@ package app.naviamp.presentation
 import app.naviamp.domain.Playlist
 import app.naviamp.domain.provider.MediaProvider
 import app.naviamp.domain.settings.ForkCloud
+import app.naviamp.domain.settings.ForkHomeMixes
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -65,7 +66,8 @@ internal object ForkCloudSync {
                 ForkCloud.retainExisting(all.map { it.id }.toSet())
                 // v25: la limpieza de radios viejas se hace en cada guardado, no solo al crear una radio.
                 val playing = app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId
-                val toDelete = ForkCloud.radiosToDelete(naviampNowEpochMillis()).filterNot { it == playing }
+                val toDelete = ForkHomeMixes.deletable(ForkCloud.radiosToDelete(naviampNowEpochMillis()), all)
+                    .filterNot { it == playing }
                 val deleted = toDelete.filter { id -> runCatching { provider.deletePlaylist(id) }.isSuccess }
                 ForkCloud.forget(deleted)
                 val store = existing ?: provider.createPlaylist(ForkCloud.PlaylistName, emptyList())
@@ -84,7 +86,8 @@ internal object ForkCloudSync {
     suspend fun addRadio(provider: MediaProvider, playlistId: String) {
         val now = naviampNowEpochMillis()
         ForkCloud.addRadio(playlistId, now)
-        val toDelete = ForkCloud.radiosToDelete(now).filterNot { it == playlistId }
+        val all = runCatching { provider.playlists(1000) }.getOrDefault(emptyList())
+        val toDelete = ForkHomeMixes.deletable(ForkCloud.radiosToDelete(now), all).filterNot { it == playlistId }
         val deleted = toDelete.filter { id -> runCatching { provider.deletePlaylist(id) }.isSuccess }
         ForkCloud.forget(deleted)
         push(provider)
