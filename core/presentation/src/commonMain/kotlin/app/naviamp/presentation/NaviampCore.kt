@@ -233,6 +233,7 @@ class NaviampCore private constructor(
     suspend fun shutdown() {
         if (closed) return
         castPicker?.close()
+        forkOtherDevices.leave()
         try { castController?.shutdown() } finally { close() }
     }
 

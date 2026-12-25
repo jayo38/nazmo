@@ -33,5 +33,10 @@ class NaviampApplication : Application() {
         )
         installNaviampJvmFatalHook { Process.myPid() }
         super.onCreate()
+        // Fork: nombre propio para la sesión compartida entre aparatos (en la carpeta que no se copia a otro móvil).
+        val idFile = File(noBackupFilesDir, "nazmo-aparato")
+        app.naviamp.domain.provider.ForkDevice.start("Android", runCatching { idFile.readText() }.getOrNull()) { id ->
+            runCatching { idFile.writeText(id) }
+        }
     }
 }

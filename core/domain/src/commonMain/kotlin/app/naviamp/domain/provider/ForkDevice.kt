@@ -38,8 +38,15 @@ data class ForkSavedQueue(val tracks: List<Track>, val currentId: String?, val s
  */
 object ForkDevice {
     private const val Mark = " nz-"
+    private val SavedId = Regex("[a-z0-9]{8}")
     /** «iPhone-ab12cd». Lo pone cada plataforma al arrancar. */
     var tag: String = ""
+
+    /** Pone el nombre de este aparato: [kind] y un número al azar que se guarda para que sea siempre el mismo. */
+    fun start(kind: String, saved: String?, save: (String) -> Unit) {
+        val id = saved?.trim()?.takeIf(SavedId::matches) ?: (1..8).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("").also(save)
+        tag = "$kind-$id"
+    }
 
     fun clientName(base: String): String = if (tag.isBlank()) base else base + Mark + tag
 

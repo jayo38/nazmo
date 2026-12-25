@@ -44,6 +44,11 @@ fun main() {
     )
     app.naviamp.app.diagnostics.installNaviampJvmFatalHook { ProcessHandle.current().pid().toInt() }
     installDesktopCleanQuitHandler()
+    // Fork: nombre propio para la sesión compartida entre aparatos.
+    val idFile = app.naviamp.desktop.settings.defaultDesktopDeviceIdentityPath().parent.resolve("nazmo-aparato").toFile()
+    app.naviamp.domain.provider.ForkDevice.start("PC", runCatching { idFile.readText() }.getOrNull()) { id ->
+        runCatching { idFile.parentFile.mkdirs(); idFile.writeText(id) }
+    }
     armDesktopCrashTestIfPresent()
     app.naviamp.ui.configureNaviampDesktopRasterLayers()
     configureDesktopHostAppearance()

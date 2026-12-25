@@ -1,3 +1,8 @@
+## Nazmo 73 (v2.13.4-nz.073)
+- Tu música te sigue entre dispositivos, como en Spotify: dale al play en otro y sigue ahí
+- Pone «Sonando en otro dispositivo» en el reproductor
+- El historial reciente se comparte entre tus dispositivos
+
 ## Nazmo 72 (v2.13.4-nz.072)
 - Al entrar en Aurral avisa si la contraseña está mal o si hay que esperar, con cuenta atrás
 

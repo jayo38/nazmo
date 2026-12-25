@@ -10,6 +10,7 @@ import app.naviamp.domain.Track
 import app.naviamp.domain.TrackId
 import app.naviamp.domain.isInternetRadioTrack
 import app.naviamp.domain.playback.PlaybackState
+import app.naviamp.domain.provider.PlaybackReportState
 import app.naviamp.domain.provider.ForkDevice
 import app.naviamp.domain.provider.ForkElsewhere
 import app.naviamp.domain.provider.ForkSavedQueue
@@ -18,6 +19,7 @@ import app.naviamp.domain.provider.isDiscoveryPreview
 import app.naviamp.ui.ForkUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -48,7 +50,7 @@ class ForkOtherDevices internal constructor(
     private var othersPlaying = false
 
     private fun online(): MediaProvider? = providerSource.current()
-        ?.takeUnless { stateStore.state.value.shell.connectionSettings.connection.offline }
+        ?.takeUnless { stateStore.state.value.shell.let { it.connectionSettings.connection.offline || it.cache.settings.offlineModeEnabled } }
 
     private fun shareable(track: Track) = !track.isInternetRadioTrack() && !track.id.isDiscoveryPreview()
 
@@ -136,6 +138,7 @@ class ForkOtherDevices internal constructor(
     private var savedFor: Any? = null
     private var savedTries = 0
     private var lookedAt: TimeSource.Monotonic.ValueTimeMark? = null
+    private var visible = false
 
     private data class Mirror(val by: String, val ids: List<TrackId>, val index: Int, val restores: Int)
 
@@ -152,6 +155,8 @@ class ForkOtherDevices internal constructor(
         }
         if (ForkDevice.tag.isBlank()) return@coroutineScope
         savedFor = null // al volver a la app se mira todo otra vez
+        lookedAt = null
+        launch { try { visible = true; awaitCancellation() } finally { visible = false } }
         launch {
             // El segundo avanza aquí solo; así el play sale siempre por donde va el otro, sin preguntar nada.
             while (isActive) {
@@ -220,19 +225,34 @@ class ForkOtherDevices internal constructor(
 
     /** Antes del play: si hace rato que no se mira (se acaba de abrir la app), primero se mira qué suena de verdad. */
     suspend fun beforePlay() {
-        if (ForkDevice.tag.isBlank() || soundingHere()) return
-        if ((lookedAt?.elapsedNow()?.inWholeMilliseconds ?: Long.MAX_VALUE) < FreshMillis) return
+        if (!needsLookBeforePlay()) return
         val provider = online() ?: return
         quietly { withTimeoutOrNull(BeforePlayMillis) { look(provider) } }
     }
 
+    /** Con la app sin verse (cascos, pantalla de bloqueo) se sigue sin más lo que hay en pausa aquí. */
     fun needsLookBeforePlay(): Boolean = ForkDevice.tag.isNotBlank() && !soundingHere() && online() != null &&
+        (visible || playback.state.value.playbackState != PlaybackState.Paused) &&
         (lookedAt?.elapsedNow()?.inWholeMilliseconds ?: Long.MAX_VALUE) >= FreshMillis
 
     /** Dice cuál es solo si se distingue del de aquí: entre dos iPhone, «otro dispositivo». */
     private fun whereText(other: ForkElsewhere): String {
         val kind = other.kind?.takeUnless { ForkDevice.tag.startsWith(it) } ?: return "Sonando en otro dispositivo"
-        return "Sonando en el " + if (kind == "Navegador") "ordenador" else kind
+        return "Sonando en el " + when (kind) {
+            "Navegador", "PC" -> "ordenador"
+            "Android" -> "móvil Android"
+            else -> kind
+        }
+    }
+
+    /** Al cerrar la app: se deja dicho por dónde iba y que aquí ya no suena. */
+    suspend fun leave() {
+        if (ForkDevice.tag.isBlank() || !claimed) return
+        claimed = false
+        val provider = online() ?: return
+        val track = playback.state.value.queue.current ?: return
+        val seconds = playback.progress.value.positionSeconds
+        quietly { withTimeoutOrNull(LeaveMillis) { save(); provider.reportPlaybackState(track.id, PlaybackReportState.Stopped, seconds) } }
     }
 
     private suspend fun quietly(work: suspend () -> Unit) {
@@ -250,6 +270,7 @@ class ForkOtherDevices internal constructor(
         const val SavedTries = 4
         const val FreshMillis = 6_000L
         const val BeforePlayMillis = 3_000L
+        const val LeaveMillis = 1_500L
     }
 }
 
