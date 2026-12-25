@@ -229,10 +229,10 @@ class ForkOtherDevices internal constructor(
     fun needsLookBeforePlay(): Boolean = ForkDevice.tag.isNotBlank() && !soundingHere() && online() != null &&
         (lookedAt?.elapsedNow()?.inWholeMilliseconds ?: Long.MAX_VALUE) >= FreshMillis
 
+    /** Dice cuál es solo si se distingue del de aquí: entre dos iPhone, «otro dispositivo». */
     private fun whereText(other: ForkElsewhere): String {
-        val kind = other.kind ?: return "Sonando en otro aparato"
-        val same = ForkDevice.tag.startsWith(kind)
-        return "Sonando en " + if (kind == "Navegador") (if (same) "otro navegador" else "el ordenador") else if (same) "otro $kind" else "el $kind"
+        val kind = other.kind?.takeUnless { ForkDevice.tag.startsWith(it) } ?: return "Sonando en otro dispositivo"
+        return "Sonando en el " + if (kind == "Navegador") "ordenador" else kind
     }
 
     private suspend fun quietly(work: suspend () -> Unit) {

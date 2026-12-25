@@ -176,7 +176,7 @@ object ForkUi {
     var homeAddToPlaylist by mutableStateOf<Pair<SharedHomeCollectionItemUi, SharedTrackRowUi>?>(null)
     /** Sin conexión con el servidor: Inicio enseña solo lo descargado. */
     var offline by mutableStateOf(false)
-    /** «Sonando en otro iPhone»: lo que enseña el reproductor suena ahora en otro aparato de la cuenta. */
+    /** «Sonando en otro dispositivo»: lo que enseña el reproductor suena ahora en otro aparato de la cuenta. */
     var elsewhere by mutableStateOf<String?>(null)
     /** Cambia cuando cambian las playlists o su uso, para redibujar "Recientes". */
     var recentVersion by mutableStateOf(0)

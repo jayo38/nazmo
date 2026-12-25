@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Fork: «Sonando en otro iPhone», como la nota de Spotify. Con el play sigue aquí y el otro se para. */
+/** Fork: «Sonando en otro dispositivo», como la nota de Spotify. Con el play sigue aquí y el otro se para. */
 @Composable
 internal fun ForkElsewhereNote(colors: NaviampColors, modifier: Modifier = Modifier, size: TextUnit = 14.sp) {
     val where = ForkUi.elsewhere ?: return
