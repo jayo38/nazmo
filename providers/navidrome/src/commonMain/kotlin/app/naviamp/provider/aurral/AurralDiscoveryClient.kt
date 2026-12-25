@@ -1,5 +1,6 @@
 package app.naviamp.provider.aurral
 
+import app.naviamp.domain.provider.ForkAurralLoginBlocked
 import app.naviamp.domain.Artist
 import app.naviamp.domain.provider.*
 import app.naviamp.provider.navidrome.*
@@ -19,6 +20,7 @@ internal class AurralDiscoveryClient(
     private val nowMillis: () -> Long = ::navidromeCurrentTimeMillis,
     private val resolveLibraryArtist: suspend (identityKey: String, mbid: String) -> Artist? = { _, _ -> null },
     private val resolveLibraryAlbum: suspend (identityKey: String, mbid: String) -> app.naviamp.domain.Album? = { _, _ -> null },
+    private val loginGate: ForkAurralLoginGate = ForkAurralLoginGate.Shared,
 ) : ProviderDiscovery {
     private val mutex = Mutex()
     private val mutationMutex = Mutex()
@@ -781,12 +783,12 @@ internal class AurralDiscoveryClient(
             version != AppApiVersion -> ProviderDiscoveryStatus.Unsupported
             connection.password.isNullOrBlank() -> ProviderDiscoveryStatus.PasswordRequired
             else -> {
-                mutex.withLock { signIn() }
+                mutex.withLock { signIn(explicit = true) }
                 ProviderDiscoveryStatus.Ready
             }
         }
     } catch (error: Throwable) {
-        if (error is CancellationException) throw error
+        if (error is CancellationException || error is ForkAurralLoginBlocked) throw error
         when ((error as? NavidromeHttpException)?.statusCode) {
             // A rejected login is a credential problem whether it is reported as 400 or 401.
             400, 401 -> ProviderDiscoveryStatus.SignInRequired
@@ -796,7 +798,8 @@ internal class AurralDiscoveryClient(
         }
     }
 
-    private suspend fun signIn() {
+    private suspend fun signIn(explicit: Boolean = false) = loginGate.attempt(base,
+        "${connection.username}\n${connection.password}", explicit, nowMillis) {
         session = null
         val response = http.postJson("$base/api/auth/login", buildJsonObject {
             put("username", connection.username)

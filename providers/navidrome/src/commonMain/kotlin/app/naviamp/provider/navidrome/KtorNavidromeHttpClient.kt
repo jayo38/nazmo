@@ -358,6 +358,7 @@ internal class NavidromeRateLimitBackoff(
     private val nowMillis: () -> Long = ::navidromeCurrentTimeMillis,
 ) {
     private var retryAtEpochMillis: Long? = null
+    private var retryAfterGiven = false
 
     fun activeExceptionOrNull(): NavidromeRateLimitException? {
         val retryAt = retryAtEpochMillis ?: return null
@@ -366,6 +367,7 @@ internal class NavidromeRateLimitBackoff(
             NavidromeRateLimitException(
                 retryAtEpochMillis = retryAt,
                 message = "Navidrome rate limit is active. Try again in ${remainingDescription(retryAt, now)}.",
+                retryAfterGiven = retryAfterGiven,
             )
         } else {
             retryAtEpochMillis = null
@@ -376,11 +378,14 @@ internal class NavidromeRateLimitBackoff(
     fun record(statusCode: Int, retryAfterHeader: String?): NavidromeRateLimitException? {
         if (statusCode != TooManyRequestsStatusCode) return null
         val now = nowMillis()
-        val retryAt = retryAfterHeader.retryAfterEpochMillis(now) ?: (now + DefaultRateLimitBackoffMillis)
+        val given = retryAfterHeader.retryAfterEpochMillis(now)
+        retryAfterGiven = given != null
+        val retryAt = given ?: (now + DefaultRateLimitBackoffMillis)
         retryAtEpochMillis = maxOf(retryAtEpochMillis ?: 0L, retryAt)
         return NavidromeRateLimitException(
             retryAtEpochMillis = retryAtEpochMillis ?: retryAt,
             message = "Navidrome returned HTTP 429. Try again in ${remainingDescription(retryAtEpochMillis ?: retryAt, now)}.",
+            retryAfterGiven = retryAfterGiven,
         )
     }
 

@@ -2977,6 +2977,7 @@ class NavidromeHttpException(val statusCode: Int, val responseBody: String? = nu
 class NavidromeRateLimitException(
     val retryAtEpochMillis: Long,
     message: String,
+    val retryAfterGiven: Boolean = false,
 ) : NavidromeException(message)
 
 private fun List<Pair<String, String>>.toQueryString(): String =

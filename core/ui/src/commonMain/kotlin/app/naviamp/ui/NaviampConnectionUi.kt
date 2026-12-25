@@ -1,4 +1,7 @@
 package app.naviamp.ui
+import kotlin.time.Clock
+import kotlinx.coroutines.delay
+import app.naviamp.domain.provider.ForkAurralLoginBlock
 import org.jetbrains.compose.resources.stringResource
 import app.naviamp.ui.generated.resources.*
 
@@ -106,7 +109,20 @@ internal fun NaviampConnectionStatusText(status: String, colors: NaviampColors) 
 
 @Composable
 internal fun localizedConnectionStatus(status: String): String =
-    connectionStatusKeyResource(status)?.let { stringResource(it) } ?: status
+    ForkAurralLoginBlock.parse(status)?.let { it.message(forkTickingNow(it)) } ?: connectionStatusKeyResource(status)?.let { stringResource(it) } ?: status
+
+/** La hora actual, refrescada cada segundo mientras dura el bloqueo de Aurral. */
+@Composable
+private fun forkTickingNow(block: ForkAurralLoginBlock?): Long {
+    var now by remember(block) { mutableStateOf(Clock.System.now().toEpochMilliseconds()) }
+    LaunchedEffect(block) {
+        while (block != null && now < block.retryAtEpochMillis) {
+            delay(1_000)
+            now = Clock.System.now().toEpochMilliseconds()
+        }
+    }
+    return now
+}
 
 /** The string resource a shared connection status identity names, or null for a provider's own message. */
 private fun connectionStatusKeyResource(key: String): StringResource? =
@@ -216,6 +232,8 @@ fun NaviampConnectionForm(
     NaviampSystemBackHandler(enabled = onCancel != null && !isConnecting) {
         onCancel?.invoke()
     }
+    val loginBlock = ForkAurralLoginBlock.parse(connectionStatus)
+    val loginBlocked = loginBlock?.disablesConnect(forkTickingNow(loginBlock)) == true
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         onCancel?.let { cancel ->
             ConnectionFormTextAction(
@@ -579,7 +597,7 @@ fun NaviampConnectionForm(
             PrimaryButton(
                 label = if (isConnecting) stringResource(Res.string.common_connecting) else if (saveWithoutReconnect) stringResource(Res.string.common_save) else if (isReconnect) stringResource(Res.string.connection_save_and_connect) else stringResource(Res.string.common_connect),
                 colors = colors,
-                enabled = !isConnecting,
+                enabled = !isConnecting && !loginBlocked,
                 // PrimaryButton fills its width; weighting it leaves Cancel its own room in this row.
                 modifier = Modifier
                     .weight(1f)

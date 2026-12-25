@@ -981,12 +981,16 @@ class NaviampCoreConnectionController(
             }
     }
 
+    private var verifyingCompanion: app.naviamp.domain.source.AurralCompanion? = null
+
     /**
      * Saves the editor. Everything the decision depends on is captured before the companion check
      * suspends; a check that completes after Cancel, a form change or a newer save is discarded.
      */
     private suspend fun save() {
         val form = stateStore.state.value.shell.connectionSettings.connection.form
+        // Fork: pulsar «Conectar» otra vez mientras se comprueba lo mismo no lanza un segundo intento.
+        if (form.aurralCompanion != null && form.aurralCompanion == verifyingCompanion) return
         val editId = editingConnectionId
         val original = originalEditingForm
         val generation = ++editorGeneration
@@ -1035,12 +1039,17 @@ class NaviampCoreConnectionController(
     }
 
     private suspend fun companionVerificationError(companion: app.naviamp.domain.source.AurralCompanion): String? {
+        verifyingCompanion = companion
         val status = try {
             sessionPort.verifyAurralCompanion(companion)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
+        } catch (blocked: app.naviamp.domain.provider.ForkAurralLoginBlocked) {
+            return app.naviamp.domain.provider.ForkAurralLoginBlock(blocked.retryAtEpochMillis, blocked.exactWait).statusKey
         } catch (_: Exception) {
             app.naviamp.domain.provider.ProviderDiscoveryStatus.Unavailable
+        } finally {
+            verifyingCompanion = null
         }
         return aurralCompanionVerificationError(status)
     }
