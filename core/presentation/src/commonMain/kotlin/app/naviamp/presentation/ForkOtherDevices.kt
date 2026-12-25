@@ -5,16 +5,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import app.naviamp.domain.Track
+import app.naviamp.domain.isInternetRadioTrack
 import app.naviamp.domain.playback.PlaybackState
 import app.naviamp.domain.provider.ForkDevice
 import app.naviamp.domain.provider.ForkElsewhere
+import app.naviamp.domain.provider.ForkSavedQueue
+import app.naviamp.domain.provider.isDiscoveryPreview
 import app.naviamp.app.NaviampLivePlaybackController
 import app.naviamp.ui.ForkElsewhereUi
 import app.naviamp.ui.ForkUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -27,8 +33,30 @@ class ForkOtherDevices internal constructor(
     private val home: NaviampCoreHomeController,
     private val playlists: NaviampCorePlaylistBrowseController,
     private val playback: NaviampLivePlaybackController,
-    private val playFrom: (app.naviamp.domain.Track, Double) -> Unit,
+    private val playFrom: (List<Track>, Int, Double) -> Unit,
 ) {
+    /**
+     * Deja la cola de aquí en el servidor cada vez que cambia, para poder seguirla en otro aparato.
+     * Va aparte de [follow]: también con la pantalla apagada.
+     */
+    suspend fun shareQueue() {
+        playback.state.distinctUntilChanged { a, b -> a.queue === b.queue && a.playbackState == b.playbackState }.map { live ->
+            val current = live.queue.current
+            if (live.playbackState != PlaybackState.Playing || current == null || !shareable(current)) null
+            else live.queue.tracks.map { it.id } to live.queue.currentIndex
+        }.filterNotNull().distinctUntilChanged().collectLatest { (ids, index) ->
+            delay(ShareDelayMillis)
+            val provider = providerSource.current() ?: return@collectLatest
+            if (stateStore.state.value.shell.connectionSettings.connection.offline) return@collectLatest
+            val tracks = playback.state.value.queue.tracks.takeIf { it.size == ids.size } ?: return@collectLatest
+            // Un trozo alrededor de la que suena: basta para seguir y la petición no se hace enorme.
+            val near = tracks.subList((index - 20).coerceAtLeast(0), (index + 130).coerceAtMost(tracks.size)).filter(::shareable)
+            quietly { provider.forkSaveQueue(near.map { it.id }, ids[index]) }
+        }
+    }
+
+    private fun shareable(track: Track) = !track.isInternetRadioTrack() && !track.id.isDiscoveryPreview()
+
     suspend fun follow(): Unit = coroutineScope {
         launch {
             playback.state.map { it.playbackState == PlaybackState.Playing }.distinctUntilChanged()
@@ -40,7 +68,15 @@ class ForkOtherDevices internal constructor(
             if (provider == null || stateStore.state.value.shell.connectionSettings.connection.offline) {
                 ForkUi.elsewhere = null
             } else {
-                quietly { show(provider.forkPlayingElsewhere()) { id -> id?.let(provider::coverArtUrl) } }
+                quietly {
+                    val found = provider.forkPlayingElsewhere()
+                    // Primero lo que suena; si no, lo que está en pausa.
+                    val other = found.firstOrNull { !it.paused } ?: found.firstOrNull()
+                    val seenAt = TimeSource.Monotonic.markNow()
+                    var queue: ForkSavedQueue? = null
+                    if (other != null) quietly { queue = provider.forkSavedQueue() }
+                    show(other, queue, seenAt) { id -> id?.let(provider::coverArtUrl) }
+                }
                 if (round++ % 2 == 0) {
                     quietly { playlists.forkRefreshIfChanged() }
                     quietly { home.forkMergeServerHistory() }
@@ -50,18 +86,21 @@ class ForkOtherDevices internal constructor(
         }
     }
 
-    private fun show(found: List<ForkElsewhere>, cover: (String?) -> String?) {
-        // Primero lo que suena; si no, lo que está en pausa.
-        val other = found.firstOrNull { !it.paused } ?: found.firstOrNull()
-        val seenAt = TimeSource.Monotonic.markNow()
+    private fun show(other: ForkElsewhere?, queue: ForkSavedQueue?, seenAt: TimeSource.Monotonic.ValueTimeMark, cover: (String?) -> String?) {
         ForkUi.continueElsewhere = {
             if (other != null) {
                 // Sin volver a preguntar: el iPhone solo deja sonar justo al pulsar.
                 val passed = if (other.paused) 0.0 else seenAt.elapsedNow().inWholeMilliseconds / 1_000.0
                 val length = other.track.durationSeconds?.toDouble() ?: Double.MAX_VALUE
-                val from = (other.positionSeconds + passed).takeIf { it < length - 2 } ?: 0.0
+                val from = other.positionSeconds + passed
+                val index = queue?.indexFor(other)
                 ForkUi.elsewhere = null
-                playFrom(other.track, from)
+                when {
+                    queue == null || index == null -> playFrom(listOf(other.track), 0, from.takeIf { it < length - 2 } ?: 0.0)
+                    from < length - 2 -> playFrom(queue.tracks, index, from)
+                    // Desde la última vez que se miró, el otro ya ha pasado a la siguiente.
+                    else -> playFrom(queue.tracks, (index + 1).coerceAtMost(queue.tracks.lastIndex), 0.0)
+                }
             }
         }
         ForkUi.elsewhere = other?.let {
@@ -79,7 +118,10 @@ class ForkOtherDevices internal constructor(
         try { work() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
     }
 
-    private companion object { const val PollMillis = 15_000L }
+    private companion object {
+        const val PollMillis = 15_000L
+        const val ShareDelayMillis = 1_500L
+    }
 }
 
 @Composable

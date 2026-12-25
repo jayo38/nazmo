@@ -38,6 +38,9 @@ interface MediaProvider {
     suspend fun forkOwnPlaylistComment(name: String): String? = null
     /** Fork: lo que suena con esta cuenta en otros aparatos. */
     suspend fun forkPlayingElsewhere(): List<app.naviamp.domain.provider.ForkElsewhere> = emptyList()
+    /** Fork: guarda la cola de este aparato en el servidor, para poder seguirla en otro. */
+    suspend fun forkSaveQueue(trackIds: List<TrackId>, current: TrackId) {}
+    suspend fun forkSavedQueue(): app.naviamp.domain.provider.ForkSavedQueue? = null
     /** Fork: últimas canciones escuchadas con esta cuenta en cualquier aparato, la más reciente primero. */
     suspend fun forkLastPlayed(limit: Int): List<Track> = emptyList()
     /** Fork: sin información de cuentas, no se restringe nada. */

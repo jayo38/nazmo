@@ -156,8 +156,20 @@ class NavidromeProvider(
                     paused = entry.stringValue("state") == "paused",
                     kind = app.naviamp.domain.provider.ForkDevice.kindOf(player),
                     isNazmo = player.startsWith(NaviampClientName),
+                    player = player,
                 )
             }
+    }
+
+    override suspend fun forkSaveQueue(trackIds: List<TrackId>, current: TrackId) {
+        get("savePlayQueue.view", trackIds.map { "id" to it.value } + ("current" to current.value) + forkDeviceParams.toList())
+    }
+
+    override suspend fun forkSavedQueue(): app.naviamp.domain.provider.ForkSavedQueue? {
+        val saved = get("getPlayQueue.view").subsonicResponse()["playQueue"] as? JsonObject ?: return null
+        val tracks = (saved["entry"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.toTrack() }
+        if (tracks.isEmpty()) return null
+        return app.naviamp.domain.provider.ForkSavedQueue(tracks, saved.stringValue("current"), saved.stringValue("changedBy").orEmpty())
     }
 
     override suspend fun forkLastPlayed(limit: Int): List<Track> {

@@ -10,7 +10,23 @@ data class ForkElsewhere(
     /** «iPhone», «Android», «Navegador»…; null si es la app o algo que no se puede distinguir. */
     val kind: String?,
     val isNazmo: Boolean,
+    /** Nombre con el que lo conoce Navidrome. */
+    val player: String = "",
 )
+
+/** Fork: la última cola guardada en el servidor con esta cuenta y qué aparato la guardó. */
+data class ForkSavedQueue(val tracks: List<Track>, val currentId: String?, val savedBy: String) {
+    /** Navidrome guarda una sola cola por cuenta: solo vale si es la de ese aparato y lleva lo que suena en él. */
+    fun indexFor(other: ForkElsewhere): Int? {
+        val sameDevice = savedBy.isNotBlank() && (other.player == savedBy || other.player.startsWith("$savedBy ["))
+        if (!sameDevice) return null
+        // Si la canción está repetida, la que el otro aparato tenía marcada.
+        val marked = tracks.indexOfFirst { it.id.value == currentId }
+        if (marked >= 0 && tracks[marked].id == other.track.id) return marked
+        val next = (marked + 1..tracks.lastIndex).firstOrNull { tracks[it].id == other.track.id }
+        return next ?: tracks.indexOfFirst { it.id == other.track.id }.takeIf { it >= 0 }
+    }
+}
 
 /**
  * Fork: nombre propio de este aparato para Navidrome. Sin él, dos navegadores iguales (dos iPhone) cuentan

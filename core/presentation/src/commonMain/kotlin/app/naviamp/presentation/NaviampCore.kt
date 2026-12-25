@@ -1101,12 +1101,12 @@ class NaviampCore private constructor(
                 castPicker = castPicker,
                 showCastRoutePicker = availableCast?.showRoutePicker,
                 playbackOutputs = playbackOutputs,
-                forkOtherDevices = ForkOtherDevices(stateStore, providerSource, home, playlistBrowse, livePlayback) { track, seconds ->
+                forkOtherDevices = ForkOtherDevices(stateStore, providerSource, home, playlistBrowse, livePlayback) { tracks, index, seconds ->
                     // En pausa, la canción nueva heredaría la pausa.
                     if (livePlayback.state.value.playbackState == app.naviamp.domain.playback.PlaybackState.Paused) routedPlaybackEffects.stop()
-                    mediaTransactions.playSong(track)
+                    mediaTransactions.play(tracks, index)
                     if (seconds > 3) routedPlaybackEffects.replayCurrent(seconds)
-                },
+                }.also { others -> scope.launch { others.shareQueue() } },
                 vehicleCollections = NaviampCoreVehicleCollectionAccess(stateStore.state, providerSource, queuePlayback),
                 vehicleArtwork = services.content.artwork?.let { NaviampCoreVehicleArtworkSource(stateStore.state, providerSource, it) },
                 vehicleLibrary = { labels -> NaviampCoreVehicleLibraryAccess(stateStore.state, providerSource,
