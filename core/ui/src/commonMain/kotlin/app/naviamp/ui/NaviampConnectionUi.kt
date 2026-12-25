@@ -275,7 +275,7 @@ fun NaviampConnectionForm(
                 fontSize = 11.sp,
             )
         }
-        onImportSettingsSyncFile?.takeIf { allowLocalFileInputs }?.let { importSettings ->
+        onImportSettingsSyncFile?.takeIf { allowLocalFileInputs && !fixedServer }?.let { importSettings ->
             ConnectionFormTextAction(
                 label = stringResource(Res.string.settings_sync_import_provider),
                 colors = colors,

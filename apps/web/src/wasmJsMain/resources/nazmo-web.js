@@ -12,17 +12,63 @@
     t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => mal(t.error);
   });
 
-  // ---- Base de datos: SQLite en memoria, con copia en el navegador ----
+  // ---- Cifrado: la base lleva las contraseñas, así que nunca se escribe sin cifrar ----
+  // La llave la crea el navegador y no se puede leer ni sacar de él (extractable: false).
+  const cripto = globalThis.crypto?.subtle; // solo existe con https
+  let llave = null;
+  const abrirLlave = async () => {
+    if (!cripto) return;
+    llave = await tx('datos', 'readonly', (s) => s.get('llave'));
+    if (llave) return;
+    llave = await cripto.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    await tx('datos', 'readwrite', (s) => s.put(llave, 'llave'));
+  };
+  const cifrar = async (bytes) => {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    return { iv, datos: await cripto.encrypt({ name: 'AES-GCM', iv }, llave, bytes) };
+  };
+  const leerBase = async () => {
+    const g = await tx('datos', 'readonly', (s) => s.get('sqlite'));
+    if (!g) return null;
+    if (g instanceof Uint8Array) { // copia antigua sin cifrar: se cifra ya, o se borra si no se puede
+      await tx('datos', 'readwrite', (s) => s.delete('sqlite')); sucia = !!llave; return g;
+    }
+    if (!llave) return null;
+    try { return new Uint8Array(await cripto.decrypt({ name: 'AES-GCM', iv: g.iv }, llave, g.datos)); } catch (e) { console.error('Base ilegible: se empieza de cero', e); return null; }
+  };
+
+  // ---- Cada 30 días se vuelve a pedir la contraseña. Sin conexión no: no se podría volver a entrar. ----
+  const ENTRADA = 'nazmo_entrada', MAX = 30 * 24 * 3600 * 1000;
+  const cuentas = () => {
+    try { return db.exec("SELECT id, aurral_companion FROM media_source WHERE coalesce(password,'')<>'' OR coalesce(token,'')<>''")[0]?.values || []; }
+    catch { return []; } // aún no hay tablas
+  };
+  const apuntarEntrada = () => {
+    if (!cuentas().length) localStorage.removeItem(ENTRADA);
+    else if (!localStorage.getItem(ENTRADA)) localStorage.setItem(ENTRADA, String(Date.now()));
+  };
+  const caducar = () => {
+    const desde = Number(localStorage.getItem(ENTRADA));
+    if (!desde || Date.now() - desde < MAX || !navigator.onLine) return;
+    for (const [id, aurral] of cuentas()) {
+      let sin = aurral; try { if (aurral) sin = JSON.stringify({ ...JSON.parse(aurral), password: '' }); } catch { sin = null; }
+      db.run("UPDATE media_source SET password=NULL, token='', salt='', native_token=NULL, aurral_companion=? WHERE id=?", [sin, id]);
+    }
+    localStorage.removeItem(ENTRADA); sucia = true;
+  };
+
+  // ---- Base de datos: SQLite en memoria, con copia cifrada en el navegador ----
   let SQL, db, sucia = false, reloj = 0, enTransaccion = false;
   const tam = new Map();
   const guardar = async () => {
     clearTimeout(reloj); reloj = 0;
-    if (!sucia || enTransaccion || !db) return;
-    sucia = false;
+    if (!sucia || enTransaccion || !db || !llave) return; // sin https no se guarda nada
+    sucia = false; apuntarEntrada();
     try {
       const bytes = db.export();            // export() cierra y reabre: hay que repetir el PRAGMA
       db.run('PRAGMA foreign_keys=ON');
-      await tx('datos', 'readwrite', (s) => s.put(bytes, 'sqlite'));
+      const caja = await cifrar(bytes);
+      await tx('datos', 'readwrite', (s) => s.put(caja, 'sqlite'));
     } catch (e) { sucia = true; console.error('No se pudo guardar', e); }
   };
   const tocar = () => { sucia = true; if (!reloj) reloj = setTimeout(guardar, 1500); };
@@ -166,8 +212,10 @@
     try {
       idb = await abrirIdb();
       SQL = await initSqlJs({ locateFile: (f) => 'sqljs/' + f });
-      const antes = await tx('datos', 'readonly', (s) => s.get('sqlite'));
+      await abrirLlave();
+      const antes = await leerBase();
       db = antes ? new SQL.Database(antes) : new SQL.Database();
+      caducar(); await guardar();
       await new Promise((ok, mal) => {
         const t = idb.transaction('archivos'); const c = t.objectStore('archivos').openCursor();
         c.onsuccess = () => { const x = c.result; if (x) { tam.set(x.key, x.value.size); x.continue(); } };

@@ -32,6 +32,17 @@ const probar = async (nombre, motor, opciones, movil) => {
             console.log(nombre, 'segundos', seg);
             // El WebKit de Linux puede venir sin MP3: ahí solo se avisa.
             if (motor === chromium) mira(seg > 1, `${nombre}: suena`);
+            // Lo guardado en el navegador no puede enseñar la contraseña, y al recargar hay que seguir dentro.
+            const visto = await p.evaluate(async (clave) => {
+                const d = await new Promise((ok) => { const r = indexedDB.open('nazmo-app', 1); r.onsuccess = () => ok(r.result); });
+                const g = await new Promise((ok) => { const r = d.transaction('datos').objectStore('datos').get('sqlite'); r.onsuccess = () => ok(r.result); });
+                const texto = new TextDecoder('latin1').decode(g.datos ?? g) + JSON.stringify(localStorage) + JSON.stringify(sessionStorage);
+                return { cifrada: !!g.iv, clave: texto.includes(clave), sqlite: texto.includes('SQLite format') };
+            }, CLAVE);
+            mira(visto.cifrada && !visto.clave && !visto.sqlite, `${nombre}: contraseña cifrada ${JSON.stringify(visto)}`);
+            const sigue = p.waitForResponse((r) => r.url().includes('/navidrome/rest/') && r.ok(), { timeout: 30000 }).catch(() => null);
+            await p.reload(); mira(await sigue, `${nombre}: al reabrir sigue dentro`);
+            await p.waitForTimeout(4000); await foto(5);
         }
         mira(errores.length === 0, `${nombre}: sin errores ${errores.join(' | ')}`);
     } catch (e) { mira(false, `${nombre}: ${e}`); await foto('mal').catch(() => {}); }
