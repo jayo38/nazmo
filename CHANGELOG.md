@@ -1,3 +1,6 @@
+## Nazmo 72 (v2.13.4-nz.072)
+- Al entrar en Aurral avisa si la contraseña está mal o si hay que esperar, con cuenta atrás
+
 ## Nazmo 71 (v2.13.4-nz.071)
 - Inicio carga antes
 - Las solicitudes canceladas ya no salen como fallidas

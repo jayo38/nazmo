@@ -112,7 +112,6 @@ class NaviampCoreConnectionController(
     private var certificateSelectionGeneration = 0L
     /** Changes whenever the editor opens, closes or changes, so a slow save can tell it is stale. */
     private var editorGeneration = 0L
-    private val forkAurralGate = ForkAurralGate()
     /** Comprobación de Aurral en marcha: otra pulsación en «Conectar» sin cambios no lanza una segunda. */
     private var forkCheckingGeneration: Long? = null
     /** Reconnects of the current source running under an open editor that did not start them (#727). */
@@ -1006,7 +1005,7 @@ class NaviampCoreConnectionController(
             forkCheckingGeneration = generation
             forkShowChecking(true)
             val error = try {
-                companionVerificationError(companion, repeated = true)
+                companionVerificationError(companion)
             } finally {
                 if (forkCheckingGeneration == generation) {
                     forkCheckingGeneration = null
@@ -1047,16 +1046,13 @@ class NaviampCoreConnectionController(
             (editId == null || companion != original?.aurralCompanion)
     }
 
-    private suspend fun companionVerificationError(
-        companion: app.naviamp.domain.source.AurralCompanion,
-        repeated: Boolean = false,
-    ): String? {
+    private suspend fun companionVerificationError(companion: app.naviamp.domain.source.AurralCompanion): String? {
         val status = try {
-            forkAurralGate.check(companion, repeated) { sessionPort.verifyAurralCompanion(companion) }
+            sessionPort.verifyAurralCompanion(companion)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
-        } catch (wait: app.naviamp.domain.provider.ForkAurralWait) {
-            return wait.message
+        } catch (blocked: app.naviamp.domain.provider.ForkAurralLoginBlocked) {
+            return app.naviamp.domain.provider.ForkAurralLoginBlock(blocked.retryAtEpochMillis, blocked.exactWait).statusKey
         } catch (_: Exception) {
             app.naviamp.domain.provider.ProviderDiscoveryStatus.Unavailable
         }

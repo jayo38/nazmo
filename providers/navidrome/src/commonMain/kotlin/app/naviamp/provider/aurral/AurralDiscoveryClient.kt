@@ -1,5 +1,6 @@
 package app.naviamp.provider.aurral
 
+import app.naviamp.domain.provider.ForkAurralLoginBlocked
 import app.naviamp.domain.Artist
 import app.naviamp.domain.provider.*
 import app.naviamp.provider.navidrome.*
@@ -19,12 +20,11 @@ internal class AurralDiscoveryClient(
     private val nowMillis: () -> Long = ::navidromeCurrentTimeMillis,
     private val resolveLibraryArtist: suspend (identityKey: String, mbid: String) -> Artist? = { _, _ -> null },
     private val resolveLibraryAlbum: suspend (identityKey: String, mbid: String) -> app.naviamp.domain.Album? = { _, _ -> null },
+    private val loginGate: ForkAurralLoginGate = ForkAurralLoginGate.Shared,
 ) : ProviderDiscovery {
     private val mutex = Mutex()
     private val mutationMutex = Mutex()
     private var session: Session? = null
-    /** Con la clave rechazada no se insiste: cada intento gasta el cupo de Aurral (10 cada 15 min) y bloquea también a los demás. */
-    private var forkRejectedUntil = 0L
     private data class Session(val token: String, val expiresAt: Long, val permissions: JsonObject?)
     private class NativeContext(val session: Session) : AbstractCoroutineContextElement(Key) {
         companion object Key : CoroutineContext.Key<NativeContext>
@@ -754,7 +754,6 @@ internal class AurralDiscoveryClient(
             if (connection.password.isNullOrBlank()) return fallback(ProviderDiscoveryStatus.PasswordRequired)
             // Only session creation is serialized; independent metadata routes must not queue behind one another.
             val active = mutex.withLock {
-                if (nowMillis() < forkRejectedUntil) return fallback(ProviderDiscoveryStatus.SignInRequired)
                 if (session?.expiresAt?.let { it > nowMillis() + 30_000 } != true) signIn()
                 checkNotNull(session)
             }
@@ -784,14 +783,12 @@ internal class AurralDiscoveryClient(
             version != AppApiVersion -> ProviderDiscoveryStatus.Unsupported
             connection.password.isNullOrBlank() -> ProviderDiscoveryStatus.PasswordRequired
             else -> {
-                mutex.withLock { signIn() }
+                mutex.withLock { signIn(explicit = true) }
                 ProviderDiscoveryStatus.Ready
             }
         }
     } catch (error: Throwable) {
-        if (error is CancellationException) throw error
-        if (error is app.naviamp.provider.navidrome.NavidromeRateLimitException)
-            throw app.naviamp.domain.provider.ForkAurralWait((error.retryAtEpochMillis - nowMillis() + 999) / 1_000)
+        if (error is CancellationException || error is ForkAurralLoginBlocked) throw error
         when ((error as? NavidromeHttpException)?.statusCode) {
             // A rejected login is a credential problem whether it is reported as 400 or 401.
             400, 401 -> ProviderDiscoveryStatus.SignInRequired
@@ -801,15 +798,13 @@ internal class AurralDiscoveryClient(
         }
     }
 
-    private suspend fun signIn() {
+    private suspend fun signIn(explicit: Boolean = false) = loginGate.attempt(base,
+        "${connection.username}\n${connection.password}", explicit, nowMillis) {
         session = null
-        val response = try { http.postJson("$base/api/auth/login", buildJsonObject {
+        val response = http.postJson("$base/api/auth/login", buildJsonObject {
             put("username", connection.username)
             put("password", connection.password)
-        }.toString(), headers = headers).parseObject() } catch (rejected: NavidromeHttpException) {
-            if (rejected.statusCode == 400 || rejected.statusCode == 401) forkRejectedUntil = nowMillis() + 10 * 60_000L
-            throw rejected
-        }
+        }.toString(), headers = headers).parseObject()
         val token = response.text("token")?.takeIf { it.isNotBlank() } ?: error("Missing session token")
         val expiresAt = response["expiresAt"]?.jsonPrimitive?.longOrNull ?: error("Missing session expiry")
         session = Session(token, expiresAt, (response["user"] as? JsonObject)?.get("permissions") as? JsonObject)

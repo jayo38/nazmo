@@ -19,13 +19,9 @@ services:
     restart: unless-stopped
     networks: [nazmo]
     environment:
-      SERVER_NAME: 'Mi música'
-      SERVER_TYPE: 'navidrome'
       SERVER_URL: 'http://TU-SERVIDOR:4533' # <-- CAMBIA: tu Navidrome, como lo abres en el navegador
-      SERVER_LOCK: 'true'
       AURRAL_URL: '' # <-- opcional: la dirección de tu Aurral. Vacío = sin Aurral
       REVISAR_URL: 'http://revisor-api:9190' # sin revisor: ''
-      ANALYTICS_DISABLED: 'true'
     ports:
       - '9180:9180'
 

@@ -62,9 +62,10 @@ En Android, la primera vez tendrás que permitir "instalar apps de origen descon
 
 ## Nazmo Web
 
-La misma idea, en el navegador: en el ordenador se parece a la app de PC y en el móvil a la del móvil. Está hecha a partir de **[Feishin](https://github.com/jeffvli/feishin)**, de **jeffvli**. El código está en [`Html/nazmo-web`](Html/nazmo-web).
+La misma app, compilada para el navegador: en el ordenador sale como la de PC y en el móvil como la del móvil. En iPhone se puede **añadir a la pantalla de inicio** y usarla como una app (hace falta iOS 18.2 o más nuevo). El código está en [`apps/web`](apps/web).
 
 - **Recientes compartidos** con la app, a través de tu Navidrome.
+- **Continuar aquí**: si suena algo en otro aparato con la web, sigue en este con su cola.
 - **Cola**, letras, radio y cola inteligente. En el móvil se desliza una canción para añadirla a la cola.
 - **«No me gusta»**: esa canción no vuelve a sonar sola. Se guarda en Navidrome como 1 estrella.
 - **Descargas** en el propio navegador, para escuchar sin conexión.
@@ -80,13 +81,9 @@ services:
         image: ghcr.io/jayo38/nazmo-web:latest
         restart: unless-stopped
         environment:
-            SERVER_NAME: 'Mi música'
-            SERVER_TYPE: 'navidrome'
             SERVER_URL: 'http://TU-SERVIDOR:4533'
-            SERVER_LOCK: 'true'
             AURRAL_URL: ''
             REVISAR_URL: ''
-            ANALYTICS_DISABLED: 'true'
         ports:
             - '9180:9180'
 ```
@@ -191,6 +188,6 @@ La app avisa de que hay una actualización, en el móvil y en el PC, y el botón
 ## Licencia y créditos
 
 - Todo el mérito del reproductor es de **[goosepod/naviamp](https://github.com/goosepod/naviamp)**. Si te gusta, apoya el proyecto original.
-- Nazmo Web parte de **[jeffvli/feishin](https://github.com/jeffvli/feishin)**, también GPL-3.0. El mérito de esa base es de su autor y colaboradores.
+- La primera Nazmo Web partía de **[jeffvli/feishin](https://github.com/jeffvli/feishin)**, también GPL-3.0. La de ahora es la propia app; gracias a su autor por las ideas.
 - Nazmo mantiene la misma licencia, **GPL-3.0** (ver [LICENSE](LICENSE)). El revisor también. El código está aquí, público, como pide la licencia.
 - Nazmo no es una app oficial ni está respaldada por el autor original.

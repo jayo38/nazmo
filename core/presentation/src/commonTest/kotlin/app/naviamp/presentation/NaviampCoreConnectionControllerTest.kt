@@ -469,7 +469,6 @@ class NaviampCoreConnectionControllerTest {
         assertTrue(fixture.store.state.value.shell.connectionSettings.connection.isConnecting)
         gate.complete(Unit)
         saves.forEach { it.join() }
-        repeat(9) { fixture.controller.execute(NaviampCoreCommand.Connection.Connect) }
         val connection = fixture.store.state.value.shell.connectionSettings.connection
         assertEquals(1, fixture.port.verifiedCompanions.size)
         assertFalse(connection.isConnecting)
