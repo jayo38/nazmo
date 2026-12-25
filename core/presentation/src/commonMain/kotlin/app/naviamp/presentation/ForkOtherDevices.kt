@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import app.naviamp.app.NaviampLivePlaybackController
 import app.naviamp.domain.Track
 import app.naviamp.domain.TrackId
 import app.naviamp.domain.isInternetRadioTrack
@@ -13,68 +14,133 @@ import app.naviamp.domain.provider.ForkDevice
 import app.naviamp.domain.provider.ForkElsewhere
 import app.naviamp.domain.provider.ForkSavedQueue
 import app.naviamp.domain.provider.MediaProvider
-import app.naviamp.domain.provider.forkActive
-import app.naviamp.domain.provider.forkContinuation
 import app.naviamp.domain.provider.isDiscoveryPreview
-import app.naviamp.app.NaviampLivePlaybackController
-import app.naviamp.ui.ForkElsewhereUi
 import app.naviamp.ui.ForkUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.abs
 import kotlin.time.TimeSource
 
-/** Fork: mientras la app está a la vista, sigue lo que pasa con esta cuenta en otros aparatos. */
+/**
+ * Fork: una sola sesión por cuenta, como Spotify. Manda el último aparato en el que se dio al play: al empezar guarda
+ * su cola en Navidrome (queda apuntado quién fue). El que sonaba lo ve y se para; el que está parado enseña lo mismo en
+ * su reproductor, listo para seguir por donde va. Solo entre aparatos con nombre propio ([ForkDevice.tag]).
+ */
 class ForkOtherDevices internal constructor(
     private val stateStore: NaviampCoreStateStore,
     private val providerSource: NaviampCoreMediaProviderSource,
     private val home: NaviampCoreHomeController,
     private val playlists: NaviampCorePlaylistBrowseController,
     private val playback: NaviampLivePlaybackController,
-    private val scope: CoroutineScope,
+    private val player: NaviampCorePlaybackController,
     private val pauseHere: () -> Unit,
-    private val playFrom: (List<Track>, Int, Double) -> Unit,
 ) {
-    /**
-     * Deja la cola de aquí en el servidor cada vez que cambia, para poder seguirla en otro aparato.
-     * Va aparte de [follow]: también con la pantalla apagada.
-     */
-    suspend fun shareQueue() {
-        playback.state.distinctUntilChanged { a, b -> a.queue === b.queue && a.playbackState == b.playbackState }.map { live ->
-            val current = live.queue.current
-            if (live.playbackState != PlaybackState.Playing || current == null || !shareable(current)) null
-            else live.queue.tracks.map { it.id } to live.queue.currentIndex
-        }.filterNotNull().distinctUntilChanged().collectLatest { (ids, index) ->
-            delay(ShareDelayMillis)
-            val provider = providerSource.current() ?: return@collectLatest
-            if (stateStore.state.value.shell.connectionSettings.connection.offline) return@collectLatest
-            val tracks = playback.state.value.queue.tracks.takeIf { it.size == ids.size } ?: return@collectLatest
-            // Un trozo alrededor de la que suena: basta para seguir y la petición no se hace enorme.
-            val near = tracks.subList((index - 20).coerceAtLeast(0), (index + 130).coerceAtMost(tracks.size)).filter(::shareable)
-            quietly { provider.forkSaveQueue(near.map { it.id }, ids[index]) }
-        }
-    }
+    /** Este aparato es el que manda: el servidor ya sabe que aquí se dio al play el último. */
+    private var claimed = false
+    private var othersPlaying = false
+
+    private fun online(): MediaProvider? = providerSource.current()
+        ?.takeUnless { stateStore.state.value.shell.connectionSettings.connection.offline }
 
     private fun shareable(track: Track) = !track.isInternetRadioTrack() && !track.id.isDiscoveryPreview()
 
-    suspend fun follow(): Unit = coroutineScope {
-        val playing = MutableStateFlow(playback.state.value.playbackState == PlaybackState.Playing)
+    private fun soundingHere() = playback.state.value.playbackState.let { it == PlaybackState.Playing || it == PlaybackState.Loading }
+
+    // ---- El que suena ----
+
+    /** Va aparte de [follow]: también con la pantalla apagada. */
+    suspend fun lead(): Unit = coroutineScope {
+        if (ForkDevice.tag.isBlank()) return@coroutineScope
         launch {
-            playback.state.map { it.playbackState == PlaybackState.Playing }.distinctUntilChanged()
-                .collect { ForkUi.playingHere = it; playing.value = it }
+            playback.state.map { it.playbackState == PlaybackState.Playing || it.playbackState == PlaybackState.Loading }
+                .distinctUntilChanged().collectLatest { sounding ->
+                    if (sounding) { ForkUi.elsewhere = null; shown = null; live = null; leadWhileSounding() }
+                    else if (claimed) {
+                        // Se ha parado a mano: se apunta por dónde iba, para seguir en otro aunque este se cierre.
+                        claimed = false
+                        quietly { save() }
+                    }
+                }
         }
-        // Aparte: con datos lentos, listas e historial no pueden retrasar la tarjeta.
+        launch {
+            playback.state.map { live -> live.queue.tracks.map { it.id } to live.queue.currentIndex }.distinctUntilChanged()
+                .collectLatest {
+                    delay(ShareDelayMillis)
+                    if (claimed && !othersPlaying) quietly { save() }
+                }
+        }
+    }
+
+    private suspend fun leadWhileSounding() {
+        claimed = false
+        othersPlaying = false
+        // Primero se apunta que manda este. Hasta que conste no se cede: el servidor aún nombraría al anterior.
+        while (true) {
+            var saved = false
+            quietly { saved = withTimeoutOrNull(AnswerMillis) { save() } == true }
+            if (saved) break
+            delay(LeadPollMillis)
+        }
+        claimed = true
+        var lastSave = TimeSource.Monotonic.markNow()
+        var checks = 0
+        while (true) {
+            delay(LeadPollMillis)
+            quietly {
+                val provider = online() ?: return@quietly
+                val others = withTimeoutOrNull(AnswerMillis) { provider.forkPlayingElsewhere() } ?: return@quietly
+                othersPlaying = others.any { !it.paused && it.kind != null }
+                if (!othersPlaying) {
+                    checks = 0
+                    if (lastSave.elapsedNow().inWholeMilliseconds > PositionSaveMillis) {
+                        lastSave = TimeSource.Monotonic.markNow()
+                        save()
+                    }
+                    return@quietly
+                }
+                // Puede ser uno cerrado de golpe, que sigue «sonando» en Navidrome: con el tiempo se pregunta menos.
+                checks++
+                if (checks > 5 && checks % 3 != 0) return@quietly
+                val owner = withTimeoutOrNull(AnswerMillis) { provider.forkSavedQueue() } ?: return@quietly
+                if (owner.isOwn || ForkDevice.kindOf(owner.savedBy) == null) return@quietly
+                claimed = false // lo ha cogido otro: no se guarda nada, o se le quitaría
+                pauseHere()
+            }
+        }
+    }
+
+    /** Un trozo alrededor de la que suena: basta para seguir y la petición no se hace enorme. */
+    private suspend fun save(): Boolean {
+        val provider = online() ?: return false
+        val live = playback.state.value
+        val current = live.queue.current ?: return false
+        if (!shareable(current)) return false
+        val index = live.queue.currentIndex
+        val near = live.queue.tracks.subList((index - 20).coerceAtLeast(0), (index + 130).coerceAtMost(live.queue.tracks.size))
+        provider.forkSaveQueue(near.filter(::shareable).map { it.id }, current.id, playback.progress.value.positionSeconds ?: 0.0)
+        return true
+    }
+
+    // ---- El que está parado ----
+
+    private var shown: Mirror? = null
+    private var saved: ForkSavedQueue? = null
+    private var savedFor: Any? = null
+    private var savedTries = 0
+    private var lookedAt: TimeSource.Monotonic.ValueTimeMark? = null
+
+    private data class Mirror(val by: String, val ids: List<TrackId>, val index: Int, val restores: Int)
+
+    suspend fun follow(): Unit = coroutineScope {
+        // Aparte: con datos lentos, listas e historial no pueden retrasar el reproductor.
         launch {
             while (isActive) {
                 if (online() != null) {
@@ -84,25 +150,35 @@ class ForkOtherDevices internal constructor(
                 delay(HistoryMillis)
             }
         }
+        if (ForkDevice.tag.isBlank()) return@coroutineScope
+        savedFor = null // al volver a la app se mira todo otra vez
+        launch {
+            // El segundo avanza aquí solo; así el play sale siempre por donde va el otro, sin preguntar nada.
+            while (isActive) {
+                delay(1_000)
+                tick()
+            }
+        }
         while (isActive) {
-            val provider = online()
             var answered = true
+            val provider = online()
             if (provider == null) ForkUi.elsewhere = null
-            else quietly { answered = look(provider) }
-            // Si aquí suena algo la tarjeta no se ve: se pregunta menos, y en cuanto se para se mira enseguida.
-            val here = playing.value
-            withTimeoutOrNull(if (!answered) RetryMillis else if (here) PlayingPollMillis else PollMillis) {
-                playing.first { it != here }
+            else if (!soundingHere()) quietly { answered = look(provider) }
+            val sounding = soundingHere()
+            withTimeoutOrNull(if (answered) PollMillis else RetryMillis) {
+                playback.state.first { (it.playbackState == PlaybackState.Playing || it.playbackState == PlaybackState.Loading) != sounding }
             }
         }
     }
 
-    private fun online(): MediaProvider? = providerSource.current()
-        ?.takeUnless { stateStore.state.value.shell.connectionSettings.connection.offline }
+    private var live: Pair<ForkElsewhere, TimeSource.Monotonic.ValueTimeMark>? = null
 
-    private var queue: ForkSavedQueue? = null
-    private var queueFor: List<Pair<String, TrackId>>? = null
-    private var queueTries = 0
+    private fun tick() {
+        val (other, seenAt) = live ?: return
+        if (soundingHere() || other.paused || shown == null) return
+        val length = other.track.durationSeconds?.toDouble() ?: return
+        player.forkMirrorPosition((other.positionSeconds + seenAt.elapsedNow().inWholeMilliseconds / 1_000.0).coerceAtMost(length - 1))
+    }
 
     /** Devuelve si el servidor contestó. Al volver a la app, el iPhone puede dejar la primera petición colgada. */
     private suspend fun look(provider: MediaProvider): Boolean {
@@ -110,94 +186,53 @@ class ForkOtherDevices internal constructor(
         val found = withTimeoutOrNull(AnswerMillis) { provider.forkPlayingElsewhere() } ?: return false
         // El segundo que dice el servidor es de mitad de camino, no de cuando llega la respuesta.
         val seenAt = asked + asked.elapsedNow() / 2
-        val cover = { id: String? -> id?.let(provider::coverArtUrl) }
-        // La cola pesa: solo se pide al cambiar algo, y se insiste un poco si el otro aún no la ha guardado.
-        val key = found.map { it.player to it.track.id }
-        val changed = key != queueFor
-        if (changed) { queueFor = key; queueTries = 0 }
-        // Con varios no se enseña nada hasta saber cuál es el bueno: un aparato cerrado sigue «sonando» un rato.
-        if (!changed || found.size < 2) show(forkActive(found, queue), queue, seenAt, cover)
-        val other = forkActive(found, queue)
-        if (other != null && (changed && found.size > 1 || queue?.indexFor(other) == null && queueTries < QueueTries)) {
-            queueTries++
-            quietly { withTimeoutOrNull(AnswerMillis) { provider.forkSavedQueue() }?.let { queue = it } }
-            show(forkActive(found, queue), queue, seenAt, cover)
+        // La cola pesa: solo se pide al cambiar algo, y se insiste un poco por si el otro aún la está guardando.
+        val key = found.map { Triple(it.player, it.track.id, it.paused) }
+        if (key != savedFor) { savedFor = key; savedTries = 0 }
+        val known = saved
+        val unclear = known == null || found.any { !it.paused && it.kind != null && !known.isFrom(it) } ||
+            found.any { known.isFrom(it) && known.indexFor(it) == null }
+        if (savedTries == 0 || unclear && savedTries < SavedTries) {
+            savedTries++
+            saved = withTimeoutOrNull(AnswerMillis) { provider.forkSavedQueue() } ?: return false
         }
+        lookedAt = TimeSource.Monotonic.markNow()
+        val queue = saved
+        // Mientras se preguntaba se pudo dar al play aquí. La radio por internet y las muestras no se tocan.
+        if (soundingHere() || playback.state.value.currentStation != null) return true
+        if (queue == null || queue.isOwn || ForkDevice.kindOf(queue.savedBy) == null) {
+            live = null
+            ForkUi.elsewhere = null
+            return true
+        }
+        val other = found.find(queue::isFrom)
+        val index = other?.let(queue::indexFor) ?: queue.tracks.indexOfFirst { it.id.value == queue.currentId }.coerceAtLeast(0)
+        val seconds = if (other != null && queue.indexFor(other) != null) other.positionSeconds else queue.positionSeconds
+        live = other?.let { it to seenAt }
+        val mirror = Mirror(queue.savedBy, queue.tracks.map { it.id }, index, player.forkRestores)
+        if (mirror != shown) {
+            player.forkMirror(queue.tracks, index, seconds)
+            shown = mirror
+        } else if (other != null) player.forkMirrorPosition(seconds)
+        ForkUi.elsewhere = other?.takeUnless { it.paused }?.let(::whereText)
         return true
     }
 
-    private var taking = false
-    /** Cuándo se siguió aquí la música de otro: mientras aquel se para, este no se para por él. */
-    private var takenAt: TimeSource.Monotonic.ValueTimeMark? = null
-
-    private fun show(other: ForkElsewhere?, queue: ForkSavedQueue?, seenAt: TimeSource.Monotonic.ValueTimeMark, cover: (String?) -> String?) {
-        if (taking) return
-        ForkUi.continueElsewhere = { if (other != null && !taking) scope.launch { take(other, queue, seenAt) } }
-        ForkUi.elsewhere = other?.let {
-            ForkElsewhereUi(it.track.title, it.track.artistName, cover(it.track.coverArtId), whereText(it), it.paused)
-        }
+    /** Antes del play: si hace rato que no se mira (se acaba de abrir la app), primero se mira qué suena de verdad. */
+    suspend fun beforePlay() {
+        if (ForkDevice.tag.isBlank() || soundingHere()) return
+        if ((lookedAt?.elapsedNow()?.inWholeMilliseconds ?: Long.MAX_VALUE) < FreshMillis) return
+        val provider = online() ?: return
+        quietly { withTimeoutOrNull(BeforePlayMillis) { look(provider) } }
     }
 
-    /** Sigue aquí lo del otro aparato. Se pregunta en el momento: la tarjeta puede llevar un rato sin renovarse. */
-    private suspend fun take(shown: ForkElsewhere, known: ForkSavedQueue?, shownAt: TimeSource.Monotonic.ValueTimeMark) {
-        taking = true
-        try {
-            var other = shown
-            var saved = known
-            var seenAt = shownAt
-            var fresh = shownAt.elapsedNow().inWholeMilliseconds < FreshMillis
-            val provider = online()
-            if (!fresh) ForkUi.elsewhere = ForkUi.elsewhere?.copy(connecting = true)
-            if (!fresh && provider != null) quietly {
-                val asked = TimeSource.Monotonic.markNow()
-                withTimeoutOrNull(TakeAnswerMillis) { provider.forkPlayingElsewhere() }?.find { it.player == shown.player }?.let {
-                    other = it; seenAt = asked + asked.elapsedNow() / 2; fresh = true
-                }
-            }
-            if (saved?.indexFor(other) == null && provider != null) {
-                ForkUi.elsewhere = ForkUi.elsewhere?.copy(connecting = true)
-                quietly { withTimeoutOrNull(TakeAnswerMillis) { provider.forkSavedQueue() }?.let { saved = it } }
-            }
-            takenAt = TimeSource.Monotonic.markNow()
-            val next = forkContinuation(other, saved, seenAt.elapsedNow().inWholeMilliseconds / 1_000.0, fresh)
-            playFrom(next.tracks, next.index, next.seconds)
-        } finally {
-            taking = false
-            ForkUi.elsewhere = null
-        }
-    }
+    fun needsLookBeforePlay(): Boolean = ForkDevice.tag.isNotBlank() && !soundingHere() && online() != null &&
+        (lookedAt?.elapsedNow()?.inWholeMilliseconds ?: Long.MAX_VALUE) >= FreshMillis
 
-    /**
-     * Si otro aparato ha seguido lo que suena aquí, este se para solo. Se nota en que los dos llevan la misma canción
-     * por el mismo sitio y en que la última cola guardada es la del otro. También con la pantalla apagada.
-     */
-    suspend fun yieldToOthers() {
-        if (ForkDevice.tag.isBlank()) return
-        playback.state.map { it.playbackState == PlaybackState.Playing }.distinctUntilChanged().collectLatest { playing ->
-            while (playing) {
-                delay(YieldMillis)
-                quietly {
-                    if ((takenAt?.elapsedNow()?.inWholeMilliseconds ?: Long.MAX_VALUE) < TakenMillis) return@quietly
-                    val provider = online() ?: return@quietly
-                    val mine = playback.state.value
-                    val track = mine.queue.current ?: return@quietly
-                    val found = withTimeoutOrNull(AnswerMillis) { provider.forkPlayingElsewhere() } ?: return@quietly
-                    val here = playback.state.value.progress.positionSeconds ?: return@quietly
-                    val followers = found.filter {
-                        !it.paused && it.kind != null && it.track.id == track.id && abs(it.positionSeconds - here) < SamePlaceSeconds
-                    }
-                    if (followers.isEmpty()) return@quietly
-                    val saved = withTimeoutOrNull(AnswerMillis) { provider.forkSavedQueue() } ?: return@quietly
-                    if (followers.any(saved::isFrom) && playback.state.value.queue.current?.id == track.id) pauseHere()
-                }
-            }
-        }
-    }
-
-    private fun whereText(other: ForkElsewhere): String = when (val kind = other.kind) {
-        null -> if (other.isNazmo) "la app de Nazmo" else "otro aparato"
-        "Navegador" -> if (ForkDevice.tag.startsWith(kind)) "otro navegador" else "el ordenador"
-        else -> if (ForkDevice.tag.startsWith(kind)) "otro $kind" else "el $kind"
+    private fun whereText(other: ForkElsewhere): String {
+        val kind = other.kind ?: return "Sonando en otro aparato"
+        val same = ForkDevice.tag.startsWith(kind)
+        return "Sonando en " + if (kind == "Navegador") (if (same) "otro navegador" else "el ordenador") else if (same) "otro $kind" else "el $kind"
     }
 
     private suspend fun quietly(work: suspend () -> Unit) {
@@ -205,18 +240,16 @@ class ForkOtherDevices internal constructor(
     }
 
     private companion object {
-        const val PollMillis = 6_000L
-        const val PlayingPollMillis = 20_000L
-        const val RetryMillis = 2_000L
+        const val LeadPollMillis = 2_000L
+        const val PositionSaveMillis = 30_000L
+        const val ShareDelayMillis = 1_500L
+        const val PollMillis = 3_000L
+        const val RetryMillis = 1_500L
         const val AnswerMillis = 8_000L
         const val HistoryMillis = 30_000L
-        const val QueueTries = 4
-        const val FreshMillis = 2_500L
-        const val TakeAnswerMillis = 4_000L
-        const val YieldMillis = 5_000L
-        const val TakenMillis = 12_000L
-        const val SamePlaceSeconds = 8.0
-        const val ShareDelayMillis = 1_500L
+        const val SavedTries = 4
+        const val FreshMillis = 6_000L
+        const val BeforePlayMillis = 3_000L
     }
 }
 

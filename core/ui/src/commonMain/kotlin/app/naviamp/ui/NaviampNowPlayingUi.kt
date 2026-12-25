@@ -1412,6 +1412,7 @@ private fun NowPlayingDetails(
                     .padding(horizontal = if (useLargeSizing) 14.dp else 11.dp, vertical = 5.dp),
             )
         }
+        if (showProgress && !forkSpot) ForkElsewhereNote(colors)
         if (showProgress && !forkSpot) NowPlayingProgressRow(
             nowPlaying = nowPlaying,
             playbackProgress = playbackProgress,
@@ -1526,6 +1527,7 @@ private fun NowPlayingDetails(
                     }
                 }
         }
+        if (showProgress && forkSpot) ForkElsewhereNote(colors)
         if (showProgress && forkSpot) NowPlayingProgressRow(
             nowPlaying = nowPlaying,
             playbackProgress = playbackProgress,

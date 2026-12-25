@@ -117,7 +117,6 @@ fun SharedHome(
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ForkElsewhereCard(colors)
         if (slots.isEmpty()) {
             PlaceholderTile(stringResource(Res.string.home_empty), colors)
         }

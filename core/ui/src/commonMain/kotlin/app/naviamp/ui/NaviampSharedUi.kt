@@ -1751,6 +1751,7 @@ fun NaviampMiniNowPlaying(
                     fontSize = (14f / forkFontScale).sp,
                     lineHeight = (17f / forkFontScale).sp,
                 )
+                ForkElsewhereNote(colors, size = (13f / forkFontScale).sp)
             }
         }
         NaviampPlaybackDirection { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {

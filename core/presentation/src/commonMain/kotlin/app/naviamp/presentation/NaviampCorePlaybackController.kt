@@ -516,7 +516,39 @@ class NaviampCorePlaybackController(
         presenter.publish(display)
     }
 
+    internal var forkOthers: ForkOtherDevices? = null
+    /** Fork: cuántas veces se ha recuperado lo guardado aquí, que pisa lo que se enseñara de otro aparato. */
+    internal var forkRestores = 0
+        private set
+    private var forkPlayJob: Job? = null
+
+    /** Fork: enseña lo que tiene otro aparato de la cuenta, parado y listo para seguir aquí con el play. */
+    internal fun forkMirror(tracks: List<app.naviamp.domain.Track>, index: Int, seconds: Double) {
+        val mirrored = PlaybackQueue(tracks, index)
+        // Lo que hubiera aquí en pausa se suelta: Navidrome no debe dar este aparato por usado.
+        if (playback.state.value.playbackState == PlaybackState.Paused) effects.stop()
+        forkQueueReplaced()
+        queue.restoreQueue(mirrored)
+        playback.replace(
+            playback.state.value.copy(
+                currentTrack = mirrored.current,
+                currentStation = null,
+                queue = mirrored,
+                progress = PlaybackProgress(seconds, mirrored.current?.durationSeconds?.toDouble()),
+                playbackState = PlaybackState.Idle,
+            ),
+        )
+        effects.restoreQueue(mirrored, seconds)
+        loadCurrentTrackSidecars()
+        presenter.publish(display)
+    }
+
+    internal fun forkMirrorPosition(seconds: Double) {
+        if (playback.state.value.playbackState == PlaybackState.Idle) effects.seek(seconds)
+    }
+
     suspend fun restoreSession(sourceId: String, allowAutoPlay: Boolean = true): Boolean {
+        forkRestores += 1
         val restored = sessions.restorePlan(sourceId)
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         when (restored) {
@@ -1026,6 +1058,18 @@ class NaviampCorePlaybackController(
         if (request.action in setOf(NowPlayingPlaybackAction.Stop, NowPlayingPlaybackAction.Pause,
                 NowPlayingPlaybackAction.TogglePlayPause, NowPlayingPlaybackAction.Previous)) {
             forkNextJob?.cancel()
+        }
+        // Fork: recién abierta, antes del play se mira si otro aparato va por otra canción.
+        if (request.action in setOf(NowPlayingPlaybackAction.TogglePlayPause, NowPlayingPlaybackAction.Resume, NowPlayingPlaybackAction.PlayCurrent)) {
+            if (forkPlayJob?.isActive == true) return
+            val others = forkOthers
+            if (others?.needsLookBeforePlay() == true) {
+                forkPlayJob = scope.launch {
+                    others.beforePlay()
+                    if (!commands.play()) publishStatus(NaviampStatusMessage.NoTracksAvailable)
+                }
+                return
+            }
         }
         when (request.action) {
             NowPlayingPlaybackAction.Stop -> commands.stop()
