@@ -1,5 +1,6 @@
 package app.naviamp.presentation
 
+import app.naviamp.domain.provider.ForkAurralBlock
 import app.naviamp.domain.provider.ForkAurralWait
 import app.naviamp.domain.provider.ProviderDiscoveryStatus
 import app.naviamp.domain.source.AurralCompanion
@@ -29,6 +30,7 @@ internal class ForkAurralGate(private val timeSource: TimeSource = TimeSource.Mo
         } catch (wait: ForkAurralWait) {
             waitingUrl = companion.baseUrl
             waitUntil = timeSource.markNow() + wait.seconds.coerceAtLeast(1).seconds
+            ForkAurralBlock.start(companion.baseUrl, wait.seconds)
             throw wait
         }
         val refused = status == ProviderDiscoveryStatus.SignInRequired

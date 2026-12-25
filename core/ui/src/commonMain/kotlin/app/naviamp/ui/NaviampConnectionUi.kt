@@ -226,8 +226,17 @@ fun NaviampConnectionForm(
                 onClick = cancel,
             )
         }
-        if (connectionStatusIsError && !connectionStatus.isNullOrBlank()) {
-            ConnectionErrorCard(localizedConnectionStatus(connectionStatus), connectionErrorOccurrence)
+        val forkWait = if (companionMode) 0L else forkAurralSecondsLeft(form.aurralCompanion)
+        if (forkWait > 0) {
+            ConnectionErrorCard(app.naviamp.domain.provider.forkAurralWaitText(forkWait), connectionErrorOccurrence, "Demasiados intentos en Aurral")
+        } else if (connectionStatusIsError && !connectionStatus.isNullOrBlank()) {
+            when {
+                connectionStatus.startsWith("Podrás volver a probar") ->
+                    ConnectionErrorCard(app.naviamp.domain.provider.forkAurralWaitText(0), connectionErrorOccurrence, "Aurral")
+                localizedConnectionStatus(connectionStatus) == stringResource(Res.string.connection_aurral_companion_sign_in_failed) ->
+                    ConnectionErrorCard(localizedConnectionStatus(connectionStatus), connectionErrorOccurrence, "Aurral")
+                else -> ConnectionErrorCard(localizedConnectionStatus(connectionStatus), connectionErrorOccurrence)
+            }
         }
         // Nazmo Web: el servidor ya se sabe; solo se piden usuario y contraseña.
         val fixedServer = app.naviamp.domain.settings.ForkWebDefaults.fixedServer
@@ -582,9 +591,9 @@ fun NaviampConnectionForm(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PrimaryButton(
-                label = if (isConnecting) stringResource(Res.string.common_connecting) else if (saveWithoutReconnect) stringResource(Res.string.common_save) else if (isReconnect) stringResource(Res.string.connection_save_and_connect) else stringResource(Res.string.common_connect),
+                label = if (forkWait > 0) "Espera ${forkCountdown(forkWait)}" else if (isConnecting) stringResource(Res.string.common_connecting) else if (saveWithoutReconnect) stringResource(Res.string.common_save) else if (isReconnect) stringResource(Res.string.connection_save_and_connect) else stringResource(Res.string.common_connect),
                 colors = colors,
-                enabled = !isConnecting,
+                enabled = !isConnecting && forkWait <= 0,
                 // PrimaryButton fills its width; weighting it leaves Cancel its own room in this row.
                 modifier = Modifier
                     .weight(1f)
@@ -710,7 +719,7 @@ private fun ProviderSelectionTile(
 }
 
 @Composable
-private fun ConnectionErrorCard(message: String, occurrence: Long = 0L) {
+private fun ConnectionErrorCard(message: String, occurrence: Long = 0L, title: String? = null) {
     // The form is usually scrolled down to its Save button when an error arrives: bring the
     // error into view and announce it, on every failure.
     val bringIntoView = remember { BringIntoViewRequester() }
@@ -731,7 +740,7 @@ private fun ConnectionErrorCard(message: String, occurrence: Long = 0L) {
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(
-            text = stringResource(Res.string.connection_connection_error),
+            text = title ?: stringResource(Res.string.connection_connection_error),
             color = MaterialTheme.colorScheme.onErrorContainer,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
