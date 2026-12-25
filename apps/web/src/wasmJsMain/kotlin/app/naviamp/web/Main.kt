@@ -20,7 +20,6 @@ import app.naviamp.domain.home.HomeDate
 import app.naviamp.domain.network.NetworkMetering
 import app.naviamp.domain.settings.ForkWebDefaults
 import app.naviamp.presentation.NaviampCoreApp
-import app.naviamp.presentation.UnavailableNaviampCoreSettingsSyncPort
 import app.naviamp.presentation.toCoreActionAvailability
 import app.naviamp.presentation.toShellCapabilitiesUi
 import app.naviamp.storage.PassthroughStorageCredentialProtector
@@ -68,7 +67,7 @@ private fun start() {
                 database = initializeNaviampStorageDatabase(WebSqlDriver()),
                 credentialProtector = PassthroughStorageCredentialProtector,
                 settingsValueStore = WebSettingsStore,
-                settingsSyncPort = UnavailableNaviampCoreSettingsSyncPort,
+                settingsSyncPort = WebSettingsDocuments,
                 certificateFiles = null,
                 databaseLabel = "Navegador",
                 audioCacheDirectory = webAudioDirectory("/cache"),
@@ -80,7 +79,7 @@ private fun start() {
                 externalUri = ::openLink,
                 homeDate = { HomeDate(currentYear(), currentDayOfYear(), currentHour()) },
                 shellCapabilities = capabilities.toShellCapabilitiesUi(engine, sonicSimilarityAvailable = false),
-                actionAvailability = capabilities.toCoreActionAvailability(),
+                actionAvailability = capabilities.toCoreActionAvailability().copy(importFile = true),
                 providerDeviceIdPrefix = "nazmo-web",
                 providerDeviceName = "Nazmo Web",
                 settingsSyncDeviceId = "web",

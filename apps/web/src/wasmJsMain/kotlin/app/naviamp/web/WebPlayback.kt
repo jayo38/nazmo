@@ -4,6 +4,8 @@ package app.naviamp.web
 
 import app.naviamp.domain.bass.BassAudioBackend
 import app.naviamp.domain.bass.BassStreamHandle
+import app.naviamp.domain.playback.EqualizerPlaybackEngine
+import app.naviamp.domain.playback.EqualizerSettings
 import app.naviamp.domain.playback.ForkDirectUrlPlaybackEngine
 import app.naviamp.domain.playback.OutputFadePlaybackEngine
 import app.naviamp.domain.playback.PlaybackFailureReason
@@ -23,7 +25,8 @@ import app.naviamp.ui.NaviampExternalPlaybackLabels
 import kotlinx.coroutines.CoroutineScope
 
 /** El reproductor del navegador. Cola, radios y cola inteligente siguen siendo de la app. */
-internal class WebPlaybackEngine : OutputFadePlaybackEngine, ForkDirectUrlPlaybackEngine, PreviewPlaybackEngine {
+internal class WebPlaybackEngine : OutputFadePlaybackEngine, ForkDirectUrlPlaybackEngine, PreviewPlaybackEngine,
+    EqualizerPlaybackEngine {
     override val name = "Navegador"
     override val supportsPause = true
     override val supportsSeek = true
@@ -32,6 +35,7 @@ internal class WebPlaybackEngine : OutputFadePlaybackEngine, ForkDirectUrlPlayba
     override val supportsReplayGain = false
     override val supportsSoftwareVolume = true
     override val prefersOriginalStream = false
+    override val supportsEqualizer = !isApplePhone()
     private var volume = 1.0
     private var fade = 1.0
 
@@ -69,6 +73,9 @@ internal class WebPlaybackEngine : OutputFadePlaybackEngine, ForkDirectUrlPlayba
     override fun resume() = nazmoAudio.seguir()
     override fun seek(positionSeconds: Double) = nazmoAudio.saltar(positionSeconds)
     override fun stop() = nazmoAudio.parar()
+    override fun setEqualizer(settings: EqualizerSettings) {
+        if (supportsEqualizer) nazmoAudio.ecualizar(settings.enabled, settings.normalized().bandsDb.joinToString(","))
+    }
     override fun setVolume(percent: Int) { volume = percent / 100.0; applyVolume() }
     override fun setOutputFadeFactor(factor: Float) { fade = factor.toDouble(); applyVolume() }
     private fun applyVolume() = nazmoAudio.volumen(volume * fade)
@@ -122,7 +129,18 @@ internal class WebPlaybackSurface : NaviampExternalPlaybackSurface<String> {
     override fun attach(
         command: (NaviampExternalPlaybackSurfaceCommand) -> Boolean,
         audioEvent: (NaviampExternalPlaybackAudioEvent) -> Unit,
-    ) { this.command = command }
+    ) {
+        this.command = command
+        nazmoTeclas { key ->
+            this.command(
+                when (key) {
+                    "siguiente" -> NaviampExternalPlaybackSurfaceCommand.Next
+                    "anterior" -> NaviampExternalPlaybackSurfaceCommand.Previous
+                    else -> NaviampExternalPlaybackSurfaceCommand.Toggle
+                },
+            )
+        }
+    }
 
     override fun decodeArtwork(bytes: ByteArray): String? =
         if (bytes.isEmpty()) null else nazmoMedia.imagen(bytes.toJsBytes())

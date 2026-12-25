@@ -60,10 +60,13 @@
   const silencio = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
   const crearSonido = () => {
     const audio = new Audio(); audio.preload = 'auto';
+    // Ecualizador: se monta solo si se enciende, porque después el sonido ya no puede volver a salir directo.
+    let ctx = null, bandas = [], previo = null;
+    const despertar = () => { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); };
     let turno = 0, oyente = null, urlLocal = null, estrenado = false;
     const avisa = (estado, detalle) => { if (oyente) oyente(estado, detalle || ''); };
     const estrenar = () => { if (!estrenado) { estrenado = true; if (!audio.src) { audio.src = silencio; audio.play().catch(() => {}); } } };
-    for (const e of ['pointerup', 'touchend', 'keydown']) addEventListener(e, estrenar, { capture: true });
+    for (const e of ['pointerup', 'touchend', 'keydown']) addEventListener(e, () => { estrenar(); despertar(); }, { capture: true });
     audio.addEventListener('playing', () => avisa('suena'));
     audio.addEventListener('waiting', () => avisa('carga'));
     audio.addEventListener('pause', () => { if (!audio.ended) avisa('pausa'); });
@@ -85,12 +88,27 @@
         if (final.startsWith('blob:')) urlLocal = final;
         estrenado = true; oyente = cb; audio.src = final;
         if (desde > 0) audio.addEventListener('loadedmetadata', () => { if (mio === turno) audio.currentTime = desde; }, { once: true });
+        despertar();
         try { await audio.play(); } catch (e) { if (mio === turno && e.name === 'NotAllowedError') cb('pausa', ''); }
       },
       pausar() { audio.pause(); },
-      seguir() { audio.play().catch(() => avisa('pausa')); },
+      seguir() { despertar(); audio.play().catch(() => avisa('pausa')); },
       parar() { turno++; oyente = null; audio.pause(); soltar(); if (audio.src) { audio.removeAttribute('src'); audio.load(); } },
       saltar(s) { audio.currentTime = s; },
+      ecualizar(activo, texto) {
+        const db = activo ? texto.split(',').map(Number) : [];
+        if (!ctx) {
+          if (!db.some((v) => v)) return;
+          ctx = new AudioContext({ latencyHint: 'playback' }); previo = ctx.createGain();
+          let ultimo = ctx.createMediaElementSource(audio); ultimo.connect(previo); ultimo = previo;
+          bandas = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].map((hz) => {
+            const f = ctx.createBiquadFilter(); f.type = 'peaking'; f.frequency.value = hz; f.Q.value = 1.4; ultimo.connect(f); ultimo = f; return f;
+          });
+          ultimo.connect(ctx.destination); despertar();
+        }
+        bandas.forEach((f, i) => { f.gain.value = db[i] || 0; });
+        previo.gain.value = 10 ** (-Math.max(0, ...db) / 20); // sitio para lo que se sube, sin saturar
+      },
       volumen(v) { audio.volume = Math.max(0, Math.min(1, v)); },
       posicion: () => audio.currentTime || 0,
       duracion: () => (Number.isFinite(audio.duration) ? audio.duration : -1),
@@ -112,6 +130,28 @@
     },
     imagen: (bytes) => URL.createObjectURL(new Blob([bytes])),
     soltar(u) { URL.revokeObjectURL(u); },
+  };
+
+  // ---- Teclado del ordenador (si no se está escribiendo) ----
+  const nazmoTeclas = (cb) => addEventListener('keydown', (e) => {
+    if (/^(INPUT|TEXTAREA)$/.test((e.composedPath()[0] || {}).tagName) || e.altKey) return;
+    const t = e.code === 'Space' && !e.ctrlKey ? 'pausa' : (e.ctrlKey || e.metaKey) && e.code === 'ArrowRight' ? 'siguiente'
+      : (e.ctrlKey || e.metaKey) && e.code === 'ArrowLeft' ? 'anterior' : null;
+    if (t && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); cb(t); }
+  }, { capture: true });
+
+  // ---- Copia de ajustes: un archivo que se baja o se elige ----
+  const nazmoCopia = {
+    bajar(nombre, texto) {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], { type: 'application/json' })); a.download = nombre;
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    },
+    elegir: () => new Promise((ok) => {
+      const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.hidden = true;
+      const fin = (v) => { i.remove(); ok(v); };
+      i.onchange = async () => fin(i.files[0] ? await i.files[0].text() : null); i.addEventListener('cancel', () => fin(null));
+      document.body.append(i); i.click();
+    }),
   };
 
   // ---- Pantalla encendida ----
@@ -136,7 +176,7 @@
       navigator.storage?.persist?.();
     } catch (e) { aviso('No se pueden guardar datos en este navegador. Prueba fuera del modo privado.'); throw e; }
   };
-  Object.assign(globalThis, { nazmoDb, nazmoArchivos, nazmoAudio, nazmoMuestra, nazmoMedia, nazmoPantalla, nazmoListo: listo });
+  Object.assign(globalThis, { nazmoDb, nazmoArchivos, nazmoAudio, nazmoMuestra, nazmoMedia, nazmoPantalla, nazmoTeclas, nazmoCopia, nazmoListo: listo });
   if (typeof WebAssembly !== 'object') aviso('Este navegador es demasiado antiguo para Nazmo.');
   addEventListener('unhandledrejection', (e) => {
     if (e.reason instanceof WebAssembly.CompileError) aviso('Hace falta actualizar: en iPhone, iOS 18.2 o posterior.');

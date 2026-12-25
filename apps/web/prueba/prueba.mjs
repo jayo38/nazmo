@@ -1,0 +1,47 @@
+// Abre la web final en el motor de Safari (iPhone) y en Chromium, entra, busca y pone una canción.
+import { chromium, devices, webkit } from 'playwright';
+
+const CLAVE = process.env.CLAVE_PRUEBA;
+let mal = 0;
+const mira = (ok, texto) => { console.log(ok ? 'OK' : 'MAL', texto); if (!ok) mal++; };
+
+const probar = async (nombre, motor, opciones, movil) => {
+    const nav = await motor.launch(motor === chromium ? { args: ['--autoplay-policy=user-gesture-required'] } : {});
+    const p = await (await nav.newContext({ ...opciones, locale: 'es-ES' })).newPage();
+    const errores = [];
+    p.on('pageerror', (e) => errores.push(String(e).slice(0, 300)));
+    p.on('console', (m) => m.type() === 'error' && console.log(nombre, m.text().slice(0, 200)));
+    const foto = (n) => p.screenshot({ path: `/tmp/p/${nombre}-${n}.png` });
+    try {
+        await p.goto('http://localhost:9180/');
+        await p.waitForSelector('#carga', { state: 'detached', timeout: 60000 });
+        await p.waitForTimeout(3000);
+        await foto(1);
+        mira(true, `${nombre}: arranca`);
+        if (movil) {
+            const toca = async (x, y, ms = 1000) => { await p.touchscreen.tap(x, y); await p.waitForTimeout(ms); };
+            const entra = p.waitForResponse((r) => r.url().includes('/navidrome/rest/') && r.ok(), { timeout: 30000 }).catch(() => null);
+            await toca(100, 126); await p.keyboard.type('admin', { delay: 40 });
+            await toca(290, 126); await p.keyboard.type(CLAVE, { delay: 40 }); await p.keyboard.press('Enter');
+            mira(await entra, `${nombre}: entra en Navidrome`);
+            await p.waitForTimeout(8000); await foto(2);
+            await toca(140, 620, 2000); await toca(180, 85); await p.keyboard.type('Cancion 1', { delay: 40 });
+            await p.waitForTimeout(5000); await foto(3);
+            await toca(150, 206, 6000); await foto(4);
+            const seg = await p.evaluate(() => globalThis.nazmoAudio.posicion());
+            console.log(nombre, 'segundos', seg);
+            // El WebKit de Linux puede venir sin MP3: ahí solo se avisa.
+            if (motor === chromium) mira(seg > 1, `${nombre}: suena`);
+        }
+        mira(errores.length === 0, `${nombre}: sin errores ${errores.join(' | ')}`);
+    } catch (e) { mira(false, `${nombre}: ${e}`); await foto('mal').catch(() => {}); }
+    await nav.close();
+};
+
+const iphone = { ...devices['iPhone 14'] }; delete iphone.defaultBrowserType;
+await Promise.all([
+    probar('safari-movil', webkit, iphone, true),
+    probar('chrome-movil', chromium, iphone, true),
+    probar('safari-pc', webkit, { viewport: { width: 1366, height: 800 } }, false),
+]);
+process.exit(mal ? 1 : 0);

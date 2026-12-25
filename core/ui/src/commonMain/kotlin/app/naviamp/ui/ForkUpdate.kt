@@ -36,7 +36,8 @@ object ForkUpdate {
     val currentVersion: String get() = ForkBuild.versionOr("0")
 
     suspend fun check(manual: Boolean) {
-        if (busy) return
+        // En la web la versión nueva llega sola al actualizar el contenedor.
+        if (busy || app.naviamp.domain.settings.ForkWebDefaults.fixedServer) return
         busy = true
         if (manual) status = "Buscando actualizaciones…"
         val update = runCatching {

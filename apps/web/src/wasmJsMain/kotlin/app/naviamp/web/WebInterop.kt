@@ -34,6 +34,7 @@ internal external interface NazmoSonido : JsAny {
     fun parar()
     fun saltar(segundos: Double)
     fun volumen(valor: Double)
+    fun ecualizar(activo: Boolean, bandas: String)
     fun posicion(): Double
     fun duracion(): Double
 }
@@ -50,6 +51,18 @@ internal external object nazmoMedia {
 }
 
 internal external object nazmoPantalla { fun encender(si: Boolean) }
+
+internal external fun nazmoTeclas(aviso: (String) -> Unit)
+
+internal external object nazmoCopia {
+    fun bajar(nombre: String, texto: String)
+    fun elegir(): Promise<JsString?>
+}
+
+/** En iPhone y iPad el ecualizador del navegador corta la música al bloquear la pantalla. */
+internal fun isApplePhone(): Boolean = js(
+    "/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)",
+)
 
 internal external fun nazmoListo(): Promise<JsAny?>
 

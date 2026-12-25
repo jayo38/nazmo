@@ -691,7 +691,7 @@ fun NaviampSharedSettingsContent(
                 // v43: globos con la estructura aprobada; algunas filas son accesos directos a una subpágina.
                 class ForkEntry(val category: NaviampSettingsCategory, val jump: String? = null, val title: String? = null, val subtitle: String? = null)
                 // v48: "Comprobar actualizaciones" en su propio globo, justo debajo del buscador y algo distinto.
-                Row(
+                if (!app.naviamp.domain.settings.ForkWebDefaults.fixedServer) Row(
                     modifier = Modifier
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                         .fillMaxWidth()
@@ -3222,12 +3222,15 @@ private fun NaviampConnectionsSettingsSection(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsRowHorizontalPadding),
             ) {
+                // Nazmo Web: el navegador no tiene carpetas; la copia es un archivo que se baja o se elige.
+                val webCopy = app.naviamp.domain.settings.ForkWebDefaults.fixedServer
                 Text(
-                    stringResource(Res.string.settings_sync_description),
+                    if (webCopy) "Baja un archivo con tus ajustes o recupera uno que tengas guardado."
+                    else stringResource(Res.string.settings_sync_description),
                     color = colors.secondaryText,
                     fontSize = SettingsDetailRowSubtitleSize,
                 )
-                onSettingsSyncAutoExportChanged?.let { onAutoExportChanged ->
+                onSettingsSyncAutoExportChanged?.takeUnless { webCopy }?.let { onAutoExportChanged ->
                     InlineSettingsToggleRow(
                         colors = colors,
                         checked = settingsSyncAutoExportEnabled,
@@ -3240,13 +3243,13 @@ private fun NaviampConnectionsSettingsSection(
                     PrimarySettingsButton(stringResource(Res.string.settings_sync_choose_folder), colors, enabled = !isConnecting, onClick = chooseFolder)
                 }
                 onSyncSettingsNow?.let { syncNow ->
-                    PrimarySettingsButton(stringResource(Res.string.settings_sync_now), colors, enabled = !isConnecting, onClick = syncNow)
+                    PrimarySettingsButton(if (webCopy) "Guardar copia" else stringResource(Res.string.settings_sync_now), colors, enabled = !isConnecting, onClick = syncNow)
                 }
                 onExportSettingsSyncFolder?.let { exportFolder ->
                     PrimarySettingsButton(stringResource(Res.string.settings_sync_export_local), colors, enabled = !isConnecting, onClick = exportFolder)
                 }
                 onImportSettingsSyncFile?.let { importSettings ->
-                    PrimarySettingsButton(stringResource(Res.string.settings_sync_import_provider), colors, enabled = !isConnecting, onClick = importSettings)
+                    PrimarySettingsButton(if (webCopy) "Recuperar copia" else stringResource(Res.string.settings_sync_import_provider), colors, enabled = !isConnecting, onClick = importSettings)
                 }
                 settingsSyncStatus?.let {
                     Text(it, color = colors.secondaryText, fontSize = SettingsDetailRowSubtitleSize)

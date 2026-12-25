@@ -324,7 +324,7 @@ fun NaviampConnectionForm(
             NaviampTextField(
                 value = form.username,
                 onValueChange = { onFormChanged(form.copy(username = it)) },
-                label = stringResource(Res.string.connection_username),
+                label = if (fixedServer) "Usuario" else stringResource(Res.string.connection_username),
                 colors = colors,
                 inputKind = NaviampTextInputKind.Technical,
                 modifier = Modifier.weight(1f).testTag(fieldTagPrefix + ConnectionUsernameFieldTestTag),
