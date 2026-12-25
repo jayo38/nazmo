@@ -18,6 +18,8 @@ kotlin {
     jvm()
     iosArm64()
     iosSimulatorArm64()
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs { browser() }
     if (providers.gradleProperty("naviamp.tvos.enabled").orNull == "true") {
         tvosArm64()
         tvosSimulatorArm64()
@@ -52,6 +54,8 @@ kotlin {
         jvmTest.dependencies {
             implementation(project(":core:testkit"))
         }
+
+        wasmJsMain.dependencies { implementation("io.ktor:ktor-client-js:${libs.versions.ktor.get()}") }
 
         appleMain.dependencies {
             implementation(libs.ktor.client.darwin)

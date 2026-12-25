@@ -3,7 +3,7 @@ package app.naviamp.domain.playback
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import app.naviamp.domain.concurrency.forkBlockingDispatcher
 
 /**
  * Narrow host facts required by the shared BASS state machine.
@@ -13,7 +13,7 @@ import kotlinx.coroutines.IO
  * equalizer, polling transitions, or visualizer behavior.
  */
 interface BassPlaybackEngineRuntime {
-    val workContext: CoroutineContext get() = Dispatchers.IO
+    val workContext: CoroutineContext get() = forkBlockingDispatcher
 
     fun localFilePath(url: String): String?
     fun nowEpochMillis(): Long = Clock.System.now().toEpochMilliseconds()

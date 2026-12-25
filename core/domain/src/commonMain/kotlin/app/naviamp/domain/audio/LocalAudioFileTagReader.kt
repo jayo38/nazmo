@@ -7,7 +7,7 @@ import app.naviamp.domain.playback.PlaybackLocalAudio
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import app.naviamp.domain.concurrency.forkBlockingDispatcher
 import kotlinx.coroutines.withContext
 
 /**
@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
  */
 class LocalAudioFileTagReader(
     private val opener: AudioFileByteSourceOpener,
-    private val ioContext: CoroutineContext = Dispatchers.IO,
+    private val ioContext: CoroutineContext = forkBlockingDispatcher,
 ) : AudioTagReader {
     override suspend fun read(localAudio: PlaybackLocalAudio): List<AudioTag> =
         readFile(localAudio)?.tags.orEmpty()

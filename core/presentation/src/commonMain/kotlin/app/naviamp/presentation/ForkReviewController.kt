@@ -70,6 +70,7 @@ class ForkReviewController(
     }
 
     private fun manualUrl(): String = ForkPrefs.read(ForkReviewService.UrlKey)?.trim().orEmpty()
+        .ifEmpty { app.naviamp.domain.settings.ForkWebDefaults.reviewUrl }
 
     /** La puesta a mano en este aparato manda; si no, la que apuntó Nazmo Web. */
     private suspend fun resolveUrl(provider: MediaProvider): String = manualUrl().ifEmpty {
@@ -104,6 +105,7 @@ class ForkReviewController(
         update { it.copy(loading = true) }
         try {
             val list = service.list(url)
+            app.naviamp.domain.settings.ForkWebDefaults.reviewWorks = true
             // El interruptor es aparte: si falla, la lista se enseña igual.
             var autoError: String? = null
             val auto = try {

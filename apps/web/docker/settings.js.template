@@ -1,0 +1,4 @@
+// Lo rellena la imagen al arrancar. Sin direcciones ni claves: solo qué hay montado.
+window.NAZMO_SERVIDOR = true;
+window.AURRAL = "${NAZMO_AURRAL}";
+window.NAZMO_REVISOR = "${NAZMO_REVISOR}";

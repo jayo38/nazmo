@@ -19,6 +19,8 @@ kotlin {
     jvm()
     iosArm64()
     iosSimulatorArm64()
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs { browser() }
     if (providers.gradleProperty("naviamp.tvos.enabled").orNull == "true") {
         tvosArm64()
         tvosSimulatorArm64()
@@ -34,6 +36,7 @@ kotlin {
                     it.target.platformType == org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType.androidJvm
                 }
             }
+            withWasmJs()
             group("ios") {
                 withIos()
             }

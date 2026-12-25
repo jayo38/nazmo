@@ -56,7 +56,10 @@ internal class NaviampCoreEngineSamplePlayback(
         val sampleProvider = if (librarySong != null) provider else provider.discoveryPreviewProvider ?: provider
         val request = StreamRequest(librarySong?.let { TrackId(it) } ?: track.id, StreamQuality.Original)
         var transport: app.naviamp.domain.playback.PlaybackRandomAccessSource? = null
-        val url = if (sampleProvider.requiresAuthenticatedPlaybackTransport) {
+        val direct = native as? app.naviamp.domain.playback.ForkDirectUrlPlaybackEngine
+        val url = if (sampleProvider.requiresAuthenticatedPlaybackTransport && direct != null) {
+            direct.forkTemporaryUrl(sampleProvider, request)
+        } else if (sampleProvider.requiresAuthenticatedPlaybackTransport) {
             val bytes = relay ?: NaviampPlaybackStreamRelay(scope) { candidate ->
                 providers.current()?.let { current ->
                     current === candidate ||

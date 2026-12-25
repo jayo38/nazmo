@@ -1052,6 +1052,9 @@ class NaviampCorePlaybackEngineAdapter(
         slot: NaviampPlaybackStreamRelay.Slot,
     ): String {
         if (!provider.usesProviderPlaybackTransport(request)) return provider.streamUrl(request)
+        (engine as? app.naviamp.domain.playback.ForkDirectUrlPlaybackEngine)?.let {
+            return it.forkTemporaryUrl(provider, request)
+        }
         val relay = authenticatedStreams ?: NaviampPlaybackStreamRelay(scope) { candidate ->
             providerSource.current() === candidate
         }.also { authenticatedStreams = it }
@@ -1061,7 +1064,8 @@ class NaviampCorePlaybackEngineAdapter(
     private fun app.naviamp.domain.provider.MediaProvider.usesProviderPlaybackTransport(
         request: app.naviamp.domain.StreamRequest,
     ): Boolean = requiresAuthenticatedPlaybackTransport ||
-        (supportsPlaybackByteTransport && request.requestsOriginalFile &&
+        (engine !is app.naviamp.domain.playback.ForkDirectUrlPlaybackEngine &&
+            supportsPlaybackByteTransport && request.requestsOriginalFile &&
             !request.trackId.isDiscoveryPreview())
 
     private fun effectivePlaybackSettingsForTrack(index: Int, global: PlaybackSettings = settings()): PlaybackSettings {

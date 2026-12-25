@@ -1,0 +1,59 @@
+name: Nazmo Web nueva
+
+# La app de Android y Windows compilada para el navegador. Se publica aparte (:nueva) hasta sustituir a la anterior.
+on:
+  workflow_dispatch:
+  push:
+    branches: [nazmo-web-app]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: nazmo-web-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compilar
+        run: |
+          chmod +x gradlew
+          ./gradlew -Pkotlin.native.enableKlibsCrossCompilation=false -Pkotlin.daemon.jvmargs=-Xmx8g --console=plain \
+            :apps:web:wasmJsProcessResources :apps:web:processSkikoRuntimeForKWasm :apps:web:compileProductionExecutableKotlinWasmJsOptimize
+          sh scripts/monta-web.sh productionExecutable
+          find apps/web/build/nazmo-web -type f \( -name '*.wasm' -o -name '*.mjs' -o -name '*.js' \) ! -name settings.js -exec gzip -9 -k {} +
+          ls -la apps/web/build/nazmo-web
+      - uses: docker/setup-buildx-action@v3
+      - name: Construir y arrancar
+        run: |
+          docker buildx build --load -t nazmo-web:app -f apps/web/docker/Dockerfile apps/web
+          docker run -d --name w -p 9180:9180 -e SERVER_URL=http://navidrome:4533 -e AURRAL_URL=http://aurral:3001 nazmo-web:app
+          sleep 4; docker exec w nginx -t
+          curl -fsS localhost:9180/ | grep -q '<title>Nazmo</title>'
+          curl -fsS localhost:9180/settings.js | grep 'AURRAL = "true"'
+          curl -fsSI localhost:9180/nazmo.mjs | grep -i 'content-type: text/javascript'
+          curl -fsSI -H 'Accept-Encoding: gzip' localhost:9180/nazmo.wasm | tee /dev/stderr | grep -i 'content-type: application/wasm'
+      - name: Entrar en el registro de imágenes
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Publicar como prueba
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/web
+          file: apps/web/docker/Dockerfile
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ghcr.io/jayo38/nazmo-web:nueva
+          labels: |
+            org.opencontainers.image.source=https://github.com/jayo38/nazmo
+            org.opencontainers.image.title=Nazmo Web
+            org.opencontainers.image.description=La app Nazmo en el navegador
+            org.opencontainers.image.version=2.${{ github.run_number }}
+            org.opencontainers.image.revision=${{ github.sha }}

@@ -18,3 +18,9 @@ scripts/linux-locale/** text eol=lf
 
 # Hash-pinned source-only producer snapshot; preserve its exact archive bytes.
 build-support/tvos-compose/sources.zip -text
+
+# Nazmo Web: se ejecutan dentro de Linux.
+apps/web/docker/** text eol=lf
+scripts/monta-web.sh text eol=lf
+apps/web/src/wasmJsMain/resources/sqljs/** -text
+apps/web/src/wasmJsMain/resources/js-joda/** -text

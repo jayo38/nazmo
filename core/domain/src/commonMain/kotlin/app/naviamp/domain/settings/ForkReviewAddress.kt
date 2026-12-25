@@ -13,6 +13,23 @@ object ForkReviewAddress {
         return decode(value).trim().takeIf(::isSafe)
     }
 
+    /** Nazmo Web apunta aquí el revisor. La de https sirve también fuera de casa: no se cambia por una de http. */
+    fun withAddress(parts: List<String>, address: String): List<String> {
+        val next = encode(address)
+        val saved = parts.firstOrNull { it.startsWith(Line) }?.removePrefix(Line).orEmpty()
+        if (saved == next || (saved.startsWith("https") && !next.startsWith("https"))) return parts
+        return parts.filterNot { it.startsWith(Line) } + (Line + next)
+    }
+
+    private fun encode(value: String): String = buildString {
+        value.encodeToByteArray().forEach { byte ->
+            val code = byte.toInt() and 0xff
+            val char = code.toChar()
+            if (code < 128 && (char.isLetterOrDigit() || char in "-_.~")) append(char)
+            else append('%').append(code.toString(16).uppercase().padStart(2, '0'))
+        }
+    }
+
     fun isSafe(address: String): Boolean {
         val text = address.trim()
         if (text.isEmpty() || text.any { it.isWhitespace() || it == '\\' }) return false

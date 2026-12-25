@@ -49,6 +49,14 @@ interface ReleasablePlaybackEngine : PlaybackEngine {
     fun release()
 }
 
+/**
+ * Nazmo Web: el navegador abre la dirección del servidor directamente, sin el puente local de sockets.
+ * Lo que exige cabeceras propias se baja entero y se convierte en una dirección temporal.
+ */
+interface ForkDirectUrlPlaybackEngine : PlaybackEngine {
+    suspend fun forkTemporaryUrl(load: suspend (write: (ByteArray, Int) -> Unit) -> Unit): String
+}
+
 /** An independent short-audio channel. It never replaces or observes the main playback stream. */
 interface PreviewPlaybackEngine {
     fun playPreview(scope: CoroutineScope, request: PlaybackRequest, verifyNetworkCertificates: Boolean,

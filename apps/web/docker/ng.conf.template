@@ -1,0 +1,196 @@
+# AURRAL_URL sin barra final; vacío si no se usa Aurral.
+map "${AURRAL_URL}" $aurral_base {
+  default "";
+  "~^(?<aurral_origin>https?://[^/]+)/*$" $aurral_origin;
+}
+
+# Revisor de canciones; vacío si no se usa.
+map "${REVISAR_URL}" $revisar_base {
+  default "";
+  "~^(?<revisar_origin>https?://[^/]+)/*$" $revisar_origin;
+}
+
+# Navidrome, para cuando se entra con https y su dirección es http.
+map "${SERVER_URL}" $navidrome_base {
+  default "";
+  "~^(?<nd_origin>https?://[^/]+)" $nd_origin;
+}
+map "${SERVER_URL}" $navidrome_path {
+  default "";
+  "~^https?://[^/]+(?<nd_path>/.*[^/])/*$" $nd_path;
+}
+
+# Quién entra de verdad, también detrás de Cloudflare.
+map $http_cf_connecting_ip $nazmo_ip {
+  default $http_cf_connecting_ip;
+  "" $remote_addr;
+}
+
+# Las carátulas no cambian: el navegador las guarda y no vuelve a preguntar por cada una al abrir.
+map $request_uri $nazmo_cache {
+  default $upstream_http_cache_control;
+  "~/rest/getCoverArt" "private, max-age=604800, immutable";
+}
+
+# Freno a quien prueba contraseñas: por persona y en total.
+limit_req_zone $nazmo_ip zone=entrada_ip:1m rate=10r/m;
+limit_req_zone $server_port zone=entrada_total:1m rate=60r/m;
+
+# Registros sin lo que va detrás de «?»: ahí viaja la clave de acceso a Navidrome.
+map $request_uri $nazmo_ruta {
+  default "-";
+  "~^(?<ruta_limpia>[^?]*)" $ruta_limpia;
+}
+log_format nazmo '$nazmo_ip [$time_local] "$request_method $nazmo_ruta" $status $body_bytes_sent $request_time';
+
+server {
+  access_log /var/log/nginx/access.log nazmo;
+  # Los errores normales copian la dirección entera, clave incluida. El 502 o 504 ya sale en el registro de arriba.
+  error_log /var/log/nginx/error.log emerg;
+  server_tokens off;
+  listen 9180;
+  listen [::]:9180;
+  sendfile on;
+  default_type application/octet-stream;
+
+  gzip on;
+  gzip_http_version 1.1;
+  gzip_disable      "MSIE [1-6]\.";
+  gzip_min_length   256;
+  gzip_vary         on;
+  gzip_proxied      expired no-cache no-store private auth;
+  gzip_types        text/plain text/css application/json application/javascript application/x-javascript text/xml application/xml application/xml+rss text/javascript application/wasm application/manifest+json;
+  gzip_comp_level   6;
+  # Los archivos grandes van ya comprimidos en la imagen.
+  gzip_static       on;
+
+  location / {
+    alias /usr/share/nginx/html/;
+    try_files $uri $uri/ /index.html =404;
+    # Tras actualizar la imagen, el navegador coge la versión nueva sin borrar nada.
+    add_header Cache-Control "no-cache";
+    add_header X-Content-Type-Options "nosniff";
+    add_header Referrer-Policy "no-referrer";
+    add_header Content-Security-Policy "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+  }
+
+  # nginx no conoce la extensión de los módulos.
+  location ~ \.mjs$ {
+    root /usr/share/nginx/html;
+    default_type text/javascript;
+    types { }
+    add_header Cache-Control "no-cache";
+    add_header X-Content-Type-Options "nosniff";
+  }
+
+  # Solo lo que usa Nazmo Web; la página de Navidrome no se enseña.
+  location /navidrome/auth/ {
+    limit_req zone=entrada_ip burst=10 nodelay;
+    limit_req zone=entrada_total burst=40 nodelay;
+    limit_req_status 429;
+    if ($navidrome_base = "") {
+      return 404;
+    }
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=30s;
+    set $nd_ruta $navidrome_path;
+    rewrite ^.*?/navidrome(/.*)$ $nd_ruta$1 break;
+    proxy_pass $navidrome_base;
+    proxy_http_version 1.1;
+    proxy_ssl_server_name on;
+    proxy_set_header Cookie "";
+    proxy_set_header X-Real-IP $nazmo_ip;
+    proxy_set_header X-Forwarded-For $nazmo_ip;
+    proxy_buffering off;
+    proxy_read_timeout 300s;
+    client_max_body_size 20m;
+  }
+  location /navidrome/rest/ {
+    if ($navidrome_base = "") {
+      return 404;
+    }
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=30s;
+    set $nd_ruta $navidrome_path;
+    rewrite ^.*?/navidrome(/.*)$ $nd_ruta$1 break;
+    proxy_hide_header Cache-Control;
+    add_header Cache-Control $nazmo_cache;
+    proxy_pass $navidrome_base;
+    proxy_http_version 1.1;
+    proxy_ssl_server_name on;
+    proxy_set_header Cookie "";
+    proxy_set_header X-Real-IP $nazmo_ip;
+    proxy_set_header X-Forwarded-For $nazmo_ip;
+    proxy_buffering off;
+    proxy_read_timeout 300s;
+    client_max_body_size 20m;
+  }
+  location /navidrome/api/ {
+    if ($navidrome_base = "") {
+      return 404;
+    }
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=30s;
+    set $nd_ruta $navidrome_path;
+    rewrite ^.*?/navidrome(/.*)$ $nd_ruta$1 break;
+    proxy_pass $navidrome_base;
+    proxy_http_version 1.1;
+    proxy_ssl_server_name on;
+    proxy_set_header Cookie "";
+    proxy_set_header X-Real-IP $nazmo_ip;
+    proxy_set_header X-Forwarded-For $nazmo_ip;
+    proxy_buffering off;
+    proxy_read_timeout 300s;
+    client_max_body_size 20m;
+  }
+  location /navidrome/ {
+    return 404;
+  }
+  location /aurral/api/auth/ {
+    limit_req zone=entrada_ip burst=10 nodelay;
+    limit_req zone=entrada_total burst=40 nodelay;
+    limit_req_status 429;
+    if ($aurral_base = "") {
+      return 404;
+    }
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=30s;
+    rewrite ^.*?/aurral/(api/.*)$ /$1 break;
+    proxy_pass $aurral_base;
+    proxy_http_version 1.1;
+    proxy_ssl_server_name on;
+    proxy_set_header Cookie "";
+    proxy_hide_header Set-Cookie;
+    proxy_read_timeout 60s;
+  }
+
+  # Aurral en la misma dirección que Nazmo Web: solo su API.
+  location /aurral/api/ {
+    if ($aurral_base = "") {
+      return 404;
+    }
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=30s;
+    rewrite ^.*?/aurral/(api/.*)$ /$1 break;
+    proxy_pass $aurral_base;
+    proxy_http_version 1.1;
+    proxy_ssl_server_name on;
+    proxy_set_header Cookie "";
+    proxy_hide_header Set-Cookie;
+    proxy_read_timeout 60s;
+  }
+
+  # Revisor («Para revisar») en la misma dirección que Nazmo Web: solo su API.
+  location /revisar/api/ {
+    if ($revisar_base = "") {
+      return 404;
+    }
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=30s;
+    rewrite ^.*?/revisar/(api/.*)$ /$1 break;
+    proxy_pass $revisar_base;
+    proxy_http_version 1.1;
+    proxy_set_header Cookie "";
+    proxy_hide_header Set-Cookie;
+    proxy_read_timeout 60s;
+  }
+
+  location /settings.js {
+    alias /etc/nginx/conf.d/settings.js;
+    add_header Cache-Control "no-store";
+  }
+}

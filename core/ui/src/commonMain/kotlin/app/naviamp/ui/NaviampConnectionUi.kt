@@ -229,7 +229,9 @@ fun NaviampConnectionForm(
         if (connectionStatusIsError && !connectionStatus.isNullOrBlank()) {
             ConnectionErrorCard(localizedConnectionStatus(connectionStatus), connectionErrorOccurrence)
         }
-        if (!companionMode) {
+        // Nazmo Web: el servidor ya se sabe; solo se piden usuario y contraseña.
+        val fixedServer = app.naviamp.domain.settings.ForkWebDefaults.fixedServer
+        if (!companionMode && !fixedServer) {
         SettingsSectionTitle(stringResource(Res.string.connection_connection_details), colors)
         ProviderSelector(
             selectedProviderId = form.providerId,
@@ -243,7 +245,7 @@ fun NaviampConnectionForm(
             fontSize = 11.sp,
         )
         }
-        if (form.providerId == ProviderIdNavidrome || form.providerId == ProviderIdSubsonic) {
+        if (!fixedServer && (form.providerId == ProviderIdNavidrome || form.providerId == ProviderIdSubsonic)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ConnectionFormTextAction(
                     label = stringResource(Res.string.connection_password),
@@ -284,7 +286,7 @@ fun NaviampConnectionForm(
                 Text(it, color = colors.secondaryText, fontSize = 12.sp)
             }
         }
-        if (!companionMode) NaviampTextField(
+        if (!companionMode && !fixedServer) NaviampTextField(
             value = form.displayName,
             onValueChange = { onFormChanged(form.copy(displayName = it)) },
             label = stringResource(Res.string.connection_connection_name_optional),
@@ -293,7 +295,7 @@ fun NaviampConnectionForm(
             onImeAction = focusNext,
             modifier = Modifier.testTag(fieldTagPrefix + ConnectionNameFieldTestTag),
         )
-        NaviampTextField(
+        if (!fixedServer) NaviampTextField(
             value = form.serverUrl,
             onValueChange = { onFormChanged(form.copy(serverUrl = it)) },
             label = stringResource(Res.string.connection_server_url),
@@ -340,11 +342,13 @@ fun NaviampConnectionForm(
                 imeAction = ImeAction.Done,
                 onImeAction = {
                     softwareKeyboardController?.hide()
-                    if (companionMode) focusNext() else connectFocusRequester.requestFocus()
+                    if (companionMode) focusNext()
+                    else if (fixedServer && !isConnecting && form.aurralCompanion?.enabled != true) onConnect()
+                    else connectFocusRequester.requestFocus()
                 },
             )
         }
-        ConnectionFormTextAction(
+        if (!fixedServer) ConnectionFormTextAction(
             label = if (advancedVisible) stringResource(Res.string.connection_hide_advanced) else stringResource(Res.string.connection_show_advanced),
             colors = colors,
             modifier = Modifier
@@ -523,8 +527,9 @@ fun NaviampConnectionForm(
                 },
             )
         }
-        if (hasCompanionSection) {
-            val companion = form.aurralCompanion ?: app.naviamp.domain.source.AurralCompanion()
+        if (hasCompanionSection && (!fixedServer || app.naviamp.domain.settings.ForkWebDefaults.aurralUrl.isNotEmpty())) {
+            val companion = form.aurralCompanion
+                ?: app.naviamp.domain.source.AurralCompanion(baseUrl = app.naviamp.domain.settings.ForkWebDefaults.aurralUrl)
             Row(modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) false
                 else when (event.key) {
@@ -553,7 +558,7 @@ fun NaviampConnectionForm(
             }
         }
         // Fork: API «Para revisar». Se guarda al escribirla y la usa la sesión de Navidrome.
-        if (hasCompanionSection) {
+        if (hasCompanionSection && !fixedServer) {
             var reviewUrl by remember {
                 mutableStateOf(app.naviamp.domain.settings.ForkPrefs.read(app.naviamp.domain.provider.ForkReviewService.UrlKey).orEmpty())
             }

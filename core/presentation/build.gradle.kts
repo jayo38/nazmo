@@ -19,6 +19,8 @@ kotlin {
     jvm()
     iosArm64()
     iosSimulatorArm64()
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs { browser() }
     if (providers.gradleProperty("naviamp.tvos.sceneHost").orNull == "true") {
         tvosArm64()
         tvosSimulatorArm64()

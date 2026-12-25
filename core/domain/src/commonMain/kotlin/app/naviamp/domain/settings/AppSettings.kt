@@ -54,7 +54,7 @@ data class ConnectionFormMusicFolder(
 data class ConnectionFormState(
     val providerId: String = ProviderIdNavidrome,
     val displayName: String = "",
-    val serverUrl: String = "",
+    val serverUrl: String = ForkWebDefaults.serverUrl,
     val username: String = "",
     val password: String = "",
     val skipTlsVerification: Boolean = false,

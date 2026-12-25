@@ -47,6 +47,8 @@ kotlin {
     jvm()
     iosArm64()
     iosSimulatorArm64()
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs { browser() }
     val tvosEnabled = providers.gradleProperty("naviamp.tvos.enabled").orNull == "true"
     if (tvosEnabled) {
         tvosArm64()
