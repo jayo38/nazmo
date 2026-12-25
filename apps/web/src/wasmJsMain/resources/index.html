@@ -29,6 +29,27 @@ html,body{margin:0;height:100%;background:#121212;overflow:hidden;overscroll-beh
 <div id="nazmo"></div>
 <div id="carga"><img src="nazmo-logo.png" alt=""><div id="carga-texto">Abriendo Nazmo…</div></div>
 <script type="importmap">{"imports":{"@js-joda/core":"./js-joda/js-joda.esm.js"}}</script>
+<script>
+// Primera visita: lo que la app va bajando se aparta para guardarlo en el aparato sin bajarlo otra vez (lo recoge sw.js).
+if (navigator.serviceWorker && !navigator.serviceWorker.controller && globalThis.caches) {
+  const pedir = globalThis.fetch;
+  globalThis.fetch = async (...que) => {
+    const r = await pedir(...que);
+    try {
+      const u = new URL(r.url);
+      if (r.ok && u.origin === location.origin && /\.(wasm|ttf|cvr)$/.test(u.pathname)) {
+        const copia = r.clone();
+        caches.open('nazmo-previa').then((c) => c.put(u.pathname, copia)).catch(() => {});
+      }
+    } catch { /* sin copia: se bajará después */ }
+    return r;
+  };
+}
+setTimeout(() => {
+  const t = document.getElementById('carga-texto');
+  if (t && t.textContent === 'Abriendo Nazmo…') t.textContent = 'Descargando Nazmo… Solo la primera vez';
+}, 5000);
+</script>
 <script src="settings.js"></script>
 <script src="sqljs/sql-wasm.js"></script>
 <script src="nazmo-web.js"></script>
@@ -36,7 +57,13 @@ html,body{margin:0;height:100%;background:#121212;overflow:hidden;overscroll-beh
 <script>
 if (navigator.serviceWorker) {
   const abierta = Date.now(), yaHabia = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  // Se guarda en el aparato cuando la app ya está abierta: antes competía con ella y todo se bajaba dos veces.
+  const guardar = () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  const mirar = setInterval(() => {
+    const abriendo = document.getElementById('carga');
+    if (abriendo && Date.now() - abierta < 120000) return;
+    clearInterval(mirar); setTimeout(guardar, 4000);
+  }, 500);
   // Hay versión nueva: se entra en ella si se acaba de abrir y no suena nada; si no, la próxima vez que se abra.
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (yaHabia && Date.now() - abierta < 60000 && !globalThis.nazmoAudio?.sonando?.() && !globalThis.nazmoEscribiendo?.()) location.reload();

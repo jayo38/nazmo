@@ -50,7 +50,11 @@ internal class WebPlaybackEngine : OutputFadePlaybackEngine, ForkDirectUrlPlayba
         applyVolume()
         nazmoAudio.poner(request.url, request.startPositionSeconds ?: 0.0) { event, detail ->
             when (event) {
-                "suena" -> onStateChanged(PlaybackState.Playing)
+                "suena" -> {
+                    // Primero por dónde va: si arranca a mitad, Navidrome tiene que saberlo.
+                    onProgressChanged(PlaybackProgress(nazmoAudio.posicion(), nazmoAudio.duracion().takeIf { it > 0 }))
+                    onStateChanged(PlaybackState.Playing)
+                }
                 "carga" -> onStateChanged(PlaybackState.Loading)
                 "pausa" -> onStateChanged(PlaybackState.Paused)
                 "fin" -> onStateChanged(PlaybackState.Finished)

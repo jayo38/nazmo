@@ -166,10 +166,22 @@
       volumen(v) { audio.volume = Math.max(0, Math.min(1, v)); },
       posicion: () => audio.currentTime || 0,
       sonando: () => !audio.paused,
+      direccion: () => audio.currentSrc || '',
       duracion: () => (Number.isFinite(audio.duration) ? audio.duration : -1),
     };
   };
   const nazmoAudio = crearSonido(), nazmoMuestra = crearSonido();
+
+  // Al cerrar la web a media canción, Navidrome la daría por sonando hasta el final: se le dice que se ha parado.
+  addEventListener('pagehide', (e) => {
+    const u = nazmoAudio.direccion();
+    if (e.persisted || !nazmoAudio.sonando() || !/\/rest\/stream/.test(u)) return;
+    const d = new URL(u), id = d.searchParams.get('id');
+    d.pathname = d.pathname.replace(/\/rest\/.*$/, '/rest/reportPlayback.view');
+    for (const [k, v] of Object.entries({ mediaId: id, mediaType: 'song', positionMs: Math.round(nazmoAudio.posicion() * 1000), state: 'stopped',
+      ignoreScrobble: 'true', c: 'Naviamp nz-' + nazmoAparato() })) d.searchParams.set(k, v);
+    d.searchParams.delete('id'); navigator.sendBeacon(d.href);
+  });
 
   // ---- Pantalla de bloqueo ----
   const ms = navigator.mediaSession;

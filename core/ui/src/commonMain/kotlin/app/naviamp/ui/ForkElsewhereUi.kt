@@ -27,6 +27,7 @@ data class ForkElsewhereUi(
     val coverArtUrl: String?,
     val where: String,
     val paused: Boolean,
+    val connecting: Boolean = false,
 )
 
 /** Fork: «Sonando en otro iPhone · Continuar aquí», arriba en Inicio y solo si aquí no suena nada. */
@@ -63,7 +64,7 @@ internal fun ForkElsewhereCard(colors: NaviampColors) {
                 Text(other.artist, color = colors.secondaryText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
-                "Continuar aquí",
+                if (other.connecting) "Conectando…" else "Continuar aquí",
                 color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(colors.accent).padding(horizontal = 12.dp, vertical = 8.dp),
             )

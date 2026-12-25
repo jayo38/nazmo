@@ -22,4 +22,23 @@ class ForkSavedQueueTest {
         assertNull(queue("a", current = "a", by = "").indexFor(playing("a")))
     }
     @Test fun ignoresAQueueWithoutTheSong() = assertNull(queue("a", "b", current = "a").indexFor(playing("z")))
+
+    private fun at(seconds: Double, paused: Boolean = false) =
+        ForkElsewhere(song("b").copy(durationSeconds = 200), seconds, paused, "iPhone", true, "Naviamp nz-iPhone-aa")
+    private val abc = queue("a", "b", "c", current = "b")
+    private fun result(next: ForkContinuation) = Triple(next.tracks[next.index].id.value, next.tracks.size, next.seconds)
+
+    @Test fun continuesTheSameSongWhereItGoes() = assertEquals(Triple("b", 3, 52.0), result(forkContinuation(at(50.0), abc, 2.0, fresh = true)))
+    /** El fallo del 25-dic: con la tarjeta atrasada se daba por acabada y sonaba otra canción. */
+    @Test fun oldInformationNeverChangesTheSong() = assertEquals(Triple("b", 3, 50.0), result(forkContinuation(at(50.0), abc, 600.0, fresh = false)))
+    @Test fun aSongThatHasJustEndedGivesWayToTheNext() = assertEquals(Triple("c", 3, 0.0), result(forkContinuation(at(199.0), abc, 1.0, fresh = true)))
+    @Test fun pausedStaysWhereItWas() = assertEquals(Triple("b", 3, 50.0), result(forkContinuation(at(50.0, paused = true), abc, 900.0, fresh = true)))
+    @Test fun withoutAQueueOnlyTheSong() = assertEquals(Triple("b", 1, 51.0), result(forkContinuation(at(50.0), null, 1.0, fresh = true)))
+
+    @Test fun aClosedDeviceDoesNotHideTheOneInUse() {
+        val closed = playing("z", player = "Naviamp nz-iPhone-zz")
+        assertEquals("b", forkActive(listOf(closed, playing("b")), abc)?.track?.id?.value)
+        assertEquals("z", forkActive(listOf(closed, playing("b")), null)?.track?.id?.value)
+        assertNull(forkActive(emptyList(), abc))
+    }
 }

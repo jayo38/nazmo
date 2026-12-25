@@ -32,6 +32,15 @@ map $http_cf_connecting_ip $nazmo_cadena {
   "" $proxy_add_x_forwarded_for;
 }
 
+map $http_accept_encoding $nazmo_br {
+  default "";
+  "~*\bbr\b" ".br";
+}
+map $nazmo_br $nazmo_br_nombre {
+  default "";
+  ".br" "br";
+}
+
 # Las carátulas no cambian: el navegador las guarda y no vuelve a preguntar por cada una al abrir.
 map $request_uri $nazmo_cache {
   default $upstream_http_cache_control;
@@ -80,11 +89,42 @@ server {
     add_header Content-Security-Policy "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'";
   }
 
-  # nginx no conoce la extensión de los módulos.
-  location ~ \.mjs$ {
+  # Los archivos grandes de la app: si el navegador entiende brotli (pesa menos), se le da la copia .br.
+  location ~ "^/(?!settings\.js$).+\.wasm$" {
     root /usr/share/nginx/html;
-    default_type text/javascript;
+    try_files $uri$nazmo_br $uri =404;
+    gzip off;
+    gzip_static on;
     types { }
+    default_type application/wasm;
+    add_header Content-Encoding $nazmo_br_nombre;
+    add_header Vary "Accept-Encoding";
+    add_header Cache-Control "no-cache";
+    add_header X-Content-Type-Options "nosniff";
+  }
+  # Los archivos grandes de la app: si el navegador entiende brotli (pesa menos), se le da la copia .br.
+  location ~ "^/(?!settings\.js$).+\.m?js$" {
+    root /usr/share/nginx/html;
+    try_files $uri$nazmo_br $uri =404;
+    gzip off;
+    gzip_static on;
+    types { }
+    default_type text/javascript;
+    add_header Content-Encoding $nazmo_br_nombre;
+    add_header Vary "Accept-Encoding";
+    add_header Cache-Control "no-cache";
+    add_header X-Content-Type-Options "nosniff";
+  }
+  # Los archivos grandes de la app: si el navegador entiende brotli (pesa menos), se le da la copia .br.
+  location ~ "^/(?!settings\.js$).+\.(ttf|cvr)$" {
+    root /usr/share/nginx/html;
+    try_files $uri$nazmo_br $uri =404;
+    gzip off;
+    gzip_static on;
+    types { }
+    default_type application/octet-stream;
+    add_header Content-Encoding $nazmo_br_nombre;
+    add_header Vary "Accept-Encoding";
     add_header Cache-Control "no-cache";
     add_header X-Content-Type-Options "nosniff";
   }

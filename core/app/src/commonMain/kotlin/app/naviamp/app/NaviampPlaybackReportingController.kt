@@ -79,6 +79,7 @@ class NaviampPlaybackReportingController(
     private var lastSessionId: Long? = null
     private var lastState: PlaybackReportState? = null
     private var lastReportAtMillis: Long = 0L
+    private var forkLastPosition: Double = 0.0
 
     fun nowPlayingReport(request: NaviampNowPlayingReportRequest): NaviampNowPlayingReport? =
         if (
@@ -106,17 +107,25 @@ class NaviampPlaybackReportingController(
         val shouldReport = lastSessionId != request.sessionId ||
             lastState != reportState ||
             (reportState == PlaybackReportState.Playing &&
-                request.nowEpochMillis - lastReportAtMillis >= reportIntervalMillis)
+                (request.nowEpochMillis - lastReportAtMillis >= reportIntervalMillis || forkJumped(request)))
         if (!shouldReport) return null
 
         lastSessionId = request.sessionId
         lastState = reportState
         lastReportAtMillis = request.nowEpochMillis
+        forkLastPosition = request.progress.positionSeconds ?: 0.0
         return NaviampPlaybackStateReport(
             trackId = request.trackId,
             state = reportState,
             positionSeconds = request.progress.positionSeconds,
         )
+    }
+
+    /** Fork: va por otro sitio del que cree el servidor (ha saltado o arrancó a mitad): se avisa ya, para «Continuar aquí». */
+    private fun forkJumped(request: NaviampPlaybackStateReportRequest): Boolean {
+        val position = request.progress.positionSeconds ?: return false
+        val elapsed = request.nowEpochMillis - lastReportAtMillis
+        return elapsed >= 1_000 && kotlin.math.abs(position - forkLastPosition - elapsed / 1_000.0) > 3.0
     }
 }
 

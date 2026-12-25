@@ -415,7 +415,7 @@ class NaviampCorePlaybackEngineAdapter(
         resumePositionSeconds = null
         this.queue = queue.jumpTo(index)
         clearPreparedTransition()
-        startCurrent(startPositionSeconds = null)
+        startCurrent(startPositionSeconds = app.naviamp.domain.playback.ForkStartAt.take(this.queue.current?.id))
     }
 
     private fun clearPreparedTransition() {

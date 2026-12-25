@@ -52,7 +52,10 @@ jobs:
         run: |
           D=apps/web/build/nazmo-web; cp -r apps/web/src/wasmJsMain/resources/. $D/
           sh scripts/lista-web.sh $D
-          cd $D && gzip -9 -k -f nazmo-web.js sw.js sqljs/*.js sqljs/*.wasm js-joda/*.js
+          command -v brotli >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq brotli; }
+          cd $D && find . -type f \( -name '*.wasm' -o -name '*.mjs' -o -name '*.js' -o -name '*.ttf' -o -name '*.cvr' \) ! -name settings.js -print0 \
+            | xargs -0 -P 4 -I{} sh -c 'gzip -9 -k -f "$1"; brotli -q 11 -w 24 -k -f "$1"' _ {}
+          ls -la nazmo.wasm* skiko.wasm*
       - uses: actions/upload-artifact@v4
         with: { name: web, path: apps/web/build/nazmo-web, retention-days: 3 }
       - uses: docker/setup-buildx-action@v3
@@ -67,6 +70,8 @@ jobs:
           curl -fsS localhost:9180/ | grep -q '<title>Nazmo</title>'
           curl -fsS localhost:9180/settings.js | grep 'AURRAL = "true"'
           curl -fsSI localhost:9180/nazmo.mjs | grep -i 'content-type: text/javascript'
+          curl -fsS -H 'Accept-Encoding: gzip, br' -D /tmp/br localhost:9180/nazmo.wasm | brotli -d | cmp - apps/web/build/nazmo-web/nazmo.wasm; cat /tmp/br; grep -i 'content-encoding: br' /tmp/br; grep -i 'content-type: application/wasm' /tmp/br
+          for f in nazmo.wasm nazmo.mjs sw.js composeResources/app.naviamp.ui.generated.resources/font/inter.ttf; do curl -fsS "localhost:9180/$f" | cmp - "apps/web/build/nazmo-web/$f"; done
           curl -fsSI -H 'Accept-Encoding: gzip' localhost:9180/nazmo.wasm > /tmp/cab; cat /tmp/cab; grep -i 'content-type: application/wasm' /tmp/cab; grep -i 'content-encoding: gzip' /tmp/cab
       - name: Probar con el motor de Safari y con Chromium
         run: |

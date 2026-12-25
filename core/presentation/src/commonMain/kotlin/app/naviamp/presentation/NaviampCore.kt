@@ -1101,12 +1101,15 @@ class NaviampCore private constructor(
                 castPicker = castPicker,
                 showCastRoutePicker = availableCast?.showRoutePicker,
                 playbackOutputs = playbackOutputs,
-                forkOtherDevices = ForkOtherDevices(stateStore, providerSource, home, playlistBrowse, livePlayback) { tracks, index, seconds ->
+                forkOtherDevices = ForkOtherDevices(stateStore, providerSource, home, playlistBrowse, livePlayback, scope, { routedPlaybackEffects.pause() }) { tracks, index, seconds ->
                     // En pausa, la canción nueva heredaría la pausa.
                     if (livePlayback.state.value.playbackState == app.naviamp.domain.playback.PlaybackState.Paused) routedPlaybackEffects.stop()
+                    val start = tracks[index].id
+                    if (seconds > 1) app.naviamp.domain.playback.ForkStartAt.set(start, seconds)
                     mediaTransactions.play(tracks, index)
-                    if (seconds > 3) routedPlaybackEffects.replayCurrent(seconds)
-                }.also { others -> scope.launch { others.shareQueue() } },
+                    // Si suena por Cast, no ha pasado por aquí: se le dice después.
+                    app.naviamp.domain.playback.ForkStartAt.take(start)?.let(routedPlaybackEffects::replayCurrent)
+                }.also { others -> scope.launch { others.shareQueue() }; scope.launch { others.yieldToOthers() } },
                 vehicleCollections = NaviampCoreVehicleCollectionAccess(stateStore.state, providerSource, queuePlayback),
                 vehicleArtwork = services.content.artwork?.let { NaviampCoreVehicleArtworkSource(stateStore.state, providerSource, it) },
                 vehicleLibrary = { labels -> NaviampCoreVehicleLibraryAccess(stateStore.state, providerSource,

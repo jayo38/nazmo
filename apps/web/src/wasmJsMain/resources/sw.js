@@ -2,6 +2,10 @@
 // scripts/lista-web.sh rellena estas dos líneas al montar la web.
 const VERSION = 'sin-lista';
 const LISTA = [];
+// Cada archivo va con su huella: al actualizar solo se baja lo que ha cambiado.
+const HUELLAS = '__huellas';
+const huellaDe = async (r) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await r.arrayBuffer()))]
+  .map((n) => n.toString(16).padStart(2, '0')).join('').slice(0, 12);
 const CAJA = 'nazmo-' + VERSION, AJUSTES = 'nazmo-ajustes';
 const base = new URL('./', self.location).pathname;
 const espera = (ms) => new Promise((_, no) => setTimeout(() => no(new Error('sin respuesta')), ms));
@@ -9,8 +13,22 @@ const espera = (ms) => new Promise((_, no) => setTimeout(() => no(new Error('sin
 self.addEventListener('install', (e) => e.waitUntil((async () => {
   // Se guarda todo o nada: así nunca se mezclan archivos de dos versiones.
   const caja = await caches.open(CAJA);
+  const viejas = [];
+  for (const n of await caches.keys()) {
+    if (!n.startsWith('nazmo-') || n === CAJA || n === AJUSTES) continue;
+    const vieja = await caches.open(n), h = await vieja.match(base + HUELLAS);
+    if (h) viejas.push([vieja, await h.json()]);
+  }
+  // Lo que la página acaba de bajar en esta misma visita, si es exactamente de esta versión.
+  const previa = await caches.open('nazmo-previa');
   const faltan = [];
-  for (const f of LISTA) if (!(await caja.match(base + f))) faltan.push(f);
+  for (const [f, huella] of LISTA) {
+    if (await caja.match(base + f)) continue;
+    const igual = viejas.find(([, h]) => h[f] === huella);
+    let copia = igual && await igual[0].match(base + f);
+    if (!copia) { const p = await previa.match(base + f); if (p && await huellaDe(p.clone()) === huella) copia = p; }
+    if (copia) await caja.put(base + f, copia); else faltan.push(f);
+  }
   const uno = async () => {
     for (let f; (f = faltan.shift()) !== undefined;) {
       const r = await fetch(base + f, { cache: 'no-cache' });
@@ -19,6 +37,7 @@ self.addEventListener('install', (e) => e.waitUntil((async () => {
     }
   };
   await Promise.all([uno(), uno(), uno(), uno()]);
+  await caja.put(base + HUELLAS, new Response(JSON.stringify(Object.fromEntries(LISTA))));
   const ajustes = await fetch(base + 'settings.js', { cache: 'no-cache' });
   if (ajustes.ok) await (await caches.open(AJUSTES)).put(base + 'settings.js', ajustes);
   await self.skipWaiting();
