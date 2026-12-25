@@ -166,22 +166,37 @@
       volumen(v) { audio.volume = Math.max(0, Math.min(1, v)); },
       posicion: () => audio.currentTime || 0,
       sonando: () => !audio.paused,
-      direccion: () => audio.currentSrc || '',
       duracion: () => (Number.isFinite(audio.duration) ? audio.duration : -1),
     };
   };
   const nazmoAudio = crearSonido(), nazmoMuestra = crearSonido();
 
-  // Al cerrar la web a media canción, Navidrome la daría por sonando hasta el final: se le dice que se ha parado.
-  addEventListener('pagehide', (e) => {
-    const u = nazmoAudio.direccion();
-    if (e.persisted || !nazmoAudio.sonando() || !/\/rest\/stream/.test(u)) return;
-    const d = new URL(u), id = d.searchParams.get('id');
-    d.pathname = d.pathname.replace(/\/rest\/.*$/, '/rest/reportPlayback.view');
-    for (const [k, v] of Object.entries({ mediaId: id, mediaType: 'song', positionMs: Math.round(nazmoAudio.posicion() * 1000), state: 'stopped',
-      ignoreScrobble: 'true', c: 'Naviamp nz-' + nazmoAparato() })) d.searchParams.set(k, v);
-    d.searchParams.delete('id'); navigator.sendBeacon(d.href);
+  // ---- Avisar a Navidrome de que la web se ha cerrado ----
+  // Navidrome recuerda 30 min lo que quedó en pausa y lo enseñaría en los otros aparatos («Continuar aquí»). El iPhone no avisa
+  // al cerrar la app, solo al dejar de verse: en pausa se quita entonces, y al volver a verse se pone otra vez.
+  const pedir = globalThis.fetch;
+  let dicho = null, quitado = false; // dicho: lo último que la app contó a Navidrome (solo en memoria)
+  const contar = (estado) => {
+    const { url, datos, enUrl } = dicho, d = new URLSearchParams(datos);
+    d.set('state', estado); if (nazmoAudio.posicion() > 0) d.set('positionMs', Math.round(nazmoAudio.posicion() * 1000));
+    if (enUrl) navigator.sendBeacon(`${url}?${d}`); else navigator.sendBeacon(url, d);
+    quitado = estado === 'stopped';
+  };
+  const quitarSiPausa = () => { if (dicho && !quitado && document.hidden && !nazmoAudio.sonando()) contar('stopped'); };
+  globalThis.fetch = function (r, o) {
+    const p = pedir.call(this, r, o), u = String(r?.url ?? r);
+    if (u.includes('/rest/reportPlayback.view')) (async () => {
+      const [url, q] = u.split('?'), cuerpo = o?.body ? await new Response(o.body).text() : '';
+      const datos = [q, cuerpo].filter(Boolean).join('&'), estado = new URLSearchParams(datos).get('state');
+      dicho = estado === 'stopped' ? null : { url: new URL(url, location).href, datos, enUrl: !cuerpo }; quitado = false;
+      await p; quitarSiPausa(); // se pausó desde la pantalla de bloqueo
+    })().catch(() => {});
+    return p;
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) quitarSiPausa(); else if (dicho && quitado && !nazmoAudio.sonando()) contar('paused');
   });
+  addEventListener('pagehide', (e) => { if (!e.persisted && dicho && !quitado) contar('stopped'); });
 
   // ---- Pantalla de bloqueo ----
   const ms = navigator.mediaSession;
