@@ -6,6 +6,10 @@ const CLAVE = process.env.CLAVE_PRUEBA;
 let mal = 0;
 const mira = (ok, texto) => { console.log(ok ? 'OK' : 'MAL', texto); if (!ok) mal++; };
 
+// Entran con la misma cuenta y el último play para al otro (una sola sesión): cada uno suena y se mide en su turno.
+let turno = Promise.resolve();
+const enTurno = (hacer) => { const r = turno.then(hacer); turno = r.catch(() => {}); return r; };
+
 const probar = async (nombre, motor, opciones, movil) => {
     const nav = await motor.launch(motor === chromium ? { args: ['--autoplay-policy=user-gesture-required'] } : {});
     const p = await (await nav.newContext({ ...opciones, locale: 'es-ES' })).newPage();
@@ -36,8 +40,10 @@ const probar = async (nombre, motor, opciones, movil) => {
             await toca(140, 620, 2000); await toca(180, 85); await p.keyboard.type('Cancion 1', { delay: 40 });
             await p.waitForTimeout(5000); await foto(3);
             paso = 'sonar';
-            await toca(150, 206, 6000); await foto(4);
-            const seg = await p.evaluate(() => globalThis.nazmoAudio.posicion());
+            const seg = await enTurno(async () => {
+                await toca(150, 206, 6000); await foto(4);
+                return p.evaluate(() => globalThis.nazmoAudio.posicion());
+            });
             console.log(nombre, 'segundos', seg);
             // El WebKit de Linux puede venir sin MP3: ahí solo se avisa.
             if (motor === chromium) mira(seg > 1, `${nombre}: suena`);
