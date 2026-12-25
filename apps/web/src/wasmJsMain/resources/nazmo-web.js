@@ -165,6 +165,7 @@
       },
       volumen(v) { audio.volume = Math.max(0, Math.min(1, v)); },
       posicion: () => audio.currentTime || 0,
+      sonando: () => !audio.paused,
       duracion: () => (Number.isFinite(audio.duration) ? audio.duration : -1),
     };
   };
@@ -193,6 +194,57 @@
       : (e.ctrlKey || e.metaKey) && e.code === 'ArrowLeft' ? 'anterior' : null;
     if (t && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); cb(t); }
   }, { capture: true });
+
+  // ---- Teclado del móvil ----
+  // El iPhone pone el teclado encima de la página sin encogerla: se encoge aquí, y la app sube sola el campo donde se escribe.
+  const vista = globalThis.visualViewport, tactil = /iPhone|iPad|Android/.test(navigator.userAgent) || navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
+  const campoActivo = () => {
+    let e = document.activeElement;
+    while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+    return e && /^(INPUT|TEXTAREA)$/.test(e.tagName) ? e : null;
+  };
+  const altoTeclado = () => Math.round(document.documentElement.clientHeight - vista.height);
+  // Hueco mínimo para la rayita de inicio del iPhone: lo justo para que no tape los nombres de la barra.
+  let margen = 0;
+  const medirMargen = (conTeclado) => {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;visibility:hidden;width:0;height:env(safe-area-inset-bottom)';
+    document.body.append(d); margen = conTeclado ? 0 : Math.min(16, d.offsetHeight); d.remove();
+  };
+  medirMargen(false); addEventListener('orientationchange', () => setTimeout(() => { medirMargen(false); dispatchEvent(new Event('resize')); }, 300));
+  globalThis.nazmoMargen = () => margen;
+  globalThis.nazmoEscribiendo = () => !!campoActivo();
+  if (vista && tactil) {
+    let puesto = '', espera = 0;
+    const ajustar = () => {
+      const caja = document.getElementById('nazmo'); if (!caja) return;
+      const alto = document.documentElement.clientHeight;
+      // En una tableta apaisada, encoger cambiaría el diseño entero mientras se escribe.
+      const grande = innerWidth >= 900 && alto >= 480;
+      const abierto = vista.scale < 1.02 && !grande && campoActivo() && altoTeclado() > 120;
+      const arriba = abierto ? Math.max(0, Math.round(vista.offsetTop)) : 0;
+      const nuevo = abierto ? arriba + '/' + Math.round(vista.height) : '';
+      if (nuevo === puesto) return;
+      puesto = nuevo;
+      caja.style.top = abierto ? `max(${arriba}px, env(safe-area-inset-top))` : '';
+      caja.style.bottom = abierto ? 'auto' : '';
+      caja.style.height = abierto ? Math.round(arriba + vista.height - caja.getBoundingClientRect().top) + 'px' : '';
+      medirMargen(abierto);
+      dispatchEvent(new Event('resize')); // Compose solo se mide de nuevo con este aviso.
+    };
+    const luego = () => { clearTimeout(espera); espera = setTimeout(ajustar, 60); };
+    vista.addEventListener('resize', luego); vista.addEventListener('scroll', luego);
+    addEventListener('focusin', luego); addEventListener('focusout', luego); addEventListener('orientationchange', luego);
+    // Safari a veces no hace caso a la primera petición de teclado y Compose ya no la repite: el campo parece activo
+    // y no sale nada. Si al tocar ya estaba activo y no hay teclado, se vuelve a pedir dentro del propio toque.
+    let antes = null, x = 0, y = 0;
+    addEventListener('touchstart', (e) => { antes = campoActivo(); x = e.touches[0].clientX; y = e.touches[0].clientY; }, { capture: true, passive: true });
+    addEventListener('touchend', (e) => {
+      const campo = campoActivo(), t = e.changedTouches[0];
+      if (!campo || campo !== antes || altoTeclado() > 120 || Math.hypot(t.clientX - x, t.clientY - y) > 10) return;
+      campo.blur(); campo.focus();
+    }, { passive: true });
+  }
 
   // ---- Copia de ajustes: un archivo que se baja o se elige ----
   const nazmoCopia = {

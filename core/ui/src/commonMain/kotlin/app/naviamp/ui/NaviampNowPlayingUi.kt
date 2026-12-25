@@ -1119,7 +1119,8 @@ private fun NowPlayingDetails(
     val canTogglePlayback = nowPlaying.canPlayPause
     val height = availableHeight ?: Dp.Unspecified
     val pinBottomActions = !mobileLayout && height != Dp.Unspecified
-    val showVolume = !compactLayout || height == Dp.Unspecified || height >= 250.dp
+    // En pantalla ancha es solo un botón de altavoz: cabe siempre.
+    val showVolume = ForkUi.wideLayout || !compactLayout || height == Dp.Unspecified || height >= 250.dp
     val showRating = !compactLayout || height == Dp.Unspecified || height >= 150.dp
     // Fork (Nazmo): la etiqueta de calidad (FLAC 44.1/16…) no se enseña en el reproductor; está en ⋮ → Detalles.
     val showAudioInfo = false

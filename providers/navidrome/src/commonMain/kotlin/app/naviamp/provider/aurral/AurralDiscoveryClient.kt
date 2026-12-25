@@ -791,7 +791,7 @@ internal class AurralDiscoveryClient(
     } catch (error: Throwable) {
         if (error is CancellationException) throw error
         if (error is app.naviamp.provider.navidrome.NavidromeRateLimitException)
-            throw app.naviamp.domain.provider.ForkAurralWait((error.retryAtEpochMillis - nowMillis()) / 1_000)
+            throw app.naviamp.domain.provider.ForkAurralWait((error.retryAtEpochMillis - nowMillis() + 999) / 1_000)
         when ((error as? NavidromeHttpException)?.statusCode) {
             // A rejected login is a credential problem whether it is reported as 400 or 401.
             400, 401 -> ProviderDiscoveryStatus.SignInRequired

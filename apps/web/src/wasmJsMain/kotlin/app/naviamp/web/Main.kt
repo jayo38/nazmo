@@ -1,10 +1,19 @@
-@file:OptIn(ExperimentalWasmJsInterop::class, ExperimentalComposeUiApi::class)
+@file:OptIn(ExperimentalWasmJsInterop::class, ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 
 package app.naviamp.web
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalPlatformWindowInsets
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.PlatformInsets
+import androidx.compose.ui.platform.PlatformWindowInsets
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.window.ComposeViewport
 import app.naviamp.app.NaviampCapabilityPresentation
 import app.naviamp.app.NaviampScreenAwakeEffect
@@ -105,17 +114,45 @@ private fun start() {
     )
     ComposeViewport("nazmo") {
         LaunchedEffect(Unit) { hideLoading() }
-        NaviampRecoverableHostApp(controller) { application ->
-            NaviampCoreApp(
-                core = application.core,
-                windowController = window,
-                screenAwakeEffect = remember {
-                    NaviampScreenAwakeEffect {
-                        nazmoPantalla.encender(true)
-                        NaviampScreenAwakeLease { nazmoPantalla.encender(false) }
-                    }
-                },
-            )
+        ComputerScale(enabled = window != null) {
+            NaviampRecoverableHostApp(controller) { application ->
+                NaviampCoreApp(
+                    core = application.core,
+                    windowController = window,
+                    screenAwakeEffect = remember {
+                        NaviampScreenAwakeEffect {
+                            nazmoPantalla.encender(true)
+                            NaviampScreenAwakeLease { nazmoPantalla.encender(false) }
+                        }
+                    },
+                )
+            }
         }
     }
+}
+
+/**
+ * Mismo tamaño que la app de PC (1.15). El diseño con reproductor a la derecha pide 900x480: si la ventana es más
+ * pequeña, se encoge un poco para mantenerlo, y por debajo de eso queda el diseño estrecho a tamaño normal.
+ */
+@Composable
+private fun ComputerScale(enabled: Boolean, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val size = LocalWindowInfo.current.containerSize
+    val scale = if (!enabled || size.width == 0 || size.height == 0) 1f else {
+        val fits = minOf(size.width / density.density / 905f, size.height / density.density / 485f)
+        if (fits < 0.8f) 1f else fits.coerceAtMost(1.15f)
+    }
+    val insets = remember(density.density) {
+        object : PlatformWindowInsets {
+            private val bottom = PlatformInsets(getBottom = { (bottomMargin() * density.density).toInt() })
+            override val navigationBars get() = bottom
+            override val systemBars get() = bottom
+        }
+    }
+    CompositionLocalProvider(
+        LocalDensity provides Density(density.density * scale, density.fontScale),
+        LocalPlatformWindowInsets provides insets,
+        content = content,
+    )
 }

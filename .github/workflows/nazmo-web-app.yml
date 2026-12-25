@@ -50,6 +50,7 @@ jobs:
       - name: Archivos sueltos
         run: |
           D=apps/web/build/nazmo-web; cp -r apps/web/src/wasmJsMain/resources/. $D/
+          sh scripts/lista-web.sh $D
           cd $D && gzip -9 -k -f nazmo-web.js sw.js sqljs/*.js sqljs/*.wasm js-joda/*.js
       - uses: actions/upload-artifact@v4
         with: { name: web, path: apps/web/build/nazmo-web, retention-days: 3 }

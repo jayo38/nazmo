@@ -462,6 +462,8 @@ internal fun ForkRadioPickerDialog(colors: NaviampColors, onStart: (SharedMediaI
 internal fun ForkNavigationRail(
     colors: NaviampColors,
     selectedRoute: SharedRoute,
+    /** Hueco para el mini reproductor, que si no tapa «Ajustes». */
+    bottomSpace: androidx.compose.ui.unit.Dp = 0.dp,
     onRouteSelected: (SharedRoute) -> Unit,
 ) {
     @androidx.compose.runtime.Composable
@@ -496,6 +498,7 @@ internal fun ForkNavigationRail(
         modifier = androidx.compose.ui.Modifier
             .width(92.dp)
             .fillMaxHeight()
+            .padding(bottom = bottomSpace)
             .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

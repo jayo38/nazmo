@@ -357,6 +357,16 @@ private fun NaviampSharedAppShellContent(
             // keep replacing the route content as before.
             val sheetPresentation = !supportsPlayerWorkspace(maxWidth.value, maxHeight.value)
             val showFullNowPlaying = nowPlayingPresentable && nowPlayingOpen && !sheetPresentation
+            // Nazmo Web en ordenador: con música, el reproductor de la derecha sale abierto, como en la app de PC.
+            // Solo la primera vez: si se cierra, se queda cerrado.
+            val forkWebDesktop = app.naviamp.domain.settings.ForkWebDefaults.fixedServer && LocalNaviampWindowController.current != null
+            var forkPlayerRevealed by remember { mutableStateOf(false) }
+            LaunchedEffect(forkWebDesktop, sheetPresentation, nowPlayingPresentable) {
+                if (forkWebDesktop && !sheetPresentation && nowPlayingPresentable && !forkPlayerRevealed) {
+                    forkPlayerRevealed = true
+                    navigationActions.onOpenNowPlaying()
+                }
+            }
             val routeUsesOwnScroll = routeCanUseOwnScroll && !showFullNowPlaying
             val sheetState = rememberNaviampNowPlayingSheetState(
                 open = nowPlayingPresentable && nowPlayingOpen && sheetPresentation,
@@ -1370,7 +1380,7 @@ internal fun ConnectedContent(
         } else if (wide) {
             // Fork: en pantalla ancha, barra lateral también antes de reproducir nada.
             Row(Modifier.fillMaxSize()) {
-                if (!ForkUi.connectionScreen) ForkNavigationRail(colors, selectedRoute) { route -> ForkUi.routeJumped = true; actions.navigationActions.onRouteSelected(route) }
+                if (!ForkUi.connectionScreen) ForkNavigationRail(colors, selectedRoute, bottomSpace = ForkUi.bottomOverlay) { route -> ForkUi.routeJumped = true; actions.navigationActions.onRouteSelected(route) }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     NaviampReadableContent(colors, keepDarkSurface = selectedRoute == SharedRoute.Settings, content = browseContent)
                 }

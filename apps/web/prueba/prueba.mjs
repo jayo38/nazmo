@@ -1,4 +1,5 @@
 // Abre la web final en el motor de Safari (iPhone) y en Chromium, entra, busca y pone una canción.
+import { execSync } from 'node:child_process';
 import { chromium, devices, webkit } from 'playwright';
 
 const CLAVE = process.env.CLAVE_PRUEBA;
@@ -64,4 +65,26 @@ await Promise.all([
     probar('chrome-movil', chromium, iphone, true),
     probar('safari-pc', webkit, { viewport: { width: 1366, height: 800 } }, false),
 ]);
+// Una sola visita con conexión y después el servidor apagado: tiene que abrir igual, con la sesión puesta.
+const visitas = await Promise.all([['safari', webkit], ['chrome', chromium]].map(async ([nombre, motor]) => {
+    const nav = await motor.launch(); const c = await nav.newContext({ ...iphone, locale: 'es-ES' }); const p = await c.newPage();
+    await p.goto('http://localhost:9180/');
+    await p.waitForSelector('#carga', { state: 'detached', timeout: 60000 });
+    const guardada = await p.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((ok) => setTimeout(() => ok(false), 60000))]));
+    mira(guardada, `${nombre}: se guarda en la primera visita`);
+    // La pestaña se deja abierta: al cerrar la última, el navegador de prueba borra lo guardado.
+    return { nombre, nav, c };
+}));
+execSync('docker stop -t 2 nazmo-web-app');
+for (const { nombre, nav, c } of visitas) {
+    const p = await c.newPage();
+    try {
+        await p.goto('http://localhost:9180/');
+        await p.waitForSelector('#carga', { state: 'detached', timeout: 45000 }); await p.waitForTimeout(3000);
+        await p.screenshot({ path: `/tmp/p/sin-red-${nombre}.png` });
+        mira(true, `${nombre}: abre sin servidor`);
+    } catch (e) { mira(false, `${nombre}: abre sin servidor ${String(e).slice(0, 300)}`); }
+    await nav.close();
+}
+execSync('docker start nazmo-web-app');
 process.exit(mal ? 1 : 0);

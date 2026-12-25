@@ -87,6 +87,8 @@ internal fun online(): Boolean = js("navigator.onLine")
 internal fun isTouchDevice(): Boolean = js(
     "matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine) and (any-hover: hover)').matches || /iPhone|iPad|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)",
 )
+/** Margen de abajo (puntos) para la rayita de inicio del iPhone; 0 en lo demás y con el teclado abierto. */
+internal fun bottomMargin(): Double = js("globalThis.nazmoMargen()")
 internal fun setFullscreen(on: Boolean): Unit = js(
     "{ (on ? document.documentElement.requestFullscreen?.() : (document.fullscreenElement && document.exitFullscreen()))?.catch?.(() => {}); }",
 )
