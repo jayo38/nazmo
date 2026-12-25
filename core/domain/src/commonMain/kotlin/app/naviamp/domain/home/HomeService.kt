@@ -14,6 +14,11 @@ import app.naviamp.domain.provider.AlbumListType
 import app.naviamp.domain.provider.MediaProvider
 import app.naviamp.domain.settings.ForkHomeMixes
 import app.naviamp.domain.settings.RecentRadioStream
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 data class HomeContent(
     val date: HomeDate = HomeDate(year = 1970, dayOfYear = 1),
@@ -153,39 +158,67 @@ class HomeService(
         recentInternetRadioStations: List<InternetRadioStation> = emptyList(),
         artistLimit: Int = HomeDefaultArtistLimit,
         forceRefreshRecentlyAdded: Boolean = false,
-    ): HomeContent {
-        val genres = runCatching { provider.genres(limit = 12) }
-            .getOrDefault(emptyList())
-            .rotatedBy(date.dayOfYear)
-        val genreSpotlight = genres.firstOrNull()
-        val decadePick = pickHomeDecade()
-        val firstPlaylists = runCatching { playlists(limit = 50) }.getOrDefault(emptyList())
-        // Fork: si hay 50 o más, se piden todas para encontrar las semanales.
-        val allPlaylists = if (firstPlaylists.size < 50) firstPlaylists
-            else runCatching { provider.playlists(500) }.getOrDefault(firstPlaylists)
-        val playlistPartition = firstPlaylists.take(50).partitionNavibeatMixes()
-        val forkMixes = ForkHomeMixes.pick(allPlaylists)
-        val forkMixTracks = forkMixes.filter { it.coverArtId == null }.associate { playlist ->
-            playlist.id to runCatching { provider.playlistTracks(playlist.id) }.getOrDefault(emptyList())
-        }
+    ): HomeContent = coroutineScope {
+        // Fork: se pide todo a la vez (como máximo [HomeMaxParallelRequests]) para que Inicio salga antes.
+        val gate = Semaphore(HomeMaxParallelRequests)
+        fun <T> request(block: suspend () -> T): Deferred<T> = async { gate.withPermit { block() } }
 
-        val favoriteArtists = loadFavoriteArtists()
-        val randomPool = runCatching { albumList(AlbumListType.Random, limit = 14) }.getOrDefault(emptyList())
-        return HomeContent(
-            date = date,
-            recentlyAddedAlbums = runCatching {
+        val genresRequest = request {
+            val genres = runCatching { provider.genres(limit = 12) }
+                .getOrDefault(emptyList())
+                .rotatedBy(date.dayOfYear)
+            genres to genres.firstOrNull()?.let { genre ->
+                runCatching { albumsByGenre(genre.name, limit = 6) }.getOrDefault(emptyList())
+            }.orEmpty()
+        }
+        val playlistsRequest = request {
+            val first = runCatching { playlists(limit = 50) }.getOrDefault(emptyList())
+            // Fork: si hay 50 o más, se piden todas para encontrar las semanales.
+            val all = if (first.size < 50) first
+                else runCatching { provider.playlists(500) }.getOrDefault(first)
+            val mixes = ForkHomeMixes.pick(all)
+            val mixTracks = mixes.filter { it.coverArtId == null }.associate { playlist ->
+                playlist.id to runCatching { provider.playlistTracks(playlist.id) }.getOrDefault(emptyList())
+            }
+            Triple(first.take(50).partitionNavibeatMixes(), mixes, mixTracks)
+        }
+        val favoriteArtistsRequest = request { loadFavoriteArtists() }
+        val randomRequest = request {
+            runCatching { albumList(AlbumListType.Random, limit = 14) }.getOrDefault(emptyList())
+        }
+        val newestRequest = request {
+            runCatching {
                 albumList(
                     AlbumListType.Newest,
                     limit = 8,
                     maxAgeMillis = if (forceRefreshRecentlyAdded) 0L else HomeRecentlyAddedMaximumAgeMillis,
                 )
-            }.getOrDefault(emptyList()),
+            }.getOrDefault(emptyList())
+        }
+        val recentRequest = request {
+            runCatching { albumList(AlbumListType.Recent, limit = 6) }.getOrDefault(emptyList())
+        }
+        val frequentRequest = request {
+            runCatching { albumList(AlbumListType.Frequent, limit = 6) }.getOrDefault(emptyList())
+        }
+        val artistsRequest = request { runCatching { artists(limit = artistLimit) }.getOrDefault(emptyList()) }
+        val radioStationsRequest = request { runCatching { internetRadioStations() }.getOrDefault(emptyList()) }
+        val decadeRequest = request { pickHomeDecade() }
+
+        val (genres, genreSpotlightAlbums) = genresRequest.await()
+        val (playlistPartition, forkMixes, forkMixTracks) = playlistsRequest.await()
+        val favoriteArtists = favoriteArtistsRequest.await()
+        val randomPool = randomRequest.await()
+        val decadePick = decadeRequest.await()
+        HomeContent(
+            date = date,
+            recentlyAddedAlbums = newestRequest.await(),
             // Mix tiles start similar-song radio; without track radio they would only replay albums.
             mixAlbums = if (provider.capabilities.supportsTrackRadio) randomPool.take(8) else emptyList(),
-            recentAlbums = runCatching { albumList(AlbumListType.Recent, limit = 6) }.getOrDefault(emptyList()),
-            frequentAlbums = runCatching { albumList(AlbumListType.Frequent, limit = 6) }.getOrDefault(emptyList()),
+            recentAlbums = recentRequest.await(),
+            frequentAlbums = frequentRequest.await(),
             randomAlbums = randomPool.drop(8).ifEmpty { randomPool }.take(6),
-            artists = runCatching { artists(limit = artistLimit) }.getOrDefault(emptyList()),
+            artists = artistsRequest.await(),
             favoriteArtists = favoriteArtists,
             favoriteArtistsStatus = favoriteStatus,
             favoriteArtistLastPlayed = sourceId?.let { id ->
@@ -197,13 +230,11 @@ class HomeService(
             recentlyPlayedTracks = sourceId
                 ?.let { id -> runCatching { libraryRepository?.recentlyPlayedTracks(id, 12) }.getOrNull() }
                 .orEmpty(),
-            radioStations = runCatching { internetRadioStations() }.getOrDefault(emptyList()),
+            radioStations = radioStationsRequest.await(),
             recentInternetRadioStations = recentInternetRadioStations,
             genres = genres,
-            genreSpotlight = genreSpotlight,
-            genreSpotlightAlbums = genreSpotlight?.let { genre ->
-                runCatching { albumsByGenre(genre.name, limit = 6) }.getOrDefault(emptyList())
-            }.orEmpty(),
+            genreSpotlight = genres.firstOrNull(),
+            genreSpotlightAlbums = genreSpotlightAlbums,
             decadeLabel = decadePick?.label ?: "Decade",
             decadeFromYear = decadePick?.fromYear ?: 0,
             decadeToYear = decadePick?.toYear ?: 0,
@@ -400,6 +431,8 @@ const val HomeStationLibrary = "library"
 const val HomeStationRandomAlbum = "random-album"
 const val HomeStationSomethingNew = "something-new"
 const val HomeDefaultArtistLimit = 50
+
+private const val HomeMaxParallelRequests = 6
 
 private const val HomeStationGenrePrefix = "genre:"
 private const val HomeStationDecadePrefix = "decade:"

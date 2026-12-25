@@ -1,3 +1,7 @@
+## Nazmo 71 (v2.13.4-nz.071)
+- Inicio carga antes
+- Las solicitudes canceladas ya no salen como fallidas
+
 ## Nazmo 70 (v2.13.4-nz.070)
 - Listas semanales: cada usuario ve las suyas y puede guardarlas
 

@@ -19,7 +19,7 @@ class ForkAurralRequestsTest {
         assertEquals(ForkAurralRequestVisualState.Available, state("completed"))
         assertEquals(ForkAurralRequestVisualState.Available, state("available"))
         assertEquals(ForkAurralRequestVisualState.Failed, state("failed"))
-        assertEquals(ForkAurralRequestVisualState.Failed, state("cancelled"))
+        assertEquals(ForkAurralRequestVisualState.Available, state("unchanged"))
         assertEquals(ForkAurralRequestVisualState.Review, state("blocked"))
         val shown = setOf(ForkAurralRequestVisualState.Downloading, ForkAurralRequestVisualState.Available,
             ForkAurralRequestVisualState.Failed, ForkAurralRequestVisualState.Review)
@@ -53,6 +53,21 @@ class ForkAurralRequestsTest {
         assertEquals(listOf("blocked", "Mía", "failed", "ajena", "sin"), rows.map { it.title })
         assertEquals(listOf("failed"), rows.filter { it.canRetry }.map { it.title })
         assertEquals(listOf("blocked"), rows.filter { it.canReview }.map { it.title })
+    }
+
+    @Test fun cancelledRequestsAreNotListed() {
+        fun activity(id: String, status: String, song: String = id) = ProviderDiscoveryActivity(id, status,
+            ProviderDiscoveryRequestIdentity(jobIds = listOf(DiscoveryJobId(id))), artistName = "Artista", kind = "track_download",
+            trackName = song)
+        val rows = forkRequestRows(
+            listOf(record("local", "Local", DiscoveryAcquisitionPhase.Cancelled),
+                record("anulada", "Anulada", DiscoveryAcquisitionPhase.Queued),
+                record("repetida", "Repetida", DiscoveryAcquisitionPhase.Queued)),
+            listOf(activity("1", "cancelled", "Anulada"), activity("2", "cancelled", "Repetida"),
+                activity("3", "pending", "Repetida"), activity("4", "canceled"), activity("5", "failed")))
+
+        assertEquals(setOf("Repetida", "5"), rows.map { it.title }.toSet())
+        assertEquals(listOf("5"), rows.filter { it.canRetry }.map { it.title })
     }
 
     @Test fun sampleStateBelongsOnlyToItsOwnRow() {

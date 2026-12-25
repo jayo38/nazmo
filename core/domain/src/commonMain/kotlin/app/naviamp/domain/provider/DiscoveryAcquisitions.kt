@@ -206,6 +206,8 @@ fun acquisitionPhase(raw: String?): DiscoveryAcquisitionPhase = when (raw?.lower
     "blocked", "review_required" -> DiscoveryAcquisitionPhase.Blocked
     "failed" -> DiscoveryAcquisitionPhase.Failed
     "cancelled", "canceled" -> DiscoveryAcquisitionPhase.Cancelled
+    // Buscó mejor calidad y no la había: la que hay vale.
+    "unchanged" -> DiscoveryAcquisitionPhase.Available
     "download_source_missing" -> DiscoveryAcquisitionPhase.MissingSource
     "saved", "inlibrary" -> DiscoveryAcquisitionPhase.Saved
     else -> DiscoveryAcquisitionPhase.Unknown

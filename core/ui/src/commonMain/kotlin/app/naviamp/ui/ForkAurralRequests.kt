@@ -71,15 +71,23 @@ internal fun forkRequestRows(
 ): List<ForkRequestRowUi> {
     val pending = activity.filter { it.releaseGroupMbid != null || it.identity?.managedAlbumId != null || it.kind in ForkRequestKinds }
         .toMutableList()
-    val mine = acquisitions.sortedByDescending { it.createdAtMillis }.map { record ->
+    // Las canceladas (las que Aurral anula al renovar las listas) no son fallos: no se enseñan.
+    fun ProviderDiscoveryActivity.cancelled() = acquisitionPhase(status) == DiscoveryAcquisitionPhase.Cancelled
+    val mine = acquisitions.sortedByDescending { it.createdAtMillis }.mapNotNull { record ->
         val same = pending.filter { it.matches(record) }
         pending.removeAll(same)
-        val server = same.firstOrNull()
+        // Si se volvió a pedir, manda la que no está cancelada.
+        val server = same.firstOrNull { !it.cancelled() } ?: same.firstOrNull()
         val own = forkRequestVisualState(record.phase)
         val state = server?.let { forkRequestVisualState(acquisitionPhase(it.status)) }
             // "Disponible" en la biblioteca manda sobre un historial antiguo del servidor.
             ?.takeUnless { own == ForkAurralRequestVisualState.Available || it == ForkAurralRequestVisualState.Review && server.status == null }
             ?: own
+        val serverDecides = server != null && own != ForkAurralRequestVisualState.Available &&
+            !(forkRequestVisualState(acquisitionPhase(server.status)) == ForkAurralRequestVisualState.Review && server.status == null)
+        val cancelled = if (serverDecides) server?.cancelled() == true
+            else own != ForkAurralRequestVisualState.Available && record.phase == DiscoveryAcquisitionPhase.Cancelled
+        if (cancelled) return@mapNotNull null
         ForkRequestRowUi(
             id = "local:${record.id}",
             title = record.trackTitle ?: record.releaseTitle ?: server?.displayTitle() ?: record.artistName,
@@ -94,7 +102,7 @@ internal fun forkRequestRows(
             awaitingReview = server?.status == "blocked",
         )
     }
-    val server = pending.map { item ->
+    val server = pending.filterNot { it.cancelled() }.map { item ->
         ForkRequestRowUi(
             id = "remote:${item.id}",
             title = item.displayTitle() ?: item.artistName ?: "Solicitud",

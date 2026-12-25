@@ -17,10 +17,12 @@ import app.naviamp.domain.provider.MediaProvider
 import app.naviamp.domain.provider.MediaSearchResults
 import app.naviamp.domain.provider.ProviderCapabilities
 import app.naviamp.domain.radio.libraryRecentRadioStream
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class HomeServiceTest {
     @Test
@@ -137,6 +139,30 @@ class HomeServiceTest {
 
         assertEquals(listOf("weekly"), home.forkMixPlaylists.map { it.id })
         assertEquals(50, home.playlists.size)
+    }
+
+    /** Con servidor lento (500 ms por petición), lo que tarda Inicio en estar. */
+    @Test
+    fun loadAsksTheServerSeveralThingsAtOnce() = runTest {
+        val fake = FakeHomeProvider(supportsArtistFavorites = true)
+        suspend fun <T> slow(value: suspend () -> T): T { delay(500); return value() }
+        val provider = object : MediaProvider by fake {
+            override suspend fun genres(limit: Int) = slow { listOf(Genre("Rock")) }
+            override suspend fun playlists(limit: Int) = slow { fake.playlists(limit) }
+            override suspend fun favoriteArtists(limit: Int) = slow { fake.favoriteArtists(limit) }
+            override suspend fun albumList(type: AlbumListType, limit: Int) = slow { fake.albumList(type, limit) }
+            override suspend fun artists(limit: Int) = slow { fake.artists(limit) }
+            override suspend fun internetRadioStations() = slow { fake.internetRadioStations() }
+            override suspend fun albumsByGenre(genre: String, limit: Int) = slow { listOf(album("genre")) }
+            override suspend fun albumsByYear(fromYear: Int, toYear: Int, limit: Int) = slow { listOf(album("year")) }
+        }
+
+        val home = HomeService(provider = provider, date = HomeDate(year = 2026, dayOfYear = 1)).load()
+
+        assertEquals(listOf(album("genre")), home.genreSpotlightAlbums)
+        assertEquals(listOf(album("year")), home.decadeAlbums)
+        assertEquals(listOf(radioStation("station")), home.radioStations)
+        assertTrue(testScheduler.currentTime <= 1500, "Inicio tarda ${testScheduler.currentTime} ms")
     }
 
     @Test
