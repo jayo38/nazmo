@@ -1039,6 +1039,8 @@ class NaviampCoreConnectionController(
             sessionPort.verifyAurralCompanion(companion)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
+        } catch (wait: app.naviamp.domain.provider.ForkAurralWait) {
+            return wait.message
         } catch (_: Exception) {
             app.naviamp.domain.provider.ProviderDiscoveryStatus.Unavailable
         }
