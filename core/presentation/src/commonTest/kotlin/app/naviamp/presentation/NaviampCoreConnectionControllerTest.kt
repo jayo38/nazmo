@@ -457,6 +457,26 @@ class NaviampCoreConnectionControllerTest {
         }
     }
 
+    @Test fun pressingConnectManyTimesChecksTheCompanionOnce() = kotlinx.coroutines.test.runTest {
+        val fixture = fixture()
+        val companion = app.naviamp.domain.source.AurralCompanion(true, "https://aurral.example", "secondary", "wrong")
+        fixture.port.companionVerification = app.naviamp.domain.provider.ProviderDiscoveryStatus.SignInRequired
+        fixture.controller.dispatch(NaviampCoreCommand.Connection.ChangeForm(ConnectionFormState(
+            serverUrl = "https://music.example", username = "demo", password = "p", aurralCompanion = companion)))
+        val gate = CompletableDeferred<Unit>().also { fixture.port.verificationGate = it }
+        val saves = List(9) { launch { fixture.controller.execute(NaviampCoreCommand.Connection.Connect) } }
+        runCurrent()
+        assertTrue(fixture.store.state.value.shell.connectionSettings.connection.isConnecting)
+        gate.complete(Unit)
+        saves.forEach { it.join() }
+        repeat(9) { fixture.controller.execute(NaviampCoreCommand.Connection.Connect) }
+        val connection = fixture.store.state.value.shell.connectionSettings.connection
+        assertEquals(1, fixture.port.verifiedCompanions.size)
+        assertFalse(connection.isConnecting)
+        assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Key("connection_aurral_companion_sign_in_failed"), connection.status)
+        assertTrue(fixture.port.connectRequests.isEmpty())
+    }
+
     @Test fun editingTheFormWhileTheCompanionIsCheckedDiscardsTheStaleSave() = kotlinx.coroutines.test.runTest {
         val fixture = fixture()
         fixture.controller.execute(NaviampCoreCommand.Connection.ConnectSaved(savedConnectionUi()))

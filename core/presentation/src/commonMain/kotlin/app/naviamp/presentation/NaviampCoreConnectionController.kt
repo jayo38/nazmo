@@ -112,6 +112,9 @@ class NaviampCoreConnectionController(
     private var certificateSelectionGeneration = 0L
     /** Changes whenever the editor opens, closes or changes, so a slow save can tell it is stale. */
     private var editorGeneration = 0L
+    private val forkAurralGate = ForkAurralGate()
+    /** Comprobación de Aurral en marcha: otra pulsación en «Conectar» sin cambios no lanza una segunda. */
+    private var forkCheckingGeneration: Long? = null
     /** Reconnects of the current source running under an open editor that did not start them (#727). */
     private var editorGuardedReconnects = 0
     /** The route the open editor belongs to; null while no editor is open. */
@@ -986,6 +989,7 @@ class NaviampCoreConnectionController(
      * suspends; a check that completes after Cancel, a form change or a newer save is discarded.
      */
     private suspend fun save() {
+        if (forkCheckingGeneration == editorGeneration) return
         val form = stateStore.state.value.shell.connectionSettings.connection.form
         val editId = editingConnectionId
         val original = originalEditingForm
@@ -999,7 +1003,16 @@ class NaviampCoreConnectionController(
             return
         }
         if (formError == null && companion != null && companionNeedsVerification(form, editId, original)) {
-            val error = companionVerificationError(companion)
+            forkCheckingGeneration = generation
+            forkShowChecking(true)
+            val error = try {
+                companionVerificationError(companion, repeated = true)
+            } finally {
+                if (forkCheckingGeneration == generation) {
+                    forkCheckingGeneration = null
+                    forkShowChecking(false)
+                }
+            }
             if (generation != editorGeneration) return
             if (error != null) { showFormError(NaviampConnectionStatus.Key(error)); return }
         }
@@ -1034,9 +1047,12 @@ class NaviampCoreConnectionController(
             (editId == null || companion != original?.aurralCompanion)
     }
 
-    private suspend fun companionVerificationError(companion: app.naviamp.domain.source.AurralCompanion): String? {
+    private suspend fun companionVerificationError(
+        companion: app.naviamp.domain.source.AurralCompanion,
+        repeated: Boolean = false,
+    ): String? {
         val status = try {
-            sessionPort.verifyAurralCompanion(companion)
+            forkAurralGate.check(companion, repeated) { sessionPort.verifyAurralCompanion(companion) }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (wait: app.naviamp.domain.provider.ForkAurralWait) {
@@ -1068,6 +1084,14 @@ class NaviampCoreConnectionController(
         stateStore.updateShell { shell -> shell.copy(connectionSettings = shell.connectionSettings.copy(
             connection = shell.connectionSettings.connection.copy(status = runtime.status,
                 statusIsError = runtime.phase == NaviampConnectionPhase.Failed || runtime.statusIsError))) }
+    }
+
+    /** El botón dice «Conectando» y no se puede pulsar mientras se comprueba Aurral. */
+    private fun forkShowChecking(checking: Boolean) {
+        val runtime = connection.state.value
+        stateStore.updateShell { shell -> shell.copy(connectionSettings = shell.connectionSettings.copy(
+            connection = shell.connectionSettings.connection.copy(
+                isConnecting = checking || (runtime.isConnecting && !runtime.backgroundRecovery)))) }
     }
 
     private fun showFormError(status: NaviampConnectionStatus) {
