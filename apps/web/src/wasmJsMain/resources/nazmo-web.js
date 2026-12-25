@@ -8,8 +8,9 @@
     p.onsuccess = () => ok(p.result); p.onerror = () => mal(p.error);
   });
   const tx = (almacen, modo, f) => new Promise((ok, mal) => {
-    const t = idb.transaction(almacen, modo); const r = f(t.objectStore(almacen));
-    t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => mal(t.error);
+    const t = idb.transaction(almacen, modo); const r = Array.isArray(almacen) ? f(...almacen.map((a) => t.objectStore(a))) : f(t.objectStore(almacen));
+    // Siempre con motivo: la app no entiende un fallo vacío y se quedaría esperando.
+    t.oncomplete = () => ok(r && r.result); t.onabort = () => mal(t.error || new Error('El navegador no pudo guardar o leer'));
   });
 
   // ---- Cifrado: la base lleva las contraseñas, así que nunca se escribe sin cifrar ----
@@ -89,16 +90,23 @@
   };
 
   // ---- Archivos descargados ----
+  // Como bytes y no como Blob: Safari no guarda Blobs en modo privado. Los tamaños van aparte para no leer la música al abrir.
+  const TAM = 'tamanos';
   const nazmoArchivos = {
     existe: (r) => tam.has(r),
     tamano: (r) => tam.get(r) || 0,
     empezar: () => [],
     anadir(partes, bytes) { partes.push(bytes); },
     async terminar(partes, ruta) {
-      const b = new Blob(partes); await tx('archivos', 'readwrite', (s) => s.put(b, ruta)); tam.set(ruta, b.size); return b.size;
+      const b = await new Blob(partes).arrayBuffer(); const antes = tam.get(ruta); tam.set(ruta, b.byteLength);
+      try { await tx(['archivos', 'datos'], 'readwrite', (a, d) => { a.put(b, ruta); d.put(new Map(tam), TAM); }); } catch (e) {
+        if (antes === undefined) tam.delete(ruta); else tam.set(ruta, antes);
+        throw e;
+      }
+      return b.byteLength;
     },
     temporal: (partes) => URL.createObjectURL(new Blob(partes)),
-    borrar(r) { tam.delete(r); tx('archivos', 'readwrite', (s) => s.delete(r)).catch(() => {}); return true; },
+    borrar(r) { tam.delete(r); tx(['archivos', 'datos'], 'readwrite', (a, d) => { a.delete(r); d.put(new Map(tam), TAM); }).catch(() => {}); return true; },
   };
 
   // ---- Sonido: un <audio> para la cola y otro para las muestras de 30 s ----
@@ -129,7 +137,7 @@
           const b = await tx('archivos', 'readonly', (s) => s.get(url.slice(14)));
           if (mio !== turno) return;
           if (!b) { cb('error', '4'); return; }
-          final = URL.createObjectURL(b);
+          final = URL.createObjectURL(new Blob([b]));
         }
         if (final.startsWith('blob:')) urlLocal = final;
         estrenado = true; oyente = cb; audio.src = final;
@@ -216,11 +224,7 @@
       const antes = await leerBase();
       db = antes ? new SQL.Database(antes) : new SQL.Database();
       caducar(); await guardar();
-      await new Promise((ok, mal) => {
-        const t = idb.transaction('archivos'); const c = t.objectStore('archivos').openCursor();
-        c.onsuccess = () => { const x = c.result; if (x) { tam.set(x.key, x.value.size); x.continue(); } };
-        t.oncomplete = ok; t.onerror = () => mal(t.error);
-      });
+      for (const [r, n] of (await tx('datos', 'readonly', (s) => s.get(TAM))) || []) tam.set(r, n);
       navigator.storage?.persist?.();
     } catch (e) { aviso('No se pueden guardar datos en este navegador. Prueba fuera del modo privado.'); throw e; }
   };

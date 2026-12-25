@@ -25,7 +25,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: apps/web/build/nazmo-web
-          key: web-${{ hashFiles('core/**', 'providers/**', 'apps/web/src/**', 'apps/web/build.gradle.kts', 'gradle/**', '*.kts', 'gradle.properties', 'scripts/monta-web.sh') }}
+          key: web-${{ hashFiles('core/**', 'providers/**', 'apps/web/src/**/*.kt', 'apps/web/build.gradle.kts', 'gradle/**', '*.kts', 'gradle.properties', 'scripts/monta-web.sh') }}
       - if: steps.hecho.outputs.cache-hit != 'true'
         uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }
@@ -46,6 +46,11 @@ jobs:
         with:
           path: apps/web/build/nazmo-web
           key: ${{ steps.hecho.outputs.cache-primary-key }}
+      # Los archivos sueltos (js, html) se ponen siempre los de ahora, aunque lo compilado venga guardado.
+      - name: Archivos sueltos
+        run: |
+          D=apps/web/build/nazmo-web; cp -r apps/web/src/wasmJsMain/resources/. $D/
+          cd $D && gzip -9 -k -f nazmo-web.js sw.js sqljs/*.js sqljs/*.wasm js-joda/*.js
       - uses: actions/upload-artifact@v4
         with: { name: web, path: apps/web/build/nazmo-web, retention-days: 3 }
       - uses: docker/setup-buildx-action@v3
