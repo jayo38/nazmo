@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
       # Compilar tarda unos 12 min: si no ha cambiado el código, se aprovecha lo ya compilado.
       - id: hecho
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: apps/web/build/nazmo-web
           key: web-${{ hashFiles('core/**', 'providers/**', 'apps/web/src/**', 'apps/web/build.gradle.kts', 'gradle/**', '*.kts', 'gradle.properties', 'scripts/monta-web.sh') }}
@@ -40,6 +40,12 @@ jobs:
           sh scripts/monta-web.sh productionExecutable
           find apps/web/build/nazmo-web -type f \( -name '*.wasm' -o -name '*.mjs' -o -name '*.js' \) ! -name settings.js -exec gzip -9 -k {} +
           ls -la apps/web/build/nazmo-web
+      # Se guarda ya, para no volver a compilar si falla una prueba.
+      - if: steps.hecho.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: apps/web/build/nazmo-web
+          key: ${{ steps.hecho.outputs.cache-primary-key }}
       - uses: docker/setup-buildx-action@v3
       - name: Construir y arrancar
         run: |

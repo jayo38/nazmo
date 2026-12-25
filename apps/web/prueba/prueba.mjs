@@ -9,7 +9,12 @@ const probar = async (nombre, motor, opciones, movil) => {
     const nav = await motor.launch(motor === chromium ? { args: ['--autoplay-policy=user-gesture-required'] } : {});
     const p = await (await nav.newContext({ ...opciones, locale: 'es-ES' })).newPage();
     const errores = [];
-    p.on('pageerror', (e) => errores.push(String(e).slice(0, 300)));
+    let paso = 'abrir';
+    // Safari se queja si la página se cierra a mitad de una descarga: durante la recarga solo se avisa.
+    p.on('pageerror', (e) => {
+        console.log(nombre, `ERROR en «${paso}»:`, String(e).slice(0, 200), String(e.stack).slice(0, 1500));
+        if (paso !== 'recargando') errores.push(`${paso}: ${String(e).slice(0, 200)}`);
+    });
     p.on('console', (m) => m.type() === 'error' && console.log(nombre, m.text().slice(0, 200)));
     const foto = (n) => p.screenshot({ path: `/tmp/p/${nombre}-${n}.png` });
     try {
@@ -20,13 +25,16 @@ const probar = async (nombre, motor, opciones, movil) => {
         mira(true, `${nombre}: arranca`);
         if (movil) {
             const toca = async (x, y, ms = 1000) => { await p.touchscreen.tap(x, y); await p.waitForTimeout(ms); };
+            paso = 'entrar';
             const entra = p.waitForResponse((r) => r.url().includes('/navidrome/rest/') && r.ok(), { timeout: 30000 }).catch(() => null);
             await toca(100, 126); await p.keyboard.type('admin', { delay: 40 });
             await toca(290, 126); await p.keyboard.type(CLAVE, { delay: 40 }); await p.keyboard.press('Enter');
             mira(await entra, `${nombre}: entra en Navidrome`);
             await p.waitForTimeout(8000); await foto(2);
+            paso = 'buscar';
             await toca(140, 620, 2000); await toca(180, 85); await p.keyboard.type('Cancion 1', { delay: 40 });
             await p.waitForTimeout(5000); await foto(3);
+            paso = 'sonar';
             await toca(150, 206, 6000); await foto(4);
             const seg = await p.evaluate(() => globalThis.nazmoAudio.posicion());
             console.log(nombre, 'segundos', seg);
@@ -41,7 +49,8 @@ const probar = async (nombre, motor, opciones, movil) => {
             }, CLAVE);
             mira(visto.cifrada && !visto.clave && !visto.sqlite, `${nombre}: contraseña cifrada ${JSON.stringify(visto)}`);
             const sigue = p.waitForResponse((r) => r.url().includes('/navidrome/rest/') && r.ok(), { timeout: 30000 }).catch(() => null);
-            await p.reload(); mira(await sigue, `${nombre}: al reabrir sigue dentro`);
+            paso = 'recargando'; await p.reload({ waitUntil: 'commit' }); paso = 'reabierta';
+            mira(await sigue, `${nombre}: al reabrir sigue dentro`);
             await p.waitForTimeout(4000); await foto(5);
         }
         mira(errores.length === 0, `${nombre}: sin errores ${errores.join(' | ')}`);
