@@ -46,6 +46,8 @@ jobs:
         with:
           path: apps/web/build/nazmo-web
           key: ${{ steps.hecho.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: apps/web/build/nazmo-web, retention-days: 3 }
       - uses: docker/setup-buildx-action@v3
       - name: Construir y arrancar
         run: |
