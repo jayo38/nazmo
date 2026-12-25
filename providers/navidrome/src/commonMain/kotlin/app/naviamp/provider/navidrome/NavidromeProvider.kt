@@ -136,6 +136,38 @@ class NavidromeProvider(
     override val discoveryPreviewProvider: app.naviamp.domain.provider.MediaProvider? by lazy {
         aurralDiscovery?.let { app.naviamp.provider.aurral.forkAurralSampleTransport(this, it) }
     }
+    /** Solo en los avisos de reproducción: en lo demás se deja igual para no perder carátulas guardadas. */
+    private val forkDeviceParams: Map<String, String>
+        get() = if (app.naviamp.domain.provider.ForkDevice.tag.isBlank()) emptyMap()
+        else mapOf("c" to app.naviamp.domain.provider.ForkDevice.clientName(NaviampClientName))
+
+    override suspend fun forkPlayingElsewhere(): List<app.naviamp.domain.provider.ForkElsewhere> {
+        val user = authenticatedUsername.takeIf(String::isNotBlank) ?: return emptyList()
+        // Navidrome enseña lo de todos los usuarios: aquí solo vale lo del que ha entrado.
+        return (get("getNowPlaying.view", forkDeviceParams).subsonicResponse()["nowPlaying"]?.jsonObject?.get("entry") as? JsonArray)
+            .orEmpty().mapNotNull { it as? JsonObject }
+            .filter { it.stringValue("username").equals(user, ignoreCase = true) && it.stringValue("state") != "stopped" }
+            .mapNotNull { entry ->
+                val player = entry.stringValue("playerName").orEmpty()
+                if (app.naviamp.domain.provider.ForkDevice.isOwn(player, NaviampClientName)) return@mapNotNull null
+                app.naviamp.domain.provider.ForkElsewhere(
+                    track = entry.toTrack(),
+                    positionSeconds = (entry.doubleValue("positionMs") ?: 0.0) / 1_000,
+                    paused = entry.stringValue("state") == "paused",
+                    kind = app.naviamp.domain.provider.ForkDevice.kindOf(player),
+                    isNazmo = player.startsWith(NaviampClientName),
+                )
+            }
+    }
+
+    override suspend fun forkLastPlayed(limit: Int): List<Track> {
+        if (nativeToken.isNullOrBlank()) return emptyList()
+        val parameters = listOf("_start" to "0", "_end" to limit.toString(), "_sort" to "play_date", "_order" to "DESC") +
+            selectedMusicFolderIds.map { "library_id" to it }
+        return json.parseToJsonElement(nativeHttpResponse("song?${parameters.toQueryString()}").body).nativeDataObjects()
+            .map { it.toNativeTrack() }.filter { it.lastPlayedAtIso8601 != null }
+    }
+
     override suspend fun forkOwnPlaylistComment(name: String): String? = playlists(1000)
         .firstOrNull { it.name == name && it.owner.equals(authenticatedUsername, ignoreCase = true) }
         ?.comment
@@ -1860,7 +1892,7 @@ class NavidromeProvider(
     override suspend fun reportNowPlaying(trackId: TrackId) {
         if (trackId.isDiscoveryPreview()) return
         if (!supportsPlaybackReport) {
-            if (capabilities.supportsPlayReporting) get("scrobble.view", mapOf("id" to trackId.value, "submission" to "false"))
+            if (capabilities.supportsPlayReporting) get("scrobble.view", mapOf("id" to trackId.value, "submission" to "false") + forkDeviceParams)
             return
         }
         reportPlayback(
@@ -1874,7 +1906,7 @@ class NavidromeProvider(
     override suspend fun reportLegacyNowPlaying(trackId: TrackId) {
         if (trackId.isDiscoveryPreview()) return
         if (capabilities.supportsPlayReporting) {
-            get("scrobble.view", mapOf("id" to trackId.value, "submission" to "false"))
+            get("scrobble.view", mapOf("id" to trackId.value, "submission" to "false") + forkDeviceParams)
         }
     }
 
@@ -2198,6 +2230,7 @@ class NavidromeProvider(
                 put("positionMs", positionMs.coerceAtLeast(0L).toString())
                 put("state", state.providerValue)
                 put("ignoreScrobble", ignoreScrobble.toString())
+                putAll(forkDeviceParams)
             },
         )
     }
@@ -2266,7 +2299,7 @@ class NavidromeProvider(
         if (supportsFormPost) {
             httpClient.postForm(
                 "${connection.normalizedBaseUrl}/rest/$endpoint",
-                (authParams.toList() + params).toQueryString(),
+                (authParams.filterKeys { key -> params.none { it.first == key } }.toList() + params).toQueryString(),
                 customHeaders,
             )
         } else httpClient.get(url(endpoint, params), headers = customHeaders)
@@ -2390,7 +2423,7 @@ class NavidromeProvider(
         endpoint: String,
         params: List<Pair<String, String>>,
     ): String {
-        val allParams = authParams.toList() + params
+        val allParams = authParams.filterKeys { key -> params.none { it.first == key } }.toList() + params
         return "${connection.normalizedBaseUrl}/rest/$endpoint?${allParams.toQueryString()}"
     }
 

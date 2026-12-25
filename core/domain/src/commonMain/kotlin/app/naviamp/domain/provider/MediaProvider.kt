@@ -36,6 +36,10 @@ interface MediaProvider {
     val forkReview: ForkReviewService? get() = null
     /** Fork: comentario de una playlist con ese nombre que sea del propio usuario (no de otro). */
     suspend fun forkOwnPlaylistComment(name: String): String? = null
+    /** Fork: lo que suena con esta cuenta en otros aparatos. */
+    suspend fun forkPlayingElsewhere(): List<app.naviamp.domain.provider.ForkElsewhere> = emptyList()
+    /** Fork: últimas canciones escuchadas con esta cuenta en cualquier aparato, la más reciente primero. */
+    suspend fun forkLastPlayed(limit: Int): List<Track> = emptyList()
     /** Fork: sin información de cuentas, no se restringe nada. */
     suspend fun forkCheckAdmin(): Boolean = true
     val discoveryProviderId: ProviderId? get() = null

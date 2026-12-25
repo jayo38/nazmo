@@ -280,6 +280,18 @@
       navigator.storage?.persist?.();
     } catch (e) { aviso('No se pueden guardar datos en este navegador. Prueba fuera del modo privado.'); throw e; }
   };
+  // Nombre propio de este navegador para Navidrome (no lleva datos personales).
+  globalThis.nazmoAparato = () => {
+    const u = navigator.userAgent;
+    const tipo = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad'
+      : /Android/.test(u) ? 'Android' : 'Navegador';
+    let id = null; try { id = localStorage.getItem('nazmo_aparato'); } catch { /* sin almacenamiento */ }
+    if (!/^[a-z0-9]{8}$/.test(id || '')) {
+      id = [...crypto.getRandomValues(new Uint8Array(8))].map((n) => 'abcdefghijklmnopqrstuvwxyz012345'[n % 32]).join('');
+      try { localStorage.setItem('nazmo_aparato', id); } catch { /* sin almacenamiento */ }
+    }
+    return tipo + '-' + id;
+  };
   Object.assign(globalThis, { nazmoDb, nazmoArchivos, nazmoAudio, nazmoMuestra, nazmoMedia, nazmoPantalla, nazmoTeclas, nazmoCopia, nazmoListo: listo });
   if (typeof WebAssembly !== 'object') aviso('Este navegador es demasiado antiguo para Nazmo.');
   addEventListener('unhandledrejection', (e) => {

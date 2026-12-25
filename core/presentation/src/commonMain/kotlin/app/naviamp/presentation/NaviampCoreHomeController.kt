@@ -159,13 +159,32 @@ class NaviampCoreHomeController(
     private var recentHistoryRevision = 0L
 
     /** A real local play refreshes Home and external browsing without a provider/catalog reload. */
-    suspend fun recordPlayedTrack(sourceId: String, track: Track, playedAtEpochMillis: Long): Unit = recentHistoryMutex.withLock {
+    suspend fun recordPlayedTrack(sourceId: String, track: Track, playedAtEpochMillis: Long) =
+        recordPlayedTracks(sourceId, listOf(track to playedAtEpochMillis))
+
+    private var forkHistorySeen: Pair<String, Long>? = null
+
+    /** Fork: mete en «Reproducido recientemente» lo escuchado con esta cuenta en otros aparatos. */
+    internal suspend fun forkMergeServerHistory() {
+        val provider = providerSource.current() ?: return
+        val sourceId = stateStore.state.value.shell.connectionSettings.currentSourceId ?: return
+        val seen = forkHistorySeen?.takeIf { it.first == sourceId }?.second ?: 0L
+        val played = provider.forkLastPlayed(12).mapNotNull { track ->
+            val at = runCatching { kotlin.time.Instant.parse(track.lastPlayedAtIso8601.orEmpty()).toEpochMilliseconds() }.getOrNull()
+            at?.takeIf { it > seen }?.let { track to it }
+        }
+        if (played.isEmpty() || !providerSource.isCurrent(provider)) return
+        recordPlayedTracks(sourceId, played)
+        forkHistorySeen = sourceId to played.maxOf { it.second }
+    }
+
+    private suspend fun recordPlayedTracks(sourceId: String, played: List<Pair<Track, Long>>): Unit = recentHistoryMutex.withLock {
         val repository = libraryRepository ?: return@withLock
         val provider = providerSource.current() ?: return@withLock
         if (stateStore.state.value.shell.connectionSettings.currentSourceId != sourceId) return@withLock
         val tracks = try {
             withContext(Dispatchers.Default) {
-                repository.recordPlayedTrack(sourceId, track, playedAtEpochMillis)
+                played.forEach { (track, at) -> repository.recordPlayedTrack(sourceId, track, at) }
                 repository.recentlyPlayedTracks(sourceId, 12)
             }
         } catch (cancelled: CancellationException) { throw cancelled }

@@ -55,6 +55,7 @@ fun main() {
 }
 
 private fun start() {
+    app.naviamp.domain.provider.ForkDevice.tag = deviceTag()
     ForkWebDefaults.serverUrl = fixedServerUrl()
     ForkWebDefaults.aurralUrl = fixedAurralUrl()
     ForkWebDefaults.reviewUrl = fixedReviewUrl()

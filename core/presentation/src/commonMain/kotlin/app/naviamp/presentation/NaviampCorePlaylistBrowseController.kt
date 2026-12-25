@@ -105,6 +105,20 @@ class NaviampCorePlaylistBrowseController(
         return NaviampCoreCommandResult.Completed
     }
 
+    // Lo último que mandó el servidor, para saber si otro aparato ha cambiado algo.
+    private var forkServerList: List<Playlist>? = null
+
+    /** Fork: vuelve a cargar las listas (y con ellas Recientes) solo si algo ha cambiado en el servidor. */
+    internal suspend fun forkRefreshIfChanged() {
+        val provider = providerSource.current() ?: return
+        val known = forkServerList ?: return
+        val generation = listGeneration
+        val now = provider.playlists(playlistLimit)
+        if (now == known || generation != listGeneration || !providerSource.isCurrent(provider)) return
+        refresh()
+        app.naviamp.ui.ForkUi.recentVersion += 1
+    }
+
     private suspend fun refresh(finalStatus: NaviampLabel? = null) {
         val generation = ++listGeneration
         val supplement = supplementSource.current()
@@ -142,7 +156,11 @@ class NaviampCorePlaylistBrowseController(
         val coverArtUrl = { id: String? -> id?.let(provider::coverArtUrl) }
         loadLibraries(provider)
         app.naviamp.domain.settings.ForkCloud.provider = provider
-        runCatching { ForkCloudSync.withLiked(provider, provider.playlists(playlistLimit)) }
+        runCatching {
+            val fromServer = provider.playlists(playlistLimit)
+            forkServerList = fromServer
+            ForkCloudSync.withLiked(provider, fromServer)
+        }
             .onSuccess { playlists ->
                 if (generation != listGeneration || !providerSource.isCurrent(provider)) return@onSuccess
                 ForkCloudSync.pull(playlists)

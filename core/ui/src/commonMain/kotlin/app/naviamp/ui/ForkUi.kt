@@ -176,6 +176,10 @@ object ForkUi {
     var homeAddToPlaylist by mutableStateOf<Pair<SharedHomeCollectionItemUi, SharedTrackRowUi>?>(null)
     /** Sin conexión con el servidor: Inicio enseña solo lo descargado. */
     var offline by mutableStateOf(false)
+    /** Lo que suena con esta cuenta en otro aparato, para seguir aquí. */
+    var elsewhere by mutableStateOf<ForkElsewhereUi?>(null)
+    var continueElsewhere: () -> Unit = {}
+    var playingHere by mutableStateOf(false)
     /** Cambia cuando cambian las playlists o su uso, para redibujar "Recientes". */
     var recentVersion by mutableStateOf(0)
     /** Pantalla ancha (PC/tablet): barra lateral en vez de la de abajo. */
