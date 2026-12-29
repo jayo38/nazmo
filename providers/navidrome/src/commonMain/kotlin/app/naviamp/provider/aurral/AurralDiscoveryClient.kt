@@ -815,6 +815,9 @@ internal class AurralDiscoveryClient(
             ("Authorization" to "Bearer ${checkNotNull(currentSession()).token}")
 
     /** v75: órdenes de administrador con esta misma sesión. Los errores HTTP salen tal cual. */
+    internal fun forkPasswordOf(username: String): String? =
+        connection.password?.takeIf { it.isNotEmpty() && connection.username.equals(username, ignoreCase = true) }
+
     internal suspend fun forkAdminCall(method: String, path: String, body: String = ""): String {
         val url = "$base$path"
         suspend fun attempt(): String {

@@ -7,6 +7,8 @@ data class ForkAccount(
     val inAurral: Boolean,
     val admin: Boolean,
     val listenBrainz: String? = null,
+    /** Es la cuenta que está dentro y su contraseña de Navidrome no es la de Aurral. */
+    val passwordsDiffer: Boolean = false,
 )
 
 /** [aurral] es false si no hay Aurral conectado; [aurralProblem], por qué no contesta. */

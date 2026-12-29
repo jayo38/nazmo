@@ -229,6 +229,10 @@ class NavidromeProvider(
             http = this.httpClient, navidrome = connection.normalizedBaseUrl, ownName = connection.username,
             token = { nativeToken }, renew = { forkRenewNativeToken() }, aurral = aurral, aurralUrl = aurralUrl,
             comment = { forkOwnPlaylistComment(app.naviamp.domain.settings.ForkCloud.PlaylistName) },
+            isOwnPassword = { candidate ->
+                if (connection.authenticationMode != app.naviamp.domain.source.SubsonicAuthToken || connection.token.isEmpty() || connection.salt.isEmpty()) null
+                else navidromeMd5(candidate + connection.salt).equals(connection.token, ignoreCase = true)
+            },
         )
     override val id: ProviderId = ProviderId(profile.providerId)
     override val displayName: String = profile.displayName

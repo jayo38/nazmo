@@ -44,10 +44,10 @@ class ForkAdminClientTest {
         override suspend fun deleteJson(url: String, headers: Map<String, String>) = reply("DELETE", url, "", headers)
     }
 
-    private fun client(aurral: Boolean = true, comment: String? = null) = ForkAdminClient(http, "http://nd", "admin", { "sesion" }, {},
+    private fun client(aurral: Boolean = true, comment: String? = null, own: String? = null) = ForkAdminClient(http, "http://nd", "admin", { "sesion" }, {},
         if (aurral) AurralDiscoveryClient(NavidromeConnection(providerId = "aurral", baseUrl = "http://au", username = "admin",
             password = "clave-aurral", token = "", salt = ""), http) else null,
-        "http://au", { comment }, { http })
+        "http://au", { comment }, { value -> own?.let { it == value } }, { http })
 
     private fun writes() = calls.filter { !it.startsWith("GET") && "auth/login" !in it }
 
@@ -101,6 +101,16 @@ class ForkAdminClientTest {
         assertEquals(listOf("PUT nd/api/user/1"), writes())
         val body = bodies.getValue("PUT nd/api/user/1")
         assertTrue("\"currentPassword\":\"vieja\"" in body && "\"isAdmin\":true" in body && "\"password\":\"clave-buena\"" in body)
+    }
+
+    @Test fun theOwnAccountWarnsOnlyWhileThePasswordsDiffer() = runBlocking {
+        suspend fun ForkAdminClient.warned() = accounts().accounts.filter { it.passwordsDiffer }.map { it.name }
+        assertEquals(emptyList(), client().warned())
+        assertEquals(emptyList(), client(own = "clave-aurral").warned())
+        val different = client(own = "vieja")
+        assertEquals(listOf("admin"), different.warned())
+        different.matchOwnPassword("vieja", "clave-buena")
+        assertEquals(emptyList(), different.warned())
     }
 
     @Test fun withoutAurralOnlyNavidromeIsUsed() = runBlocking {

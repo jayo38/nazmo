@@ -27,6 +27,18 @@ class StorageMediaSourceStoreTest {
         }
     }
 
+    @Test fun signingInAgainWithTheSameAccountUpdatesTheSavedOne() {
+        withDatabase { database ->
+            val store = StorageMediaSourceStore(database.naviampStorageQueries, { 42L }, ReversingCredentialProtector)
+            val first = store.upsertProviderMediaSource(providerConnection(), "same", "navidrome")
+            val again = store.upsertProviderMediaSource(providerConnection().copy(password = "nueva", token = "token-nuevo"), "same", "navidrome")
+            assertEquals(first.id, again.id)
+            assertEquals("token-nuevo", store.mediaSources().single().token)
+            val other = store.upsertProviderMediaSource(providerConnection().copy(username = "otro"), "other", "navidrome")
+            assertFailsWith<IllegalArgumentException> { store.upsertProviderMediaSource(providerConnection(), "same", "navidrome", other.id) }
+        }
+    }
+
     @Test fun brokenOptionalCompanionPayloadsDoNotHideOrRewriteThePrimaryAccount() {
         for (payload in listOf("broken-json", "unreadable")) withDatabase { database ->
             val queries = database.naviampStorageQueries

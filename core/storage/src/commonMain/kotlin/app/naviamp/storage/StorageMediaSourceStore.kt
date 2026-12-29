@@ -122,8 +122,9 @@ class StorageMediaSourceStore(
                 "Saved connection is no longer available."
             }
         }
-        require(existingForNamespace == null || existingForNamespace.id == preferredSourceId) {
-            "A connection with this provider, server, username, and library selection already exists."
+        // Nazmo (v76): volver a entrar con la misma cuenta (p. ej. con la contraseña nueva) actualiza la guardada.
+        require(existingForNamespace == null || preferredSourceId == null || existingForNamespace.id == preferredSourceId) {
+            "Esa cuenta ya la tienes guardada en otra conexión. Usa esa o bórrala."
         }
         val existing = preferred ?: existingForNamespace
         val id = preferredSourceId ?: existing?.id ?: stableMediaSourceId(cacheNamespace)

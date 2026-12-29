@@ -1,3 +1,7 @@
+## Nazmo 76 (v2.13.4-nz.076)
+- Arreglado: ya se puede volver a entrar con la misma cuenta
+- Cuentas más claras y cómodas en Administrador, con avisos
+
 ## Nazmo 75 (v2.13.4-nz.075)
 - Nuevo en Ajustes: «Administrador», para crear, cambiar y borrar cuentas de Navidrome y Aurral a la vez
 - Nazmo Web se actualiza y se reinicia desde la app

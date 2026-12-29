@@ -41,8 +41,11 @@ internal class ForkAdminClient(
     private val aurral: AurralDiscoveryClient?,
     private val aurralUrl: String?,
     private val comment: suspend () -> String?,
+    /** Si esta contraseña es la que se usa ahora en Navidrome; null si no se puede saber. */
+    private val isOwnPassword: (String) -> Boolean? = { null },
     private val listenBrainz: () -> NavidromeHttpClient = { createDefaultNavidromeHttpClient(app.naviamp.domain.source.ConnectionTlsSettings()) },
 ) : ForkAdminService {
+    private var matched = false
     private class NavidromeUser(val id: String, val name: String, val admin: Boolean, val raw: JsonObject)
     private class AurralUser(val id: String, val name: String, val admin: Boolean, val listenBrainz: String?)
 
@@ -61,7 +64,9 @@ internal class ForkAdminClient(
         return ForkAccountList(names.map { name ->
             val a = mine.firstOrNull { it.name.equals(name, true) }
             val b = theirs.firstOrNull { it.name.equals(name, true) }
-            ForkAccount(name, a != null, b != null, a?.admin == true || b?.admin == true, b?.listenBrainz)
+            ForkAccount(name, a != null, b != null, a?.admin == true || b?.admin == true, b?.listenBrainz,
+                passwordsDiffer = !matched && a != null && b != null && name.equals(ownName, true) &&
+                    aurral?.forkPasswordOf(ownName)?.let(isOwnPassword) == false)
         }.sortedWith(compareByDescending<ForkAccount> { it.admin }.thenBy { it.name.lowercase() }), aurral != null, problem)
     }
 
@@ -124,6 +129,7 @@ internal class ForkAdminClient(
         }
         try {
             native("PUT", "/api/user/${segment(me.id)}", withPassword(me.raw, aurralPassword, navidromePassword))
+            matched = true
         } catch (error: CancellationException) {
             throw error
         } catch (error: NavidromeHttpException) {
