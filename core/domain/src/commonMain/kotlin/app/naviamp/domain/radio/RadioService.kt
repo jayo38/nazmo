@@ -4,10 +4,12 @@ import app.naviamp.domain.Album
 import app.naviamp.domain.AlbumId
 import app.naviamp.domain.Artist
 import app.naviamp.domain.ArtistId
+import app.naviamp.domain.ForkDislike
 import app.naviamp.domain.Track
 import app.naviamp.domain.TrackId
 import app.naviamp.domain.cache.ProviderResponseService
 import app.naviamp.domain.provider.MediaProvider
+import app.naviamp.domain.sonicautoplay.ForkTaste
 
 fun generatedRadioQueue(seedTrack: Track, fetchedTracks: List<Track>): List<Track> =
     (listOf(seedTrack) + fetchedTracks).distinctBy { it.id }
@@ -80,8 +82,11 @@ class RadioService(
             preferSonic = similarityMethod == RadioSimilarityMethod.SonicSimilarity))
         onSimilarityResult(result)
         return result.getOrThrow().flatMap { seed -> seed.matches.map { it.track } }
-            .let { tracks -> tunedRadioTracks(seedTrack = tracks.firstOrNull(), tracks = tracks, tuning = tuning, targetCount = count) }
+            .let { tracks -> if (ForkTaste.appliesTo(tuning)) forkChoose(tracks) else
+                tunedRadioTracks(seedTrack = tracks.firstOrNull(), tracks = tracks, tuning = tuning, targetCount = count) }
     }
+
+    private fun forkChoose(tracks: List<Track>): List<Track> = ForkTaste.choose(ForkDislike.skip(tracks), count)
 
     suspend fun trackRadio(
         seedTrack: Track,
@@ -92,6 +97,8 @@ class RadioService(
         ))
         onSimilarityResult(result)
         val primary = result.getOrThrow().flatMap { seed -> seed.matches.map { it.track } }
+        // Fork (Nazmo 77): de muchas parecidas se eligen las que más pegan con los gustos.
+        if (ForkTaste.appliesTo(tuning)) return forkChoose(primary.filterNot { it.id == seedTrack.id })
         return tunedTrackRadio(seedTrack, primary, allowArtistExpansion = result.source != SimilarityEndpoint.Sonic)
     }
 
@@ -149,7 +156,7 @@ class RadioService(
 
     private val fetchCount: Int
         get() = when (tuning) {
-            RadioTuningSettings() -> count
+            RadioTuningSettings() -> if (ForkTaste.enabled) maxOf(count, ForkTaste.Pool) else count
             else -> (count * 3).coerceAtLeast(count)
         }
 

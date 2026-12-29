@@ -638,9 +638,43 @@ internal class AurralDiscoveryClient(
         if (!hasPermission(name)) throw NavidromeHttpException(403)
     }
     private suspend fun post(path: String, body: JsonObject) = http.postJson("$base$path", body.toString(), authorizedHeaders()).parseObject()
+    /** Nazmo 77: manda detrás las peticiones propias que ya esperaban. Aurral cancela y vuelve a encolar en un paso. */
+    internal suspend fun forkMoveOlderBack(justRequested: Set<String>) {
+        nativeCall({ }) {
+            val rows = (json.parseToJsonElement(http.get("$base/api/requests", headers = authorizedHeaders())) as? JsonArray)
+                .orEmpty().mapNotNull { (it as? JsonObject)?.forkPriorityRow() }
+            for (id in ForkRequestPriority.toMoveBack(rows, connection.username, justRequested, nowMillis())) {
+                val retry = suspend { http.postJson("$base/api/playlists/jobs/${id.urlEncode()}/retry", "{}", authorizedHeaders()) }
+                try { retry() } catch (error: NavidromeHttpException) {
+                    if (error.statusCode == 404) continue
+                    // Aurral pudo quedarse a medio cancelar: se repite una vez para no perderla, y se deja estar.
+                    kotlinx.coroutines.delay(5_000)
+                    retry()
+                    break
+                }
+            }
+        }
+    }
+
+    private fun JsonObject.forkPriorityRow(): ForkRequestPriority.Row? {
+        val playlist = text("playlistId")
+        return ForkRequestPriority.Row(
+            jobId = text("jobId")?.takeIf(String::isNotBlank) ?: return null,
+            status = text("status"),
+            fromLibrary = playlist.isNullOrBlank() || playlist == "library",
+            requestedBy = (this["requestedBy"] as? JsonObject)?.text("username"),
+            requestedAtMillis = text("requestedAt")?.let { at ->
+                runCatching { kotlin.time.Instant.parse(at).toEpochMilliseconds() }.getOrNull() } ?: return null,
+            canControl = flag("canControl") == true,
+            group = (text("requestGroupId") ?: text("albumMbid"))?.takeIf(String::isNotBlank),
+        )
+    }
+
     private suspend fun postOperation(path: String, body: JsonObject): ProviderDiscoveryOperation = try {
         val response = http.postJsonResponse("$base$path", body.toString(), authorizedHeaders())
         response.body.parseObject().operation(response.statusCode, albumRequest = path == "/api/library/albums/request")
+            .also { if (it.status == ProviderDiscoveryOperationStatus.Queued)
+                ForkRequestPriority.requested(it.identity?.jobIds.orEmpty().map { job -> job.value }, ::forkMoveOlderBack) }
     } catch (error: NavidromeHttpException) {
         // Only released route/status envelopes establish a definite rejection. Error identities
         // cannot establish ownership, and unknown or partial submissions must never be replayed.

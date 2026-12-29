@@ -168,12 +168,13 @@ class NaviampCorePlaylistBrowseController(
                     app.naviamp.domain.settings.ForkCloud.localChanged = false
                     runCatching { ForkCloudSync.push(provider) }
                 }
+                ForkTasteSync.open(provider, currentSourceId(), playlists)
                 playlistsById = playlists.associateBy(Playlist::id)
                 offlinePlaylistIds = emptySet()
                 mediaRegistry.updatePlaylists(playlists)
                 currentSourceId()?.let { sourceId -> runCatching { offlinePlaylists.refreshDetails(sourceId, playlists) } }
                 val visiblePlaylists = playlists.filter {
-                    it.navibeatMixOrNull() == null && it.name != app.naviamp.domain.settings.ForkCloud.PlaylistName &&
+                    it.navibeatMixOrNull() == null && it.name !in app.naviamp.domain.settings.ForkCloud.InternalNames &&
                         !app.naviamp.domain.settings.ForkCloud.isAudioMuseFingerprint(it.name)
                 }
                 stateStore.updateShell { shell ->

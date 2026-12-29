@@ -124,6 +124,10 @@ fun forkRadioLabel(title: String): String {
  */
 object ForkCloud {
     const val PlaylistName = "Nazmo · datos"
+    /** v77: perfil de gustos de la cuenta. */
+    const val TasteName = "Nazmo · gustos"
+    /** Listas internas: no se enseñan. */
+    val InternalNames = setOf(PlaylistName, TasteName)
     /** Lista inteligente con los "me gusta" (corazón), como en Spotify. Siempre arriba. */
     const val LikedName = "Canciones que te gustan"
 

@@ -94,6 +94,8 @@ internal fun naviampCoreSettingsValueCatalogWithoutMigration(
 ): NaviampCoreSettingsValueCatalog {
     app.naviamp.domain.settings.ForkRecentUse.stamps = readForkRecentUse(values, json)
     app.naviamp.domain.settings.ForkPrefs.reader = { key -> values.read(key) }
+    app.naviamp.domain.sonicautoplay.ForkTaste.enabled = true
+    app.naviamp.domain.provider.ForkRequestPriority.enabled = true
     app.naviamp.domain.settings.ForkPrefs.writer = { key, value -> values.write(key, value) }
     return NaviampCoreSettingsValueCatalog(
         savePlayback = { write(values, json, KeyPlayback, it.normalized()) },

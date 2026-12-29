@@ -29,7 +29,7 @@ class ForkAurralPlaylistsClientTest {
             }
         }
         override suspend fun postJson(url: String, body: String, headers: Map<String, String>): String {
-            if (url.endsWith("/auth/login")) return """{"token":"token","expiresAt":999999999,"user":{"permissions":$permissions}}"""
+            if (url.endsWith("/auth/login")) return """{"token":"token","expiresAt":9999999999999,"user":{"permissions":$permissions}}"""
             if ("/rejected/" in url) throw NavidromeHttpException(409)
             posts += url
             return """{"playlistId":"77","name":"Daily Mix 1","alreadyAdded":false}"""
@@ -126,6 +126,31 @@ class ForkAurralPlaylistsClientTest {
             assertEquals("Bearer token", search.headers[HttpHeaders.Authorization])
             assertNull(seen.last().headers[HttpHeaders.Authorization])
         } finally { ktor.close() }
+    }
+
+    @Test fun newRequestsSendMyOlderWaitingOnesToTheBackAndNothingElse() = runTest {
+        fun row(job: String, minute: Int, status: String = "pending", user: String = "u", playlist: String = "library", album: String? = null) =
+            """{"id":"h-$job","jobId":"$job","status":"$status","playlistId":"$playlist","requestedBy":{"id":1,"username":"$user"},"requestedAt":"2026-12-29T10:${minute.toString().padStart(2, '0')}:00.000Z","canControl":true${album?.let { ",\"albumMbid\":\"$it\"" }.orEmpty()}}"""
+        val rows = listOf(row("new", 59), row("batch", 55), row("old2", 20), row("old1", 10), row("other", 5, user = "x"),
+            row("flow", 5, playlist = "77"), row("busy", 5, status = "processing", album = "d"), row("busy-album", 5, album = "d"),
+            row("done", 5, status = "completed"))
+        val posts = mutableListOf<String>()
+        var failOnce = true
+        val inner = Http()
+        val http = object : NavidromeHttpClient by inner {
+            override suspend fun get(url: String, headers: Map<String, String>) =
+                if (url.endsWith("/api/requests")) rows.joinToString(",", "[", "]") else inner.get(url, headers)
+            override suspend fun postJson(url: String, body: String, headers: Map<String, String>): String {
+                if (!url.endsWith("/retry")) return inner.postJson(url, body, headers)
+                posts += url.substringAfter("/jobs/").substringBefore('/')
+                if ("old2" in url && failOnce) { failOnce = false; throw NavidromeHttpException(409) }
+                return "{}"
+            }
+        }
+        val now = kotlin.time.Instant.parse("2026-12-29T11:00:00Z").toEpochMilliseconds()
+        AurralDiscoveryClient(NavidromeConnection.fromPassword(providerId = ProviderIdAurral, baseUrl = base, username = "U", password = "p"),
+            http, nowMillis = { now - 0L }).forkMoveOlderBack(setOf("new"))
+        assertEquals(listOf("old1", "old2", "old2"), posts)
     }
 
     @Test fun missingPermissionOrOldServerNeverBreaksTheScreen() = runTest {

@@ -694,7 +694,7 @@ internal fun ConnectedContent(
         ForkUi.nowPlayingId = uiState.nowPlaying?.id
         ForkUi.navigate = { route -> actions.navigationActions.onRouteSelected(route) }
         // "Nazmo · datos" es interna: nunca se enseña (ni en Recientes).
-        val forkVisible = uiState.playlists.playlists.filterNot { it.title == app.naviamp.domain.settings.ForkCloud.PlaylistName }
+        val forkVisible = uiState.playlists.playlists.filterNot { it.title in app.naviamp.domain.settings.ForkCloud.InternalNames }
         ForkUi.playlistsByTitle = forkVisible.associateBy { it.title }
         ForkUi.refreshPlaylists = actions.playlistsActions.onRefresh
         ForkUi.mediaAction = actions.mediaActions.onMediaItemAction

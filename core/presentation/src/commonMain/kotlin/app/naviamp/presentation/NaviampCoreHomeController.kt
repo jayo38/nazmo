@@ -271,7 +271,12 @@ class NaviampCoreHomeController(
         }
         val supplement = supplementSource.current()
         publish(refreshing = true)
-        launch { refreshProviderDiscovery(provider, generation) }
+        // Fork (Nazmo 77): primero Navidrome. Aurral espera a que Inicio esté pintado (como mucho 6 s).
+        val shown = kotlinx.coroutines.CompletableDeferred<Unit>()
+        launch {
+            kotlinx.coroutines.withTimeoutOrNull(6_000) { shown.await() }
+            refreshProviderDiscovery(provider, generation)
+        }
         runCatching {
             val content = loadHomeContent(
                 HomeContentLoadRequest(
@@ -289,52 +294,74 @@ class NaviampCoreHomeController(
             )
             val sonicEnabled = stateStore.state.value.shell.playback.settings.effectiveSonicSimilarityEnabled() &&
                 provider.capabilities.supportsSonicSimilarity
-            val sonicRows = if (sonicEnabled && supplement.sourceId != null) {
-                sonicDiscoverySource?.load(provider, supplement.sourceId) ?: SonicHomeDiscoveryRows()
-            } else {
-                SonicHomeDiscoveryRows()
-            }
-            content to sonicRows
-        }.onSuccess { (loadedContent, sonicRows) ->
-            if (generation != refreshGeneration || !providerSource.isCurrent(provider)) return@onSuccess
-            // A network/sidecar refresh started before a play must not restore older history.
-            val content = if (recentHistoryRevision == historyRevision) loadedContent else
-                loadedContent.copy(recentlyPlayedTracks = mediaRegistry.home.recentlyPlayedTracks)
-            mediaRegistry.updateHome(content, sonicRows)
-            val sonicEnabled = stateStore.state.value.shell.playback.settings.effectiveSonicSimilarityEnabled() &&
-                provider.capabilities.supportsSonicSimilarity
-            stateStore.update { state ->
-                val mappedContent = content.toSharedHomeUi(
-                    coverArtUrl = { id -> id?.let(provider::coverArtUrl) },
-                    playlistTracksById = supplement.playlistTracksById,
-                    keepDownloadedPlaylistIds = supplement.keepDownloadedPlaylistIds,
-                    sonicDiscoveryRows = sonicRows,
-                    canFavoriteAlbums = provider.capabilities.supportsAlbumFavorites,
-                    showSonicPathBuilder = sonicEnabled,
-                    showSonicMixBuilder = sonicEnabled,
-                    interfaceSettings = state.shell.general.interfaceSettings,
-                )
-                val refreshedPage = state.shell.home.collectionPage?.let { currentPage ->
-                    mappedContent.collectionSections
-                        .firstOrNull { it.id == currentPage.section.id }
-                        ?.let { section -> currentPage.copy(section = section) }
+            val sonicSource = sonicDiscoverySource?.takeIf { sonicEnabled && supplement.sourceId != null }
+            forkShowHome(provider, supplement, generation, historyRevision, content,
+                if (sonicSource != null) forkSonicRows else SonicHomeDiscoveryRows())
+            shown.complete(Unit)
+            // AudioMuse puede tardar: sus filas se añaden después.
+            if (sonicSource != null) {
+                val rows = try {
+                    sonicSource.load(provider, checkNotNull(supplement.sourceId))
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    return@runCatching // Inicio ya está pintado: sin AudioMuse solo faltan sus filas.
                 }
-                state.copy(
-                    shell = state.shell.copy(
-                        home = state.shell.home.copy(
-                            content = mappedContent,
-                            refreshing = false,
-                            collectionPage = refreshedPage,
-                        ),
-                    ),
-                    overlays = state.overlays.withoutStatus(NaviampStatusMessage.HomeFailed),
-                )
+                if (generation == refreshGeneration && providerSource.isCurrent(provider)) forkSonicRows = rows
+                forkShowHome(provider, supplement, generation, historyRevision, content, rows)
             }
         }.onFailure { cause ->
+            shown.complete(Unit)
             if (cause is CancellationException) throw cause
             if (generation == refreshGeneration && providerSource.isCurrent(provider)) {
                 publish(refreshing = false, status = NaviampStatusMessage.HomeFailed)
             }
+        }
+    }
+
+    /** Fork (Nazmo 77): lo último de AudioMuse, para pintar Inicio sin esperar a que responda otra vez. */
+    private var forkSonicRows = SonicHomeDiscoveryRows()
+
+    private fun forkShowHome(
+        provider: MediaProvider,
+        supplement: NaviampCoreHomeSupplement,
+        generation: Long,
+        historyRevision: Long,
+        loadedContent: app.naviamp.domain.home.HomeContent,
+        sonicRows: SonicHomeDiscoveryRows,
+    ) {
+        if (generation != refreshGeneration || !providerSource.isCurrent(provider)) return
+        // A network/sidecar refresh started before a play must not restore older history.
+        val content = if (recentHistoryRevision == historyRevision) loadedContent else
+            loadedContent.copy(recentlyPlayedTracks = mediaRegistry.home.recentlyPlayedTracks)
+        mediaRegistry.updateHome(content, sonicRows)
+        val sonicEnabled = stateStore.state.value.shell.playback.settings.effectiveSonicSimilarityEnabled() &&
+            provider.capabilities.supportsSonicSimilarity
+        stateStore.update { state ->
+            val mappedContent = content.toSharedHomeUi(
+                coverArtUrl = { id -> id?.let(provider::coverArtUrl) },
+                playlistTracksById = supplement.playlistTracksById,
+                keepDownloadedPlaylistIds = supplement.keepDownloadedPlaylistIds,
+                sonicDiscoveryRows = sonicRows,
+                canFavoriteAlbums = provider.capabilities.supportsAlbumFavorites,
+                showSonicPathBuilder = sonicEnabled,
+                showSonicMixBuilder = sonicEnabled,
+                interfaceSettings = state.shell.general.interfaceSettings,
+            )
+            val refreshedPage = state.shell.home.collectionPage?.let { currentPage ->
+                mappedContent.collectionSections
+                    .firstOrNull { it.id == currentPage.section.id }
+                    ?.let { section -> currentPage.copy(section = section) }
+            }
+            state.copy(
+                shell = state.shell.copy(
+                    home = state.shell.home.copy(
+                        content = mappedContent,
+                        refreshing = false,
+                        collectionPage = refreshedPage,
+                    ),
+                ),
+                overlays = state.overlays.withoutStatus(NaviampStatusMessage.HomeFailed),
+            )
         }
     }
 
@@ -466,6 +493,7 @@ class NaviampCoreHomeController(
     }
 
     fun resetForSourceChange() {
+        forkSonicRows = SonicHomeDiscoveryRows()
         discoveryController.resetForSourceChange()
         refreshGeneration += 1
         discoveryFeedGeneration++

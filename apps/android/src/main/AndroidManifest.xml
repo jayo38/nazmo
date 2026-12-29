@@ -17,6 +17,7 @@
     <!-- Nazmo (v74): saber si está Android Auto y abrir sus ajustes. -->
     <queries>
         <package android:name="com.google.android.projection.gearhead" />
+        <provider android:authorities="androidx.car.app.connection" />
     </queries>
     <application
         android:name=".NaviampApplication"

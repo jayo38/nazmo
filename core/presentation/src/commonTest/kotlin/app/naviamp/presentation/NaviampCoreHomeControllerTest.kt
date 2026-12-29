@@ -578,6 +578,39 @@ class NaviampCoreHomeControllerTest {
         assertEquals(SharedRoute.SonicPath, store.state.value.shell.shellChrome.selectedRoute)
     }
 
+    /** Nazmo 77: Inicio sale con lo de Navidrome sin esperar a AudioMuse, y Aurral va después. */
+    @Test
+    fun homeShowsTheLibraryFirstAndSlowOrBrokenAudioMuseDoesNotMatter() = runTest {
+        val order = mutableListOf<String>()
+        val store = NaviampCoreStateStore()
+        fun shown() = store.state.value.shell.home.content.recentlyAddedAlbums.isNotEmpty()
+        val provider = HomeTestProvider(supportsSonicSimilarity = true,
+            discovery = app.naviamp.domain.provider.ProviderDiscovery {
+                order += if (shown()) "aurral" else "aurral-antes"
+                app.naviamp.domain.provider.ProviderDiscoveryFeed(app.naviamp.domain.provider.ProviderDiscoveryStatus.Unavailable)
+            })
+        store.updateShell { shell -> shell.copy(playback = shell.playback.copy(
+            settings = shell.playback.settings.copy(sonicSimilarityEnabled = true))) }
+        val controller = NaviampCoreHomeController(
+            stateStore = store,
+            providerSource = NaviampCoreMediaProviderSource { provider },
+            navigationController = NaviampCoreNavigationController(NaviampNavigationController(), store,
+                NaviampCoreArtistNavigator { error("Not expected") }),
+            dateSource = NaviampCoreHomeDateSource { HomeDate(2026, 100) },
+            supplementSource = NaviampCoreHomeSupplementSource { NaviampCoreHomeSupplement(sourceId = "source-1") },
+            sonicDiscoverySource = NaviampCoreSonicHomeDiscoverySource { _, _ ->
+                order += if (shown()) "audiomuse" else "audiomuse-antes"
+                kotlinx.coroutines.delay(30_000)
+                error("AudioMuse caído")
+            },
+        )
+        controller.execute(NaviampCoreCommand.Home.Refresh)
+        assertEquals(setOf("aurral", "audiomuse"), order.toSet())
+        assertTrue(shown())
+        assertFalse(store.state.value.shell.home.refreshing)
+        assertEquals(null, store.state.value.overlays.status)
+    }
+
     @Test
     fun refreshBuildsDynamicSonicRowsThroughTheCommonDiscoverySource() = runTest {
         val provider = HomeTestProvider(supportsSonicSimilarity = true)

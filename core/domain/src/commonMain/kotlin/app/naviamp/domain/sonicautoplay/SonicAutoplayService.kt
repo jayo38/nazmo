@@ -29,7 +29,7 @@ class SonicAutoplayService(
         val targetCount = limit.coerceIn(1, MaxSonicAutoplayAppendCount)
         val result = SimilarityService(activeProvider).load(SimilarityRequest(
             seeds.map { it.id }, excludedTrackIds = blockedTrackIds,
-            countPerSeed = maxOf(candidatesPerSeed, targetCount * 2), preferSonic = preferSonicSimilarity,
+            countPerSeed = maxOf(candidatesPerSeed, targetCount * if (ForkTaste.enabled) 4 else 2), preferSonic = preferSonicSimilarity,
         ))
         onResult(result)
         fun ranked(matches: List<SimilaritySeedMatches>): List<Track> =
@@ -99,7 +99,7 @@ object ForkRadioGrowth {
         val target = count.coerceIn(1, MaxSonicAutoplayAppendCount)
         val result = SimilarityService(provider).load(SimilarityRequest(
             seedIds, excludedTrackIds = excluded,
-            countPerSeed = maxOf(DefaultSonicAutoplayCandidatesPerSeed, target * 2), preferSonic = preferSonic,
+            countPerSeed = maxOf(DefaultSonicAutoplayCandidatesPerSeed, target * if (ForkTaste.enabled) 4 else 2), preferSonic = preferSonic,
         ))
         return result.seedMatches.flatMapIndexed { seedIndex, seed ->
             seed.matches.mapIndexed { matchIndex, match ->
@@ -162,6 +162,11 @@ object ForkPlayHistory {
             }.toMap()
     }
 
+    fun lastPlayed(trackId: String): Long? {
+        ensureLoaded()
+        return plays[trackId]
+    }
+
     fun record(trackId: String, at: Long) {
         if (trackId.isBlank()) return
         ensureLoaded()
@@ -176,6 +181,7 @@ object ForkPlayHistory {
      */
     fun preferFresh(ranked: List<Track>, target: Int): List<Track> {
         ensureLoaded()
+        if (ForkTaste.enabled) return ForkTaste.choose(ranked, target)
         val now = app.naviamp.domain.diagnostics.NaviampLog.nowEpochMillis()
         val (recent, fresh) = ranked.partition { track ->
             plays[track.id.value]?.let { now - it < RecentWindowMillis } == true

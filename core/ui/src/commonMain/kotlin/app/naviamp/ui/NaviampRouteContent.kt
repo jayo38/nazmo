@@ -325,7 +325,7 @@ private fun forkRecentItems(fallback: List<SharedHomeCollectionItemUi>): List<Sh
         return ForkUi.allPlaylists
             .filter { (it.offlineAvailability?.availableCount ?: 0) > 0 }
             .sortedByDescending { stamps[app.naviamp.domain.settings.ForkRecentUse.playlistKey(it.id)] ?: 0L }
-            .filterNot { it.title == app.naviamp.domain.settings.ForkCloud.PlaylistName }
+            .filterNot { it.title in app.naviamp.domain.settings.ForkCloud.InternalNames }
             .map { pl ->
                 SharedHomeCollectionItemUi(
                     mediaItem = pl,
@@ -346,7 +346,7 @@ private fun forkRecentItems(fallback: List<SharedHomeCollectionItemUi>): List<Sh
             )
         }
     return fromPlaylists.ifEmpty { fallback }
-        .filterNot { it.mediaItem.title == app.naviamp.domain.settings.ForkCloud.PlaylistName }
+        .filterNot { it.mediaItem.title in app.naviamp.domain.settings.ForkCloud.InternalNames }
         .filterNot { app.naviamp.domain.settings.ForkCloud.isHiddenFromRecent(it.mediaItem.id) }
         // v25: las radios borradas por la limpieza automática desaparecen también de Recientes.
         .filterNot { app.naviamp.domain.settings.ForkCloud.isDeleted(it.mediaItem.id) }

@@ -183,6 +183,7 @@ open class CoreBassPlaybackEngine(
     override open fun resumePreview() = preview.resume()
     override open fun stopPreview() = preview.stop()
     private var currentVisualizerFrame: PlaybackVisualizerFrame? = null
+    init { ForkCarVolume.refresh = { backend?.let(::applyOutputVolume) } }
     private var downloadFallbackListener: (() -> Unit)? = null
 
     override fun setDownloadFallbackListener(listener: (() -> Unit)?) {
@@ -899,7 +900,7 @@ open class CoreBassPlaybackEngine(
     }
 
     private fun outputVolumeFactor(): Float =
-        playbackUserVolumeFactor(volumePercent, transientOutputVolumeFactor) * outputFadeFactor
+        playbackUserVolumeFactor(volumePercent, transientOutputVolumeFactor) * outputFadeFactor * ForkCarVolume.factor
 
     override fun setOutputFadeFactor(factor: Float) {
         val normalized = factor.coerceIn(0f, 1f)

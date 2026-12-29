@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var session: MediaSessionCompat
+    private var forkCarVolume: ForkCarVolumeKeys? = null
     private var bridge: NaviampCoreExternalPlaybackBridge? = null
     private var snapshot = NaviampExternalPlaybackSnapshot()
     private var snapshotJob: Job? = null
@@ -69,6 +70,7 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
             setCallback(mediaSessionCallback())
         }
         sessionToken = session.sessionToken
+        forkCarVolume = ForkCarVolumeKeys(this, session, scope).also { it.start() }
         attachBridge()
         // Nazmo (v43): "Reanudar al conectar los cascos".
         runCatching {
@@ -201,6 +203,7 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
         runCatching { unregisterReceiver(forkNoisyReceiver) }
         runCatching { getSystemService(android.media.AudioManager::class.java).unregisterAudioDeviceCallback(forkAudioCallback) }
         snapshotJob?.cancel()
+        forkCarVolume?.stop()
         session.setCallback(null)
         session.release()
         scope.cancel()

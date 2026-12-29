@@ -1,3 +1,9 @@
+## Nazmo 77 (v2.13.4-nz.077)
+- La radio varía y aprende de lo que saltas y escuchas, con un perfil para cada persona
+- Lo último que solicitas se descarga antes que lo anterior
+- Inicio enseña antes tu música, sin esperar a Aurral
+- En el coche, las teclas de volumen del móvil también funcionan
+
 ## Nazmo 76 (v2.13.4-nz.076)
 - Arreglado: ya se puede volver a entrar con la misma cuenta
 - Cuentas más claras y cómodas en Administrador, con avisos

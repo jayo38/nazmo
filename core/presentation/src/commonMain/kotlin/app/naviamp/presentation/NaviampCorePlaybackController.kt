@@ -1010,8 +1010,65 @@ class NaviampCorePlaybackController(
         }
     }
 
+    // Fork (Nazmo 77): cuánto se ha oído de cada canción y si se saltó, para aprender los gustos.
+    private var forkHeardTrack: app.naviamp.domain.Track? = null
+    private var forkHeardSeconds = 0.0
+    private var forkHeardPosition: Double? = null
+    private var forkHeardFraction = 0.0
+    private var forkSkippedId: app.naviamp.domain.TrackId? = null
+
+    private fun forkListen(track: app.naviamp.domain.Track, state: PlaybackState, progress: PlaybackProgress) {
+        if (forkHeardTrack?.id != track.id) {
+            forkFinishHeard()
+            forkHeardTrack = track.takeUnless { it.isInternetRadioTrack() || it.id.isDiscoveryPreview() }
+            forkHeardSeconds = 0.0
+            forkHeardFraction = 0.0
+            forkHeardPosition = null
+            return // El primer aviso puede traer aún la posición de la canción anterior.
+        }
+        val position = progress.positionSeconds ?: return
+        val step = position - (forkHeardPosition ?: position)
+        forkHeardPosition = position
+        // Los saltos por la barra no cuentan como escuchado.
+        if (state == PlaybackState.Playing && step > 0 && step < 5) forkHeardSeconds += step
+        val duration = (progress.durationSeconds ?: track.durationSeconds?.toDouble())?.takeIf { it > 20 } ?: return
+        forkHeardFraction = (forkHeardSeconds / duration).coerceIn(0.0, 1.0)
+    }
+
+    private fun forkFinishHeard() {
+        val track = forkHeardTrack ?: return
+        val skipped = forkSkippedId == track.id
+        forkHeardTrack = null
+        forkSkippedId = null
+        val taste = app.naviamp.domain.sonicautoplay.ForkTaste
+        if (!taste.enabled) return
+        val outcome = taste.outcome(forkHeardFraction, skipped)
+        stateStore.state.value.shell.connectionSettings.currentSourceId?.let(taste::useProfile)
+        taste.record(track, outcome)
+        if (outcome != app.naviamp.domain.sonicautoplay.ForkTaste.Outcome.Neutral) providerSource.current()?.let { provider ->
+            scope.launch { ForkTasteSync.learned(provider, stateStore.state.value.shell.connectionSettings.currentSourceId) }
+        }
+        if (outcome == app.naviamp.domain.sonicautoplay.ForkTaste.Outcome.SkippedSoon) scope.launch { forkReorderAfterSkip() }
+    }
+
+    /** Tras un salto, en una radio o con la cola inteligente, lo que ya no pega pasa al final. */
+    private fun forkReorderAfterSkip() {
+        val now = playback.state.value.queue
+        val current = now.current ?: return
+        val upcoming = now.tracks.drop(now.currentIndex + 1)
+        val recommended = app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId != null ||
+            (upcoming.isNotEmpty() && upcoming.all { smartQueue.isFromSmartQueue(it.id) })
+        // Lo que ha puesto el usuario a mano no se mueve.
+        if (!recommended || now.playNext().isNotEmpty()) return
+        val next = app.naviamp.domain.sonicautoplay.ForkTaste.reordered(upcoming) ?: return
+        val update = queue.replaceUpcomingTracks(current, next)
+        effects.applyQueue(update.queue, clearPreparedNext = true)
+        presenter.publish(display)
+    }
+
     private fun reportPlayback(state: PlaybackState, progress: PlaybackProgress) {
         val track = playback.state.value.currentTrack ?: return
+        forkListen(track, state, progress)
         val provider = providerSource.current() ?: return
         if (track.id != reportingTrackId) {
             reportingTrackId = track.id
@@ -1101,6 +1158,7 @@ class NaviampCorePlaybackController(
                     .publishIfUnavailable(NaviampStatusMessage.NoPreviousTrack)
             }
             NowPlayingPlaybackAction.Next -> {
+                forkSkippedId = playback.state.value.currentTrack?.id
                 val cmd = queue.nextCommand()
                 if (cmd != PlaybackQueueNavigationCommand.None) {
                     navigate(cmd)

@@ -2046,7 +2046,7 @@ internal fun forkMixRecent(
     // Si una radio también existe como playlist del servidor, se muestra una sola vez (la radio).
     val radioPlaylistNames = radios.map { app.naviamp.domain.settings.ForkRadioPlaylists.playlistName(it.mediaItem.title) }.toSet()
     return (
-        playlists.filterNot { it.mediaItem.title in radioPlaylistNames || it.mediaItem.title == app.naviamp.domain.settings.ForkCloud.PlaylistName }.mapIndexed { index, item ->
+        playlists.filterNot { it.mediaItem.title in radioPlaylistNames || it.mediaItem.title in app.naviamp.domain.settings.ForkCloud.InternalNames }.mapIndexed { index, item ->
             Triple(item, stamps[app.naviamp.domain.settings.ForkRecentUse.playlistKey(item.mediaItem.id)] ?: Long.MIN_VALUE, index)
         } + radios.mapIndexed { index, item ->
             Triple(item, stamps[app.naviamp.domain.settings.ForkRecentUse.radioKey(item.mediaItem.id)] ?: Long.MIN_VALUE, index)

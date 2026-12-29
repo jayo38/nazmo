@@ -50,6 +50,8 @@ class ForkLooseSongTest {
     }
 
     @AfterTest fun cleanUp() {
+        app.naviamp.domain.sonicautoplay.ForkTaste.enabled = false
+        app.naviamp.domain.sonicautoplay.ForkTaste.reset()
         cores.clear()
         ForkRadioSessions.activePlaylistId = null
         ForkRadioSessions.currentPlaylist.value = null
@@ -114,6 +116,28 @@ class ForkLooseSongTest {
         assertEquals("like-song-1-a", setup.current())
         assertEquals(listOf<PlaybackQueueNavigationCommand>(PlaybackQueueNavigationCommand.Next),
             setup.effects.navigationCommands)
+    }
+
+    @Test fun skippingAndFinishingTeachTheRadio() = runTest {
+        val taste = app.naviamp.domain.sonicautoplay.ForkTaste
+        val setup = setup(smartQueue = false)
+        taste.reset()
+        taste.enabled = true
+        setup.playAlbumFrom("song-1")
+        setup.startPlaying()
+        fun listen(from: Int, to: Int) = (from..to).forEach {
+            setup.effects.observer?.onProgressChanged(app.naviamp.domain.playback.PlaybackProgress(it.toDouble(), 100.0))
+        }
+        listen(0, 10)
+        setup.next()
+        setup.startPlaying()
+        listen(0, 95)
+        setup.next()
+        setup.startPlaying()
+        listen(0, 5)
+        val (skipped, finished, current) = setup.provider.songs
+        assertTrue(taste.taste(skipped) < taste.taste(current), "saltada")
+        assertTrue(taste.taste(finished) > taste.taste(current), "entera")
     }
 
     @Test fun withSmartQueueOffTheSongPlaysAlone() = runTest {
@@ -319,6 +343,8 @@ class ForkLooseSongTest {
         core.execute(NaviampCoreCommand.Home.Refresh)
         advanceUntilIdle()
         core.forkTestSettings(smartQueue, offline)
+        // Aquí se mira la cola, no los gustos: orden fijo.
+        app.naviamp.domain.sonicautoplay.ForkTaste.enabled = false
         return Setup(this, core, provider, effects) { radioRecents }
     }
 }
