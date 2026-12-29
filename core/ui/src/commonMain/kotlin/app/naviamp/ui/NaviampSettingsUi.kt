@@ -3154,28 +3154,36 @@ private fun NaviampConnectionsSettingsSection(
             onBack = onCancelConnectionForm,
         )
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsRowHorizontalPadding)) {
-            NaviampConnectionForm(
-                form = connectionForm,
-                colors = colors,
-                isReconnect = editingSavedConnection,
-                saveWithoutReconnect = saveWithoutReconnect,
-                isConnecting = isConnecting,
-                connectionStatus = connectionStatus,
-                connectionStatusIsError = connectionStatusIsError,
-                connectionErrorOccurrence = connectionErrorOccurrence,
-                settingsSyncStatus = settingsSyncStatus,
-                availableMusicFolders = availableMusicFolders,
-                musicFoldersStatus = musicFoldersStatus,
-                capabilities = connectionCapabilities,
-                onFormChanged = onConnectionFormChanged,
-                onChooseServerCertificate = onChooseServerCertificate,
-                        onChooseCompanionServerCertificate = onChooseCompanionServerCertificate,
-                        onChooseCompanionClientCertificate = onChooseCompanionClientCertificate,
-                onChooseClientCertificate = onChooseClientCertificate,
-                onConnect = onConnect,
-                onImportSettingsSyncFile = onImportSettingsSyncFile,
+            val fullForm: @Composable ((() -> Unit)?) -> Unit = { back ->
+                NaviampConnectionForm(
+                    form = connectionForm,
+                    colors = colors,
+                    isReconnect = editingSavedConnection,
+                    saveWithoutReconnect = saveWithoutReconnect,
+                    isConnecting = isConnecting,
+                    connectionStatus = connectionStatus,
+                    connectionStatusIsError = connectionStatusIsError,
+                    connectionErrorOccurrence = connectionErrorOccurrence,
+                    settingsSyncStatus = settingsSyncStatus,
+                    availableMusicFolders = availableMusicFolders,
+                    musicFoldersStatus = musicFoldersStatus,
+                    capabilities = connectionCapabilities,
+                    onFormChanged = onConnectionFormChanged,
+                    onChooseServerCertificate = onChooseServerCertificate,
+                            onChooseCompanionServerCertificate = onChooseCompanionServerCertificate,
+                            onChooseCompanionClientCertificate = onChooseCompanionClientCertificate,
+                    onChooseClientCertificate = onChooseClientCertificate,
+                    onConnect = onConnect,
+                    onImportSettingsSyncFile = onImportSettingsSyncFile,
+                    onCancel = back,
+                )
+            }
+            if (editingSavedConnection) fullForm(onCancelConnectionForm) else ForkLoginForm(
+                form = connectionForm, colors = colors, isConnecting = isConnecting,
+                status = connectionStatus, statusIsError = connectionStatusIsError, errorOccurrence = connectionErrorOccurrence,
+                onFormChanged = onConnectionFormChanged, onConnect = onConnect,
                 onCancel = onCancelConnectionForm,
-            )
+            ) { back -> fullForm(back) }
         }
     } else when (selectedPage) {
         SourceSettingsPage.Connections -> {

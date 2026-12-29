@@ -1,3 +1,9 @@
+## Nazmo 74 (v2.13.4-nz.074)
+- Entrar es más fácil: dirección, usuario y contraseña, y Nazmo busca el resto
+- Aurral se activa solo con tu misma cuenta
+- Guía paso a paso para usar Nazmo en el coche (Android Auto)
+- En el coche, «Canciones que te gustan» sale la primera
+
 ## Nazmo 73 (v2.13.4-nz.073)
 - Tu música te sigue entre dispositivos, como en Spotify: dale al play en otro y sigue ahí
 - Pone «Sonando en otro dispositivo» en el reproductor

@@ -164,6 +164,17 @@ class NaviampCoreExternalPlaybackBridgeTest {
     }
 
     @Test
+    fun likedSongsComeFirstInTheCarAndTheRestKeepsItsOrder() {
+        val lists = listOf("Zeta", app.naviamp.domain.settings.ForkCloud.LikedName, "Alfa")
+            .mapIndexed { index, title -> SharedMediaItemUi("p$index", title, "") }
+        val state = MutableStateFlow(NaviampCoreState(shell = NaviampAppShellUiState(
+            home = NaviampHomeScreenUi(SharedHomeUi(playlists = lists)))))
+        val bridge = NaviampCoreExternalPlaybackBridge(state, dispatch = {})
+        assertEquals(listOf(app.naviamp.domain.settings.ForkCloud.LikedName, "Zeta", "Alfa"),
+            bridge.browseCategory(NaviampExternalPlaylistsId).map { it.title })
+    }
+
+    @Test
     fun catalogChangesWhileIdleInvalidateBrowseWithoutRepublishingPlaybackSurfaces() = runTest {
         val state = MutableStateFlow(NaviampCoreState())
         val bridge = NaviampCoreExternalPlaybackBridge(state, dispatch = {}, browseLabels = ::fixtureBrowseLabels)

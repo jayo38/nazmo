@@ -432,28 +432,36 @@ private fun NaviampSharedAppShellContent(
                             if (restoringConnection && !editingConnection) {
                                 RestoringConnectionCard(status = status, colors = colors)
                             } else if (showingRouteConnectionForm || (!connected && selectedRoute != SharedRoute.Settings)) {
-                                NaviampConnectionForm(
-                                    form = connectionForm,
-                                    colors = colors,
-                                    isReconnect = connection.editingSavedConnection,
-                                    saveWithoutReconnect = connection.saveWithoutReconnect,
-                                    isConnecting = isConnecting,
-                                    connectionStatus = connectionStatus,
-                                    connectionStatusIsError = connection.statusIsError,
-                                    connectionErrorOccurrence = connection.errorOccurrence,
-                                    availableMusicFolders = availableMusicFolders,
-                                    musicFoldersStatus = musicFoldersStatus,
-                                    capabilities = connectionCapabilities,
-                                    settingsSyncStatus = settingsSyncStatus,
-                                    onFormChanged = connectionActions.onFormChanged,
-                                    onChooseServerCertificate = connectionActions.onChooseServerCertificate,
-                                    onChooseCompanionServerCertificate = connectionActions.onChooseCompanionServerCertificate,
-                                    onChooseCompanionClientCertificate = connectionActions.onChooseCompanionClientCertificate,
-                                    onChooseClientCertificate = connectionActions.onChooseClientCertificate,
-                                    onConnect = connectionActions.onConnect,
-                                    onImportSettingsSyncFile = syncActions.onImportFile,
+                                val fullForm: @Composable ((() -> Unit)?) -> Unit = { back ->
+                                    NaviampConnectionForm(
+                                        form = connectionForm,
+                                        colors = colors,
+                                        isReconnect = connection.editingSavedConnection,
+                                        saveWithoutReconnect = connection.saveWithoutReconnect,
+                                        isConnecting = isConnecting,
+                                        connectionStatus = connectionStatus,
+                                        connectionStatusIsError = connection.statusIsError,
+                                        connectionErrorOccurrence = connection.errorOccurrence,
+                                        availableMusicFolders = availableMusicFolders,
+                                        musicFoldersStatus = musicFoldersStatus,
+                                        capabilities = connectionCapabilities,
+                                        settingsSyncStatus = settingsSyncStatus,
+                                        onFormChanged = connectionActions.onFormChanged,
+                                        onChooseServerCertificate = connectionActions.onChooseServerCertificate,
+                                        onChooseCompanionServerCertificate = connectionActions.onChooseCompanionServerCertificate,
+                                        onChooseCompanionClientCertificate = connectionActions.onChooseCompanionClientCertificate,
+                                        onChooseClientCertificate = connectionActions.onChooseClientCertificate,
+                                        onConnect = connectionActions.onConnect,
+                                        onImportSettingsSyncFile = syncActions.onImportFile,
+                                        onCancel = back,
+                                    )
+                                }
+                                if (connection.editingSavedConnection) fullForm(connectionActions.onCancelConnectionForm.takeIf { connected }) else ForkLoginForm(
+                                    form = connectionForm, colors = colors, isConnecting = isConnecting,
+                                    status = connectionStatus, statusIsError = connection.statusIsError, errorOccurrence = connection.errorOccurrence,
+                                    onFormChanged = connectionActions.onFormChanged, onConnect = connectionActions.onConnect,
                                     onCancel = connectionActions.onCancelConnectionForm.takeIf { connected },
-                                )
+                                ) { back -> fullForm(back) }
                             } else {
                                 ConnectedContent(
                                     colors = colors,

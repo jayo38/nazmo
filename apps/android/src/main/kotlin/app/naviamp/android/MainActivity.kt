@@ -94,6 +94,13 @@ class MainActivity : FragmentActivity() {
                             applicationUpdateChecker = runtime.applicationUpdateChecker,
                             qrScanner = remember { AndroidNaviampQrScanner(this@MainActivity) },
                         )
+                        val forkConnection = coreState.shell.connectionSettings
+                        if (naviampApplicationSurface() == NaviampApplicationSurface.Standard) {
+                            ForkCarPromptHost(
+                                ready = !forkConnection.currentSourceId.isNullOrBlank() &&
+                                    !forkConnection.connection.isConnecting && !forkConnection.connection.restoringConnection,
+                            )
+                        }
                         if (runtime.core.castAvailable) {
                             AndroidView(
                                 factory = { context ->

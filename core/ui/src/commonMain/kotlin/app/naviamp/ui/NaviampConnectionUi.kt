@@ -640,7 +640,6 @@ internal const val ConnectionApiKeyFieldTestTag = "connection-api-key"
 internal const val ConnectionAdvancedActionTestTag = "connection-advanced-action"
 internal const val ConnectionConnectButtonTestTag = "connection-connect"
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProviderSelector(
     selectedProviderId: String,
@@ -648,19 +647,22 @@ private fun ProviderSelector(
     enabled: Boolean,
     onProviderSelected: (String) -> Unit,
 ) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        NaviampProviderCatalog.forEach { provider ->
-            ProviderSelectionTile(
-                provider = provider,
-                selected = provider.id == selectedProviderId,
-                enabled = enabled && provider.selectable,
-                colors = colors,
-                onClick = { onProviderSelected(provider.id) },
-            )
+    // v74: de dos en dos y todos del mismo tamaño.
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        NaviampProviderCatalog.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { provider ->
+                    ProviderSelectionTile(
+                        provider = provider,
+                        selected = provider.id == selectedProviderId,
+                        enabled = enabled && provider.selectable,
+                        colors = colors,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onProviderSelected(provider.id) },
+                    )
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -671,6 +673,7 @@ private fun ProviderSelectionTile(
     selected: Boolean,
     enabled: Boolean,
     colors: NaviampColors,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -684,9 +687,8 @@ private fun ProviderSelectionTile(
     val shape = RoundedCornerShape(10.dp)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier
-            .widthIn(min = 126.dp, max = 180.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
             .clip(shape)
             .background(
                 if (selected) colors.accent.copy(alpha = 0.28f)
@@ -712,13 +714,13 @@ private fun ProviderSelectionTile(
                 role = Role.RadioButton,
                 onClick = onClick,
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 14.dp),
     ) {
         NaviampServiceIcon(provider.id, contentColor)
         Text(
             localizedProviderName(provider.id),
             color = contentColor,
-            fontSize = 12.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
@@ -729,7 +731,7 @@ private fun ProviderSelectionTile(
 }
 
 @Composable
-private fun ConnectionErrorCard(message: String, occurrence: Long = 0L, title: String? = null) {
+internal fun ConnectionErrorCard(message: String, occurrence: Long = 0L, title: String? = null) {
     // The form is usually scrolled down to its Save button when an error arrives: bring the
     // error into view and announce it, on every failure.
     val bringIntoView = remember { BringIntoViewRequester() }

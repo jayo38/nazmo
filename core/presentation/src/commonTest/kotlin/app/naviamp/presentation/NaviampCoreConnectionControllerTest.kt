@@ -270,6 +270,52 @@ class NaviampCoreConnectionControllerTest {
         assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Key("connection_aurral_companion_save_failed"), connection.status)
     }
 
+    private fun forkLogin(found: String?, aurral: String? = null) = fixture().also {
+        it.port.forkSearchesServers = true
+        it.port.foundServer = found?.let { url -> app.naviamp.domain.settings.ForkFoundServer(url, "subsonic") }
+        it.port.foundAurral = aurral
+        it.controller.dispatch(NaviampCoreCommand.Connection.ChangeForm(
+            ConnectionFormState(serverUrl = "musica.example", username = "demo", password = "clave")))
+    }
+
+    @Test fun forkLoginConnectsToTheFoundServerAndTriesTheSameAccountInAurralOnce() = kotlinx.coroutines.test.runTest {
+        val fixture = forkLogin("https://musica.example", "https://musica.example:3001")
+        fixture.controller.execute(NaviampCoreCommand.Connection.Connect)
+        val form = (fixture.port.connectRequests.single().first as NaviampCoreConnectionRequest.Form).form
+        assertEquals("https://musica.example", form.serverUrl)
+        assertEquals("subsonic", form.providerId)
+        val tried = fixture.port.verifiedCompanions.single()
+        assertEquals(listOf("https://musica.example:3001", "demo", "clave"), listOf(tried.baseUrl, tried.username, tried.password))
+        assertEquals(1, fixture.port.savedCompanions.size)
+    }
+
+    @Test fun forkRejectedAurralNeverSpoilsTheLogin() = kotlinx.coroutines.test.runTest {
+        val fixture = forkLogin("https://musica.example", "https://musica.example:3001")
+        fixture.port.companionVerification = app.naviamp.domain.provider.ProviderDiscoveryStatus.SignInRequired
+        fixture.controller.execute(NaviampCoreCommand.Connection.Connect)
+        assertEquals(1, fixture.port.verifiedCompanions.size)
+        assertEquals(0, fixture.port.savedCompanions.size)
+        val shown = fixture.store.state.value.shell.connectionSettings.connection
+        assertEquals(true, shown.connected)
+        assertEquals(false, shown.statusIsError)
+    }
+
+    @Test fun forkUnknownServerNeverReceivesThePassword() = kotlinx.coroutines.test.runTest {
+        val fixture = forkLogin(null)
+        fixture.controller.execute(NaviampCoreCommand.Connection.Connect)
+        assertEquals(0, fixture.port.connectRequests.size)
+        assertEquals(true, fixture.store.state.value.shell.connectionSettings.connection.statusIsError)
+        assertEquals(false, fixture.store.state.value.shell.connectionSettings.connection.isConnecting)
+    }
+
+    @Test fun forkUnprotectedServerOutsideHomeAsksForASecondPress() = kotlinx.coroutines.test.runTest {
+        val fixture = forkLogin("http://musica.example")
+        fixture.controller.execute(NaviampCoreCommand.Connection.Connect)
+        assertEquals(0, fixture.port.connectRequests.size)
+        fixture.controller.execute(NaviampCoreCommand.Connection.Connect)
+        assertEquals(1, fixture.port.connectRequests.size)
+    }
+
     @Test fun companionOnlyEditPreservesTheConnectedPrimaryAndDoesNotRestoreItsQueue() = kotlinx.coroutines.test.runTest {
         var connectedCallbacks = 0
         var sourceChanges = 0
@@ -2136,6 +2182,12 @@ private class FakeProviderSessionPort(
         verificationGate?.await()
         return companionVerification
     }
+    override var forkSearchesServers = false
+    var foundServer: app.naviamp.domain.settings.ForkFoundServer? = null
+    var foundAurral: String? = null
+    override suspend fun forkFindServer(form: ConnectionFormState) = foundServer
+    override suspend fun forkFindAurral(form: ConnectionFormState) = foundAurral
+    override fun currentSourceId(): String? = inventory.currentSourceId
     var refreshCalls = 0
     var activeSessionCleared = false
     var connectGate: CompletableDeferred<Unit>? = null

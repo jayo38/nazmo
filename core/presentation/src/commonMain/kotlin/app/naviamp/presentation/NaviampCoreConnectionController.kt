@@ -114,6 +114,8 @@ class NaviampCoreConnectionController(
     private var editorGeneration = 0L
     /** Comprobación de Aurral en marcha: otra pulsación en «Conectar» sin cambios no lanza una segunda. */
     private var forkCheckingGeneration: Long? = null
+    /** Dirección sin https fuera de casa de la que ya se ha avisado: la segunda pulsación sigue adelante. */
+    private var forkInsecureWarned: String? = null
     /** Reconnects of the current source running under an open editor that did not start them (#727). */
     private var editorGuardedReconnects = 0
     /** The route the open editor belongs to; null while no editor is open. */
@@ -825,8 +827,8 @@ class NaviampCoreConnectionController(
     }
 
     /** A saved-account handoff is validated before clearing any of the current account's state. */
-    private suspend fun connectAccount(request: NaviampCoreConnectionRequest) {
-        if (foregroundConnecting()) return
+    private suspend fun connectAccount(request: NaviampCoreConnectionRequest): Boolean {
+        if (foregroundConnecting()) return false
         val job = currentCoroutineContext()[Job]
         accountAttempt = job
         val adding = accountSwitcher().addingAccount
@@ -837,6 +839,7 @@ class NaviampCoreConnectionController(
             if (succeeded) completeAccountSelection() else updateAccounts { it.copy(
                 visible = !adding, connecting = false, switchingConnectionId = null,
                 error = NaviampAccountSwitcherError.ConnectionFailed) }
+            return succeeded
         } finally {
             if (accountAttempt === job) {
                 accountAttempt = null
@@ -989,10 +992,12 @@ class NaviampCoreConnectionController(
      */
     private suspend fun save() {
         if (forkCheckingGeneration == editorGeneration) return
-        val form = stateStore.state.value.shell.connectionSettings.connection.form
+        val typed = stateStore.state.value.shell.connectionSettings.connection.form
         val editId = editingConnectionId
         val original = originalEditingForm
         val generation = ++editorGeneration
+        val resolved = forkResolveServer(typed, editId, original, generation) ?: return
+        val form = forkFillAurralAddress(resolved, generation) ?: return
         val request = NaviampCoreConnectionRequest.Form(form, editId)
         val companion = form.aurralCompanion
         val formError = connectionFormError(form, hasSavedConnectionForLogin = editId != null)
@@ -1015,13 +1020,16 @@ class NaviampCoreConnectionController(
             if (generation != editorGeneration) return
             if (error != null) { showFormError(NaviampConnectionStatus.Key(error)); return }
         }
-        when {
-            editId != null && companion != null && isCompanionOnlyEdit(form, editId, original) -> try {
-                sessionPort.saveAurralCompanion(editId, companion)
-                if (generation == editorGeneration) setEditing(false)
-                onCompanionChanged(editId)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (_: Exception) { showFormError(NaviampConnectionStatus.Key("connection_aurral_companion_save_failed")) }
+        val connected = when {
+            editId != null && companion != null && isCompanionOnlyEdit(form, editId, original) -> {
+                try {
+                    sessionPort.saveAurralCompanion(editId, companion)
+                    if (generation == editorGeneration) setEditing(false)
+                    onCompanionChanged(editId)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { showFormError(NaviampConnectionStatus.Key("connection_aurral_companion_save_failed")) }
+                false
+            }
             accountSwitcher().addingAccount -> connectAccount(request)
             isSameAccountEditOfCurrentSource(form, editId, original) -> connect(
                 request,
@@ -1037,6 +1045,113 @@ class NaviampCoreConnectionController(
             )
             else -> connect(request, NaviampConnectionAttemptTrigger.EditorSave)
         }
+        if (connected) forkJoinAurral(form)
+    }
+
+    /**
+     * v74: completa la dirección escrita («musica.example», «192.168.1.5») y reconoce el tipo de servidor.
+     * Devuelve null si no hay que seguir: ya se ha avisado o el formulario ha cambiado mientras tanto.
+     */
+    private suspend fun forkResolveServer(
+        form: ConnectionFormState, editId: String?, original: ConnectionFormState?, generation: Long,
+    ): ConnectionFormState? {
+        if (!sessionPort.forkSearchesServers || app.naviamp.domain.settings.ForkWebDefaults.fixedServer ||
+            app.naviamp.domain.provider.providerDescriptor(form.providerId).fixedServerUrl != null ||
+            (original != null && original.serverUrl == form.serverUrl) ||
+            connectionFormError(form.copy(aurralCompanion = null), hasSavedConnectionForLogin = editId != null) != null) return form
+        val address = app.naviamp.domain.settings.ForkServerAddress.parse(form.serverUrl)
+        val found = if (address == null) null else {
+            forkCheckingGeneration = generation
+            forkShowChecking(true)
+            forkClearError()
+            try {
+                sessionPort.forkFindServer(form)
+            } finally {
+                if (forkCheckingGeneration == generation) {
+                    forkCheckingGeneration = null
+                    forkShowChecking(false)
+                }
+            }
+        }
+        if (generation != editorGeneration) return null
+        if (found == null) {
+            // Con http(s):// escrito se intenta igual: el fallo real (certificado, cabeceras…) lo dirá la conexión.
+            if (address?.scheme != null) return form
+            showFormError(NaviampConnectionStatus.Key(ForkServerNotFound))
+            return null
+        }
+        if (found.serverUrl.startsWith("http://") && address?.scheme == null && address?.isHome != true &&
+            forkInsecureWarned != found.serverUrl) {
+            forkInsecureWarned = found.serverUrl
+            showFormError(NaviampConnectionStatus.Key(ForkServerInsecure))
+            return null
+        }
+        return form.copy(serverUrl = found.serverUrl, providerId = found.providerId)
+    }
+
+    /** «Más opciones» con otra cuenta de Aurral y sin dirección: se busca igual que la automática. */
+    private suspend fun forkFillAurralAddress(form: ConnectionFormState, generation: Long): ConnectionFormState? {
+        val companion = form.aurralCompanion
+        if (!sessionPort.forkSearchesServers || companion?.enabled != true || companion.baseUrl.isNotBlank()) return form
+        forkCheckingGeneration = generation
+        forkShowChecking(true)
+        val address = try {
+            sessionPort.forkFindAurral(form)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        } finally {
+            if (forkCheckingGeneration == generation) {
+                forkCheckingGeneration = null
+                forkShowChecking(false)
+            }
+        }
+        if (generation != editorGeneration) return null
+        return if (address == null) form else form.copy(aurralCompanion = companion.copy(baseUrl = address))
+    }
+
+    private fun forkClearError() = stateStore.updateShell { shell -> shell.copy(connectionSettings = shell.connectionSettings.copy(
+        connection = shell.connectionSettings.connection.copy(statusIsError = false,
+            status = NaviampConnectionStatus.Key("Buscando tu servidor…")))) }
+
+    /**
+     * v74: con la sesión ya iniciada, prueba en Aurral la misma cuenta, una sola vez. Si no hay Aurral o no
+     * la acepta, no pasa nada: la música sigue y se puede poner otra cuenta en «Más opciones».
+     */
+    private suspend fun forkJoinAurral(form: ConnectionFormState) {
+        val provider = app.naviamp.domain.provider.providerDescriptor(form.providerId)
+        if (!sessionPort.forkSearchesServers || form.aurralCompanion != null || form.password.isBlank() ||
+            form.authenticationMode == app.naviamp.domain.source.SubsonicAuthApiKey || provider.fixedServerUrl != null ||
+            provider.id == app.naviamp.domain.provider.ProviderIdAurral) return
+        val sourceId = inventory.currentSourceId ?: return
+        val join: suspend () -> Unit = {
+            try {
+                if (sessionPort.editableConnection(sourceId).form.aurralCompanion == null) {
+                    val address = sessionPort.forkFindAurral(form)
+                    if (address != null && sessionPort.currentSourceId() == sourceId) {
+                        val companion = app.naviamp.domain.source.AurralCompanion(enabled = true, baseUrl = address,
+                            username = form.username, password = form.password,
+                            tlsSettings = app.naviamp.domain.source.ConnectionTlsSettings(insecureSkipTlsVerification =
+                                form.skipTlsVerification && forkSameHost(address, form.serverUrl))).normalized()
+                        if (companionVerificationError(companion) == null && inventory.connections.any { it.id == sourceId }) {
+                            sessionPort.saveAurralCompanion(sourceId, companion)
+                            onCompanionChanged(sourceId)
+                        }
+                    }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Aurral es un extra: su fallo no estropea la entrada.
+            }
+        }
+        (recoveryScope ?: runtimeRecoveryScope)?.launch { join() } ?: join()
+    }
+
+    private fun forkSameHost(first: String, second: String): Boolean {
+        fun host(url: String) = app.naviamp.domain.settings.ForkServerAddress.parse(url)?.host
+        return host(first) != null && host(first) == host(second)
     }
 
     /** A new or changed enabled companion must prove it can sign in before anything is saved. */
@@ -1238,6 +1353,8 @@ internal fun aurralCompanionVerificationError(status: app.naviamp.domain.provide
     app.naviamp.domain.provider.ProviderDiscoveryStatus.Unavailable -> "connection_aurral_companion_unreachable"
 }
 
+internal const val ForkServerNotFound = "No encuentro ese servidor. Mira que la dirección esté bien escrita"
+internal const val ForkServerInsecure = "Esta conexión no va protegida. Si te fías, pulsa «Entrar» otra vez"
 /** Resource key shown when saving an edit fails without a more specific reason. */
 internal const val ConnectionSaveFailedStatus = "connection_save_failed"
 

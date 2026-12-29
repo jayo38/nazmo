@@ -49,7 +49,9 @@ data class NaviampExternalBrowseCatalog(
 )
 
 private fun NaviampAppShellUiState.externalBrowseCatalog() = NaviampExternalBrowseCatalog(
-    playlists = playlists.playlists.ifEmpty { home.content.playlists },
+    // Nazmo (v74): «Canciones que te gustan», la primera, como en el móvil.
+    playlists = playlists.playlists.ifEmpty { home.content.playlists }
+        .sortedBy { if (it.title == app.naviamp.domain.settings.ForkCloud.LikedName) 0 else 1 },
     recentTracks = home.content.recentlyPlayedTracks,
     recentAlbums = home.content.recentAlbums,
     internetRadio = radio.stations.map { it.item },

@@ -4,6 +4,7 @@ import app.naviamp.app.NaviampConnectionAttemptPlan
 import app.naviamp.domain.cache.MediaSourceRepository
 import app.naviamp.domain.provider.*
 import app.naviamp.domain.source.AurralCompanion
+import app.naviamp.domain.source.withForm
 import app.naviamp.provider.navidrome.*
 import app.naviamp.presentation.*
 import kotlin.concurrent.atomics.AtomicReference
@@ -33,6 +34,10 @@ internal class AurralCompanionSessionPort(
             if (bound != null && bound.sourceId == sourceId && bound.primary === provider) return bound.composed
             val configuration = if (bound != null && bound.sourceId == sourceId) bound.configuration
                 else sourceId?.let(sources::mediaSource)?.aurralCompanion?.normalized()
+            // Nazmo Web, con Aurral ya en marcha para esta cuenta: se apunta su dirección para la app.
+            val web = app.naviamp.domain.settings.ForkWebDefaults
+            web.aurralWorks = web.aurralUrl.isNotEmpty() && configuration?.enabled == true &&
+                configuration.baseUrl == app.naviamp.domain.source.normalizedBaseUrl(web.aurralUrl)
             val composed = configuration?.takeIf { it.enabled && provider.id.value != ProviderIdAurral }
                 ?.let { companionProvider(provider, it) } ?: provider
             val active = primary.currentProvider()
@@ -73,6 +78,30 @@ internal class AurralCompanionSessionPort(
 
     override suspend fun verifyAurralCompanion(companion: AurralCompanion): ProviderDiscoveryStatus =
         verifyAurralCompanionSignIn(companion.normalized() ?: companion)
+
+    override val forkSearchesServers: Boolean get() = true
+
+    override suspend fun forkFindServer(form: app.naviamp.domain.settings.ConnectionFormState): app.naviamp.domain.settings.ForkFoundServer? =
+        withSearch(form) { it.find(form.serverUrl, form.providerId) }
+
+    override suspend fun forkFindAurral(form: app.naviamp.domain.settings.ConnectionFormState): String? {
+        val web = app.naviamp.domain.settings.ForkWebDefaults
+        if (web.fixedServer) return web.aurralUrl.ifEmpty { null }
+        withSearch(form) { it.aurralBeside(app.naviamp.domain.source.normalizedBaseUrl(form.serverUrl)) }?.let { return it }
+        // La que apuntó Nazmo Web en la lista de esta misma cuenta.
+        return app.naviamp.domain.settings.ForkReviewAddress.fromCloud(
+            primary.currentProvider()?.forkOwnPlaylistComment(app.naviamp.domain.settings.ForkCloud.PlaylistName),
+            app.naviamp.domain.settings.ForkReviewAddress.AurralLine,
+        )
+    }
+
+    private suspend fun <T> withSearch(form: app.naviamp.domain.settings.ConnectionFormState,
+        block: suspend (ForkServerSearch) -> T?): T? {
+        val client = try {
+            createScopedNavidromeKtorClient(app.naviamp.domain.source.AurralCompanion().withForm(form).tlsSettings)
+        } catch (_: Exception) { return null }
+        return try { block(ForkServerSearch(client)) } finally { client.close() }
+    }
 
     override suspend fun saveValidatedConnection(
         form: app.naviamp.domain.settings.ConnectionFormState,

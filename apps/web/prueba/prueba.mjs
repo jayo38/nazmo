@@ -32,8 +32,8 @@ const probar = async (nombre, motor, opciones, movil) => {
             const toca = async (x, y, ms = 1000) => { await p.touchscreen.tap(x, y); await p.waitForTimeout(ms); };
             paso = 'entrar';
             const entra = p.waitForResponse((r) => r.url().includes('/navidrome/rest/') && r.ok(), { timeout: 30000 }).catch(() => null);
-            await toca(100, 126); await p.keyboard.type('admin', { delay: 40 });
-            await toca(290, 126); await p.keyboard.type(CLAVE, { delay: 40 }); await p.keyboard.press('Enter');
+            await toca(100, 247); await p.keyboard.type('admin', { delay: 40 });
+            await toca(290, 333); await p.keyboard.type(CLAVE, { delay: 40 }); await p.keyboard.press('Enter');
             mira(await entra, `${nombre}: entra en Navidrome`);
             await p.waitForTimeout(8000); await foto(2);
             paso = 'buscar';

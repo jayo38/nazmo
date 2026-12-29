@@ -6,19 +6,21 @@ package app.naviamp.domain.settings
  */
 object ForkReviewAddress {
     private const val Line = "u:revisar="
+    /** v74: la de Aurral, para que la app no la pida. */
+    const val AurralLine = "u:aurral="
 
-    fun fromCloud(comment: String?): String? {
+    fun fromCloud(comment: String?, line: String = Line): String? {
         if (comment == null || !comment.startsWith("nazmo1|")) return null
-        val value = comment.split('|').lastOrNull { it.startsWith(Line) }?.removePrefix(Line) ?: return null
+        val value = comment.split('|').lastOrNull { it.startsWith(line) }?.removePrefix(line) ?: return null
         return decode(value).trim().takeIf(::isSafe)
     }
 
     /** Nazmo Web apunta aquí el revisor. La de https sirve también fuera de casa: no se cambia por una de http. */
-    fun withAddress(parts: List<String>, address: String): List<String> {
+    fun withAddress(parts: List<String>, address: String, line: String = Line): List<String> {
         val next = encode(address)
-        val saved = parts.firstOrNull { it.startsWith(Line) }?.removePrefix(Line).orEmpty()
+        val saved = parts.firstOrNull { it.startsWith(line) }?.removePrefix(line).orEmpty()
         if (saved == next || (saved.startsWith("https") && !next.startsWith("https"))) return parts
-        return parts.filterNot { it.startsWith(Line) } + (Line + next)
+        return parts.filterNot { it.startsWith(line) } + (line + next)
     }
 
     private fun encode(value: String): String = buildString {

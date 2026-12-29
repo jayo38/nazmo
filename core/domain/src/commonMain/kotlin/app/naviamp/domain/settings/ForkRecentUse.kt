@@ -275,6 +275,7 @@ object ForkCloud {
         }
         others = comment.split('|').drop(1).filter { it.isNotBlank() && it.substringBefore(':', "") !in KnownKinds }
             .let { if (ForkWebDefaults.reviewWorks) ForkReviewAddress.withAddress(it, ForkWebDefaults.reviewUrl) else it }
+            .let { if (ForkWebDefaults.aurralWorks) ForkReviewAddress.withAddress(it, ForkWebDefaults.aurralUrl, ForkReviewAddress.AurralLine) else it }
         val used = lastUsed.toMutableMap()
         val radioSet = radios.toMutableSet()
         val playMap = plays.toMutableMap()

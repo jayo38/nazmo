@@ -29,6 +29,8 @@ import app.naviamp.domain.settings.ForkPrefs
 /** Fork (Navidaz): small shared UI state so Spotify-like touches need no new plumbing. */
 object ForkUi {
     var nowPlayingId by mutableStateOf<String?>(null)
+    /** v74: color de acento para las ventanas que pinta la app de Android. */
+    val accent: androidx.compose.ui.graphics.Color get() = ForkTheme.accentState.value
     var navigate: (SharedRoute) -> Unit = {}
     /** v28: canciones descargadas (por id de canción) y descargas en marcha. */
     var downloaded by mutableStateOf<Map<String, NaviampDownloadedTrackUi>>(emptyMap())

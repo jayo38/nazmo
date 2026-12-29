@@ -7,5 +7,7 @@ object ForkWebDefaults {
     var reviewUrl: String = ""
     /** El revisor ha contestado: la dirección se puede apuntar para los otros aparatos. */
     var reviewWorks: Boolean = false
+    /** En la web, esta cuenta ya ha entrado en Aurral: su dirección se puede apuntar igual. */
+    var aurralWorks: Boolean = false
     val fixedServer: Boolean get() = serverUrl.isNotEmpty()
 }

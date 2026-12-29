@@ -132,7 +132,11 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
         rootHints: Bundle?,
     ): BrowserRoot? {
         val remote = MediaSessionManager.RemoteUserInfo(clientPackageName, -1, clientUid)
-        val trusted = clientUid == applicationInfo.uid ||
+        // Nazmo (v74): Android Auto se acepta por su nombre. Si no, dependía de que tuviera acceso a las
+        // notificaciones, y sin él se quedaba sin listas.
+        val androidAuto = clientPackageName == ForkCarPrompt.AutoPackage &&
+            packageManager.getPackagesForUid(clientUid).orEmpty().contains(clientPackageName)
+        val trusted = clientUid == applicationInfo.uid || androidAuto ||
             MediaSessionManager.getSessionManager(this).isTrustedForMediaControl(remote)
         if (!trusted) return null
         attachBridge()

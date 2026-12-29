@@ -74,6 +74,15 @@ interface NaviampCoreProviderSessionPort {
         companion: app.naviamp.domain.source.AurralCompanion,
     ): app.naviamp.domain.provider.ProviderDiscoveryStatus = app.naviamp.domain.provider.ProviderDiscoveryStatus.Unsupported
 
+    /** Fork (v74): si esta plataforma sabe buscar el servidor sin que se escriba http, https ni puerto. */
+    val forkSearchesServers: Boolean get() = false
+
+    /** Fork: busca el servidor de [form] sin mandar usuario ni contraseña. Null si no aparece. */
+    suspend fun forkFindServer(form: ConnectionFormState): app.naviamp.domain.settings.ForkFoundServer? = null
+
+    /** Fork: la dirección de Aurral que corresponde al servidor de [form], ya conectado. */
+    suspend fun forkFindAurral(form: ConnectionFormState): String? = null
+
     suspend fun editableConnection(id: String): NaviampCoreEditableConnection
 
     /**
