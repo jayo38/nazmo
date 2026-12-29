@@ -21,6 +21,8 @@ data class ForkReviewAuto(val active: Boolean, val changedToday: Int, val dailyM
 /** Si el usuario es el administrador de Navidrome: lo demás no ve nada que cambie el servidor. */
 object ForkAdmin {
     val isAdmin = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Lo que puede hacer la conexión de ahora mismo; lo pone NaviampCore. */
+    var service: () -> ForkAdminService? = { null }
 }
 
 /** [status] es el código HTTP (0 si no hubo respuesta); el mensaje ya viene listo para enseñar. */

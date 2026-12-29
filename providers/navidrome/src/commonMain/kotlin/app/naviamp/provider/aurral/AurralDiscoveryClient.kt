@@ -814,6 +814,51 @@ internal class AurralDiscoveryClient(
         headers.filterKeys { !it.equals("Authorization", ignoreCase = true) } +
             ("Authorization" to "Bearer ${checkNotNull(currentSession()).token}")
 
+    /** v75: órdenes de administrador con esta misma sesión. Los errores HTTP salen tal cual. */
+    internal suspend fun forkAdminCall(method: String, path: String, body: String = ""): String {
+        val url = "$base$path"
+        suspend fun attempt(): String {
+            val active = mutex.withLock {
+                if (session?.expiresAt?.let { it > nowMillis() + 30_000 } != true) signIn()
+                checkNotNull(session)
+            }
+            return withContext(NativeContext(active)) {
+                val auth = authorizedHeaders()
+                try {
+                    when (method) {
+                        "POST" -> http.postJson(url, body, auth)
+                        "PATCH" -> http.patchJson(url, body, auth)
+                        "DELETE" -> http.deleteJson(url, auth)
+                        else -> http.get(url, auth)
+                    }
+                } catch (error: NavidromeHttpException) {
+                    if (error.statusCode == 401) mutex.withLock { if (session === active) session = null }
+                    throw error
+                }
+            }
+        }
+        return try {
+            attempt()
+        } catch (error: NavidromeHttpException) {
+            // Sesión caducada en el servidor: se entra otra vez, una sola.
+            if (error.statusCode != 401) throw error
+            attempt()
+        }
+    }
+
+    /** Lo que hace la propia cuenta nueva al estrenarse; no cambia la sesión del administrador. */
+    internal suspend fun forkAs(username: String, password: String): suspend (method: String, path: String, body: String) -> String {
+        val reply = http.postJson("$base/api/auth/login", buildJsonObject {
+            put("username", username)
+            put("password", password)
+        }.toString(), headers = headers).parseObject()
+        val token = reply.text("token")?.takeIf { it.isNotBlank() } ?: error("Missing session token")
+        val auth = headers.filterKeys { !it.equals("Authorization", ignoreCase = true) } + ("Authorization" to "Bearer $token")
+        return { method, path, body ->
+            if (method == "PUT") http.putJson("$base$path", body, auth) else http.postJson("$base$path", body, auth)
+        }
+    }
+
     private suspend fun get(path: String, authenticated: Boolean = true): JsonObject =
         http.get("$base$path", headers = if (authenticated) authorizedHeaders() else headers).parseObject()
 

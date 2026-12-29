@@ -219,6 +219,17 @@ class NavidromeProvider(
         if (!profile.nativeAuthentication) null
         else app.naviamp.provider.aurral.ForkReviewClient(this.httpClient, { nativeToken }, { forkRenewNativeToken() })
     }
+    /** Fork (v75): solo Navidrome; con Aurral conectado, la versión completa la pone su compañero. */
+    override val forkAdmin: app.naviamp.domain.provider.ForkAdminService? by lazy { forkAdminWith(null, null) }
+    internal fun forkAdminWith(
+        aurral: app.naviamp.provider.aurral.AurralDiscoveryClient?, aurralUrl: String?,
+    ): app.naviamp.domain.provider.ForkAdminService? =
+        if (!profile.nativeAuthentication) null
+        else app.naviamp.provider.aurral.ForkAdminClient(
+            http = this.httpClient, navidrome = connection.normalizedBaseUrl, ownName = connection.username,
+            token = { nativeToken }, renew = { forkRenewNativeToken() }, aurral = aurral, aurralUrl = aurralUrl,
+            comment = { forkOwnPlaylistComment(app.naviamp.domain.settings.ForkCloud.PlaylistName) },
+        )
     override val id: ProviderId = ProviderId(profile.providerId)
     override val displayName: String = profile.displayName
     override val supportsPlaybackByteTransport: Boolean = true
@@ -2880,6 +2891,8 @@ class NavidromeProvider(
 
 
 interface NavidromeHttpClient {
+    suspend fun patchJson(url: String, body: String, headers: Map<String, String> = emptyMap()): String =
+        throw UnsupportedOperationException()
     suspend fun deleteJson(url: String, headers: Map<String, String> = emptyMap()): String =
         throw UnsupportedOperationException()
     suspend fun postForm(url: String, body: String, headers: Map<String, String> = emptyMap()): String =

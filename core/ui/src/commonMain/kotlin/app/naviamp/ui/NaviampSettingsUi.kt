@@ -72,6 +72,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -262,6 +263,8 @@ enum class NaviampSettingsCategory(
     Devices("Devices", "Connect and control your devices", NaviampIcons.Player),
     // Nazmo (v43): botones de los cascos y Bluetooth.
     Headphones("Cascos y Bluetooth", "Botones, desconectar y conectar", NaviampIcons.Player),
+    // Nazmo (v75): cuentas y servidor, solo para el administrador.
+    Admin("Administrador", "Cuentas, contraseñas y servidor", NaviampIcons.Settings),
     Debugging("Debugging", "Diagnostics and local data", NaviampIcons.Bug),
     About("About", "Version, libraries, changelog", NaviampIcons.AppMark),
 }
@@ -636,6 +639,7 @@ fun NaviampSharedSettingsContent(
                     )
                 }
                 NaviampSettingsCategory.Headphones -> ForkHeadphonesSettings(colors)
+                NaviampSettingsCategory.Admin -> ForkAdminSettings(colors)
                 NaviampSettingsCategory.About -> NaviampAboutSettingsSection(
                     colors = colors,
                     about = about,
@@ -643,8 +647,10 @@ fun NaviampSharedSettingsContent(
             }
         } ?: run {
             val currentConnection = savedConnections.firstOrNull { it.current }
+            val forkIsAdmin by app.naviamp.domain.provider.ForkAdmin.isAdmin.collectAsState()
             val forkVisible = NaviampSettingsCategory.entries.filter { category ->
-                category != NaviampSettingsCategory.Devices ||
+                if (category == NaviampSettingsCategory.Admin) forkIsAdmin && app.naviamp.domain.provider.ForkAdmin.service() != null
+                else category != NaviampSettingsCategory.Devices ||
                     (connect.available && connectActions != null)
             }
             // v39: buscador arriba de Ajustes.
@@ -723,7 +729,7 @@ fun NaviampSharedSettingsContent(
                 }
                 // v48: cada globo abre una página propia con su título; "Experiencia" ya no aparece.
                 val forkGroups = listOf(
-                    listOf(ForkEntry(NaviampSettingsCategory.Source)),
+                    listOf(ForkEntry(NaviampSettingsCategory.Source), ForkEntry(NaviampSettingsCategory.Admin)),
                     listOf(ForkEntry(NaviampSettingsCategory.Headphones), ForkEntry(NaviampSettingsCategory.Devices)),
                     listOf(ForkEntry(NaviampSettingsCategory.Playback, title = "Sonido", subtitle = "Calidad, fundido, ecualizador, salida")),
                     listOf(
@@ -6780,6 +6786,7 @@ private fun NaviampSettingsCategory.forkTint(): Color = when (this) {
     NaviampSettingsCategory.AudioCache -> Color(0xFFE0A526)
     NaviampSettingsCategory.Debugging -> Color(0xFF8A8F98)
     NaviampSettingsCategory.Headphones -> Color(0xFF3FA7D6)
+    NaviampSettingsCategory.Admin -> Color(0xFFD4577B)
     NaviampSettingsCategory.About -> Color(0xFFE5534B)
 }
 

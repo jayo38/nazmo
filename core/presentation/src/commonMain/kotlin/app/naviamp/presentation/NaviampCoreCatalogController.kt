@@ -214,8 +214,8 @@ class NaviampCoreCatalogController(
         )
         val localUnified = ForkUnifiedSearch.localOnly(normalized, localMapped)
             .copy(playlists = ForkUnifiedSearch.mergePlaylists(normalized, forkLibraryPlaylists()))
-        // Solo cuentan canciones y playlists, que es lo que se ve.
-        val localCount = localUnified.unifiedTracks.size + localUnified.playlists.size
+        // Solo cuenta lo que se ve: canciones, artistas y playlists.
+        val localCount = localUnified.unifiedTracks.size + localUnified.unifiedArtists.size + localUnified.playlists.size
         val localStatus = when {
             update.status is SearchStatus.Failed -> update.status
             localCount > 0 -> SearchStatus.Matches(localCount)
@@ -232,8 +232,12 @@ class NaviampCoreCatalogController(
         }
         if (discovery == null) return
 
-        // Fork: canciones y playlists. Ni artistas ni álbumes de fuera de tu biblioteca.
+        // Fork: canciones, playlists y, desde la v75, unos pocos artistas. Álbumes de fuera, no.
+        var remoteArtists = emptyList<app.naviamp.domain.provider.ProviderDiscoveryArtist>()
         val (remoteTracks, remotePlaylists) = coroutineScope {
+            val artistsDeferred = async {
+                forkOrNull { discovery.searchCatalog(normalized, app.naviamp.domain.provider.ProviderCatalogScope.Artist, 0, 10) }?.artists.orEmpty()
+            }
             val tracksDeferred = async {
                 forkOrNull { discovery.forkSearchTracks(normalized, 12) }?.takeIf { it.isNotEmpty() }
                     ?: forkOrNull { trackSearcher?.search(normalized, 8) }.orEmpty()
@@ -241,6 +245,7 @@ class NaviampCoreCatalogController(
             val playlistsDeferred = async { forkOrNull { discovery.forkSearchPlaylists(normalized) }?.playlists.orEmpty() }
             val spanishDeferred = ForkUnifiedSearch.spanishPlaylistQueries(normalized)
                 .map { query -> async { forkOrNull { discovery.forkSearchPlaylists(query) }?.playlists.orEmpty() } }
+            remoteArtists = artistsDeferred.await()
             tracksDeferred.await() to ForkUnifiedSearch.spanishPlaylistsFirst(normalized, playlistsDeferred.await(),
                 spanishDeferred.flatMap { it.await() })
         }
@@ -253,13 +258,14 @@ class NaviampCoreCatalogController(
         val merged = ForkUnifiedSearch.merge(
             query = normalized,
             local = localMapped,
+            remoteArtists = remoteArtists,
             remoteTracks = remoteTracks,
             canRequest = canRequest,
             acquisitions = discoveryBridge?.currentAcquisitions().orEmpty(),
             pendingTrackKeys = pendingTrackKeys.toSet(),
             pendingAlbumIds = pendingAlbumIds.toSet(),
         ).copy(playlists = ForkUnifiedSearch.mergePlaylists(normalized, forkLibraryPlaylists(), remotePlaylists))
-        val totalUnified = merged.unifiedTracks.size + merged.playlists.size
+        val totalUnified = merged.unifiedTracks.size + merged.unifiedArtists.size + merged.playlists.size
         val mergedStatus = when {
             totalUnified > 0 -> SearchStatus.Matches(totalUnified)
             update.status is SearchStatus.Failed -> update.status

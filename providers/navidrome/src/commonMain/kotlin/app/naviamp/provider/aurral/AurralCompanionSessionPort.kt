@@ -189,6 +189,7 @@ private fun createCompanionProvider(primary: MediaProvider, settings: AurralComp
         override val discoveryProviderId = app.naviamp.domain.ProviderId(ProviderIdAurral)
         override val discovery = discovery
         override val discoveryAccountScope = previews.discoveryAccountScope
+        override val forkAdmin = (primary as? NavidromeProvider)?.forkAdminWith(discovery, settings.baseUrl) ?: primary.forkAdmin
         override val discoveryPreviewProvider: MediaProvider = sampleTransport
         override suspend fun bytesForOwnedUrl(url: String): ByteArray? = when {
             discovery.ownsDiscoveryCoverUrl(url) -> discovery.discoveryCoverBytes(url)

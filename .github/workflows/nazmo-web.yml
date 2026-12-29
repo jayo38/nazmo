@@ -62,6 +62,7 @@ jobs:
       - name: Construir y arrancar
         run: |
           export CLAVE_PRUEBA=$(openssl rand -hex 12); echo "::add-mask::$CLAVE_PRUEBA"; echo "CLAVE_PRUEBA=$CLAVE_PRUEBA" >> "$GITHUB_ENV"
+          echo "2.${{ github.run_number }}" > apps/web/build/nazmo-web/version.txt
           docker buildx build --load -t nazmo-web:app -f apps/web/docker/Dockerfile apps/web
           sh apps/web/prueba/navidrome.sh
           docker network create prueba; docker network connect prueba navidrome-prueba
@@ -78,6 +79,11 @@ jobs:
           mkdir -p /tmp/p && cp apps/web/prueba/prueba.mjs /tmp/p && cd /tmp/p
           npm init -y >/dev/null && npm i playwright@1 >/dev/null && npx playwright install --with-deps chromium webkit >/dev/null
           node prueba.mjs
+      - name: Administrador con Navidrome y Aurral de verdad
+        run: |
+          docker run -d --name aurral-prueba --network prueba --network-alias aurral ghcr.io/lklynet/aurral:latest
+          for i in $(seq 40); do curl -fsS localhost:9180/aurral/api/health/bootstrap >/dev/null 2>&1 && break; sleep 2; done
+          sh apps/web/prueba/administrador.sh || { docker logs aurral-prueba 2>&1 | tail -30; docker logs nazmo-web-app 2>&1 | grep ayudante; exit 1; }
       - name: Registros sin claves
         run: sh apps/web/prueba/registros.sh nazmo-web:app nazmo-web-app
       - name: Fotos

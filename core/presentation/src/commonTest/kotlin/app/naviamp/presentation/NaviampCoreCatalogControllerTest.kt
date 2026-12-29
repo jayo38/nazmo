@@ -674,8 +674,8 @@ class NaviampCoreCatalogControllerTest {
         val search = store.state.value.shell.search
         assertEquals("ambient", provider.searchQueries.single())
         assertEquals("ambient", search.results.artists.single().title)
-        // Fork: Buscar solo enseña canciones y playlists; un artista suelto no cuenta como resultado.
-        assertEquals(app.naviamp.domain.provider.SearchStatus.NoMatches, search.status)
+        // Fork (v75): Buscar vuelve a enseñar artistas, así que uno suelto ya cuenta como resultado.
+        assertEquals(app.naviamp.domain.provider.SearchStatus.Matches(1), search.status)
         assertFalse(search.searching)
     }
 

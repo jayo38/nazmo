@@ -450,6 +450,7 @@ class NaviampCore private constructor(
                 playSample = { samplePlayback.toggle(it) },
                 stopSample = samplePlayback::stop,
             )
+            app.naviamp.domain.provider.ForkAdmin.service = { providerSource.current()?.forkAdmin }
             val forkReviewController = ForkReviewController(stateStore, providerSource,
                 playSample = { samplePlayback.toggle(it) }, stopSample = samplePlayback::stop)
             var persistLibraryAlbumSortOrder: (app.naviamp.domain.settings.LibraryAlbumSortOrder) -> Unit = {}

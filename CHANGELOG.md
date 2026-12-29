@@ -1,3 +1,8 @@
+## Nazmo 75 (v2.13.4-nz.075)
+- Nuevo en Ajustes: «Administrador», para crear, cambiar y borrar cuentas de Navidrome y Aurral a la vez
+- Nazmo Web se actualiza y se reinicia desde la app
+- El buscador ordena por parecido y vuelve a enseñar artistas
+
 ## Nazmo 74 (v2.13.4-nz.074)
 - Entrar es más fácil: dirección, usuario y contraseña, y Nazmo busca el resto
 - Aurral se activa solo con tu misma cuenta

@@ -86,6 +86,8 @@ internal fun ForkPlaylistStyleRow(
     coverSize: Dp = 64.dp,
     titleColor: Color = colors.primaryText,
     badge: Boolean = false,
+    /** Un artista va en círculo; canciones y playlists, en cuadrado. */
+    round: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val fontScale = LocalDensity.current.fontScale
@@ -102,7 +104,7 @@ internal fun ForkPlaylistStyleRow(
                 url = imageUrl,
                 colors = colors,
                 size = coverSize,
-                cornerRadius = 4.dp,
+                cornerRadius = if (round) coverSize / 2 else 4.dp,
                 mediaKind = mediaKind,
                 diagnosticLabel = title,
             )

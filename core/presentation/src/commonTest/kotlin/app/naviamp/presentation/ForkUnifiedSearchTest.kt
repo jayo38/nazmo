@@ -145,13 +145,16 @@ class ForkUnifiedSearchTest {
         assertEquals(1, merged.unifiedTracks.count { it is ForkSearchTrackEntry.Remote })
         assertEquals("Otra Cancion", (merged.unifiedTracks.first { it is ForkSearchTrackEntry.Remote } as ForkSearchTrackEntry.Remote).title)
 
-        assertEquals(2, merged.unifiedArtists.size)
-        assertEquals(1, merged.unifiedArtists.count { it is ForkSearchArtistEntry.Local })
-        assertEquals("Cafe Quijano", (merged.unifiedArtists.first { it is ForkSearchArtistEntry.Remote } as ForkSearchArtistEntry.Remote).artist.name)
+        // v75: solo salen artistas que se parecen a lo escrito.
+        assertTrue(merged.unifiedArtists.isEmpty())
+        val cafes = ForkUnifiedSearch.merge(query = "cafe", canRequest = true, local = local, remoteArtists = remoteArtists, remoteAlbums = remoteAlbums)
+        assertEquals(2, cafes.unifiedArtists.size)
+        assertEquals(1, cafes.unifiedArtists.count { it is ForkSearchArtistEntry.Local })
+        assertEquals("Cafe Quijano", (cafes.unifiedArtists.first { it is ForkSearchArtistEntry.Remote } as ForkSearchArtistEntry.Remote).artist.name)
 
-        assertEquals(2, merged.unifiedAlbums.size)
-        assertEquals(1, merged.unifiedAlbums.count { it is ForkSearchAlbumEntry.Local })
-        assertEquals("Album Nuevo", (merged.unifiedAlbums.first { it is ForkSearchAlbumEntry.Remote } as ForkSearchAlbumEntry.Remote).album.release.title)
+        assertEquals(2, cafes.unifiedAlbums.size)
+        assertEquals(1, cafes.unifiedAlbums.count { it is ForkSearchAlbumEntry.Local })
+        assertEquals("Album Nuevo", (cafes.unifiedAlbums.first { it is ForkSearchAlbumEntry.Remote } as ForkSearchAlbumEntry.Remote).album.release.title)
     }
 
     @Test
@@ -190,8 +193,8 @@ class ForkUnifiedSearchTest {
         val merged = ForkUnifiedSearch.localOnly("tema", local)
         assertEquals(1, merged.unifiedTracks.size)
         assertIs<ForkSearchTrackEntry.Local>(merged.unifiedTracks.single())
-        assertEquals(1, merged.unifiedArtists.size)
-        assertIs<ForkSearchArtistEntry.Local>(merged.unifiedArtists.single())
+        assertTrue(merged.unifiedArtists.isEmpty())
+        assertIs<ForkSearchArtistEntry.Local>(ForkUnifiedSearch.localOnly("artista", local).unifiedArtists.single())
         assertTrue(merged.unifiedAlbums.isEmpty())
     }
 

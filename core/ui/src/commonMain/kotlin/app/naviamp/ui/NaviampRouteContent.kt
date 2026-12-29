@@ -1751,9 +1751,34 @@ fun NaviampSearchContent(
             val displayTracks: List<ForkSearchTrackEntry> = results.unifiedTracks.ifEmpty {
                 results.tracks.map(ForkSearchTrackEntry::Local)
             }
-            if (displayTracks.isNotEmpty()) {
-                ForkAccentSectionHeader(stringResource(Res.string.search_tracks_section), colors)
-                displayTracks.forEach { entry ->
+            // Fork (v75): artistas (en círculo) y canciones (en cuadrado) juntos, por orden de parecido.
+            @Composable
+            fun artistsAt(position: Int, last: Boolean = false) = results.unifiedArtists.forEachIndexed { index, artist ->
+                val place = results.artistPositions.getOrElse(index) { 0 }
+                if (place != position && !(last && place > position)) return@forEachIndexed
+                androidx.compose.runtime.key(artist.id) {
+                    when (artist) {
+                        is ForkSearchArtistEntry.Local -> ForkPlaylistStyleRow(
+                            title = artist.artist.title, subtitle = "Artista", imageUrl = artist.artist.coverArtUrl,
+                            mediaKind = SharedMediaItemKind.Artist, colors = colors, round = true,
+                            onClick = {
+                                mediaActions.onMediaItemAction(NaviampMediaItemActionRequest(artist.artist,
+                                    NaviampMediaItemCommand.Artist(NaviampArtistMediaCommand.Select)))
+                            },
+                        )
+                        is ForkSearchArtistEntry.Remote -> ForkPlaylistStyleRow(
+                            title = artist.artist.name, subtitle = "Artista", imageUrl = artist.artist.imageUrl,
+                            mediaKind = SharedMediaItemKind.Artist, colors = colors, round = true, badge = true,
+                            onClick = { actions.onOpenDiscoveryArtist(artist.artist) },
+                        )
+                    }
+                }
+            }
+            if (displayTracks.isNotEmpty() || results.unifiedArtists.isNotEmpty()) {
+                ForkAccentSectionHeader(if (results.unifiedArtists.isEmpty()) stringResource(Res.string.search_tracks_section) else "Resultados", colors)
+                if (displayTracks.isEmpty()) artistsAt(0, last = true)
+                displayTracks.forEachIndexed { trackIndex, entry ->
+                    artistsAt(trackIndex)
                     when (entry) {
                         is ForkSearchTrackEntry.Local -> TrackRow(
                             track = entry.track,
@@ -1775,8 +1800,9 @@ fun NaviampSearchContent(
                         )
                     }
                 }
+                if (displayTracks.isNotEmpty()) artistsAt(displayTracks.size, last = true)
             }
-            // Fork (v59): en Buscar solo canciones y playlists; ni artistas ni álbumes.
+            // Fork: las playlists, detrás. Álbumes no.
             if (results.playlists.isNotEmpty()) {
                 // "playlists_title" es "Tu biblioteca" en Nazmo: aquí confundía.
                 ForkAccentSectionHeader("Playlists", colors)
@@ -1784,7 +1810,7 @@ fun NaviampSearchContent(
                     when (entry) {
                         is ForkSearchPlaylistEntry.Local -> ForkPlaylistStyleRow(
                             title = entry.playlist.title,
-                            subtitle = entry.playlist.trackCount?.let { "Lista • $it canciones" } ?: "Lista",
+                            subtitle = entry.playlist.trackCount?.let { "Playlist · $it canciones" } ?: "Playlist",
                             imageUrl = entry.playlist.coverArtUrl ?: entry.playlist.coverArtUrls.firstOrNull(),
                             mediaKind = SharedMediaItemKind.Playlist,
                             colors = colors,

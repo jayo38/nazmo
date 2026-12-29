@@ -34,6 +34,8 @@ interface MediaProvider {
     val discovery: ProviderDiscovery? get() = null
     /** Fork: «Para revisar» en Solicitudes. */
     val forkReview: ForkReviewService? get() = null
+    /** Fork (v75): cuentas y servidor; solo con sesión nativa de Navidrome. */
+    val forkAdmin: ForkAdminService? get() = null
     /** Fork: comentario de una playlist con ese nombre que sea del propio usuario (no de otro). */
     suspend fun forkOwnPlaylistComment(name: String): String? = null
     /** Fork: lo que suena con esta cuenta en otros aparatos. */

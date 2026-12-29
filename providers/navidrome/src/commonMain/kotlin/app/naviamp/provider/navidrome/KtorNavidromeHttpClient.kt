@@ -61,6 +61,9 @@ class KtorNavidromeHttpClient private constructor(
         headers { (DefaultNavidromeHeaders + values).forEach { (name, value) -> append(name, value) } }
     }
 
+    override suspend fun patchJson(url: String, body: String, headers: Map<String, String>): String =
+        request(url, HttpMethod.Patch, body, headers).body
+
     override suspend fun deleteJson(url: String, headers: Map<String, String>): String =
         request(url, HttpMethod.Delete, headers = headers).body
 

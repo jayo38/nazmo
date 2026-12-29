@@ -47,11 +47,87 @@ object ForkUnifiedSearch {
         val mergedArtists = mergeArtists(query, local.artists, remoteArtists)
         val mergedAlbums = mergeAlbums(query, local.albums, remoteAlbums, canRequest, albumStates)
 
+        val topArtists = topArtists(query, mergedArtists, mergedTracks.map { it.entry }, remoteArtists)
         return local.copy(
-            unifiedTracks = mergedTracks,
-            unifiedArtists = mergedArtists,
+            unifiedTracks = mergedTracks.map { it.entry },
+            unifiedArtists = topArtists.map { it.first },
+            // Cuántas canciones van por delante de cada artista.
+            artistPositions = topArtists.map { (_, score) -> mergedTracks.count { it.score > score } },
             unifiedAlbums = mergedAlbums,
         )
+    }
+
+    private val ArtistSeparators = Regex("""\s*(?:,|&|;|/| feat\.? | ft\.? | y | con )\s*""", RegexOption.IGNORE_CASE)
+    private const val MaxArtists = 3
+    /** Versiones que casi nunca se buscan: van detrás salvo que se escriban. */
+    private val Imitations = setOf("karaoke", "cover", "covers", "tribute", "tributo", "instrumental", "nightcore", "ringtone", "8d", "sped", "slowed")
+
+    /**
+     * v75: qué se parece más a lo escrito y, a parecido semejante, qué es más probable que se busque.
+     * «Manuel» debe dar antes a Manuel Carrasco, que es conocido, que a alguien que se llame solo «Manuel».
+     */
+    private fun trackRelevance(query: String, title: String, artist: String, local: Boolean, position: Int, favorite: Boolean = false): Int {
+        val q = normalizeForScore(query)
+        val t = normalizeForDedupe(title)
+        val a = normalizeForScore(artist)
+        val words = q.split(' ').filter { it.isNotEmpty() }
+        val all = "$t $a".split(' ')
+        val tier = when {
+            q.isEmpty() -> 0
+            t == q -> 460
+            // «titulo artista», en cualquier orden.
+            words.size > 1 && words.any { w -> t.split(' ').any { it.startsWith(w) } } && words.any { w -> a.split(' ').any { it == w } } &&
+                words.all { w -> all.any { it.startsWith(w) } } -> 450
+            t.startsWith("$q ") -> 410
+            a == q -> 400
+            t.startsWith(q) -> 380
+            a.startsWith("$q ") || " $q " in " $a " -> 370
+            " $q " in " $t " -> 350
+            " $a".contains(" $q") || " $t".contains(" $q") -> 330
+            words.all { w -> all.any { it.startsWith(w) } } -> 320
+            else -> matchScore(query, title, artist).coerceAtMost(300)
+        }
+        val imitation = (t.split(' ') + normalizeForScore(title).split(' ') + a.split(' ')).any { it in Imitations && it !in words }
+        return tier + (if (local) 25 else 0) + (if (favorite) 10 else 0) + (24 - position * 2).coerceAtLeast(0) - (if (imitation) 120 else 0)
+    }
+
+    /** Pocos y de verdad parecidos; el más conocido primero. [score] compara con las canciones. */
+    private fun topArtists(query: String, artists: List<ForkSearchArtistEntry>, tracks: List<ForkSearchTrackEntry>,
+        remote: List<ProviderDiscoveryArtist>): List<Pair<ForkSearchArtistEntry, Int>> =
+        artists.mapNotNull { entry -> artistRelevance(query, entry, tracks, remote).takeIf { it >= 300 }?.let { entry to it } }
+            .sortedByDescending { it.second }.take(MaxArtists)
+
+    private fun artistRelevance(query: String, entry: ForkSearchArtistEntry, tracks: List<ForkSearchTrackEntry>,
+        remote: List<ProviderDiscoveryArtist>): Int {
+        val name = normalizeForScore(when (entry) {
+            is ForkSearchArtistEntry.Local -> entry.artist.title
+            is ForkSearchArtistEntry.Remote -> entry.artist.name
+        })
+        val q = normalizeForScore(query)
+        if (q.isEmpty() || name.isEmpty()) return 0
+        val near = q.length >= 5 && levenshtein(q, name) <= if (q.length >= 8) 2 else 1
+        val tier = when {
+            name == q || name.removePrefix("the ") == q -> 435
+            near -> 420
+            name.startsWith("$q ") -> 420
+            " $q " in " $name " -> 390
+            name.startsWith(q) -> 380
+            " $name".contains(" $q") -> 340
+            // «artista canción»: también sale el artista, detrás.
+            " $q ".contains(" $name ") && name.length >= 4 -> 330
+            else -> return 0
+        }
+        // Lo conocido: el puesto que le da Aurral y cuántas canciones suyas han salido.
+        val place = remote.indexOfFirst { normalizeForScore(it.name) == name }
+        val songs = tracks.count { track ->
+            val artist = when (track) {
+                is ForkSearchTrackEntry.Local -> track.track.ownArtist()
+                is ForkSearchTrackEntry.Remote -> track.artistName
+            }
+            artist.split(ArtistSeparators).any { normalizeForScore(it) == name }
+        }
+        return tier + (if (place in 0..9) 30 - place * 3 else 0) + (songs * 8).coerceAtMost(48) +
+            (if (entry is ForkSearchArtistEntry.Local) 20 else 0)
     }
 
     fun localOnly(query: String, local: SharedSearchResultsUi): SharedSearchResultsUi =
@@ -69,7 +145,7 @@ object ForkUnifiedSearch {
         remoteTracks: List<ForkMusicBrainzTrack>,
         canRequest: Boolean,
         trackStates: Map<String, ForkAurralRequestVisualState>,
-    ): List<ForkSearchTrackEntry> {
+    ): List<ScoredEntry<ForkSearchTrackEntry>> {
         val localKeys = mutableSetOf<String>()
         val scored = mutableListOf<ScoredEntry<ForkSearchTrackEntry>>()
 
@@ -80,7 +156,7 @@ object ForkUnifiedSearch {
             // También indexar solo título+primera palabra de artista por si viene con "feat."
             val shortArtist = artistPart.substringBefore(",").substringBefore("&").trim()
             if (shortArtist.isNotEmpty()) localKeys += trackDedupeKey(track.title, shortArtist)
-            val score = matchScore(query, track.title, artistPart)
+            val score = trackRelevance(query, track.title, artistPart, local = true, position = index, favorite = track.favoriteActive)
             scored += ScoredEntry(ForkSearchTrackEntry.Local(track), score, isLocal = true, originalIndex = index)
         }
 
@@ -114,11 +190,11 @@ object ForkUnifiedSearch {
                 canRequest = canRequest,
                 requestState = state,
             )
-            val score = matchScore(query, mb.title, mb.artistName)
+            val score = trackRelevance(query, mb.title, mb.artistName, local = mb.inLibrary, position = index)
             scored += ScoredEntry(entry, score, isLocal = false, originalIndex = index)
         }
 
-        return scored.sortedWith(ScoredComparator).map { it.entry }
+        return scored.sortedWith(ScoredComparator)
     }
 
     private fun mergeArtists(

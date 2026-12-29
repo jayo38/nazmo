@@ -853,6 +853,8 @@ data class SharedSearchResultsUi(
     val unifiedTracks: List<ForkSearchTrackEntry> = emptyList(),
     val unifiedArtists: List<ForkSearchArtistEntry> = emptyList(),
     val unifiedAlbums: List<ForkSearchAlbumEntry> = emptyList(),
+    /** Fork (v75): cuántas canciones se enseñan antes de cada uno de [unifiedArtists]. */
+    val artistPositions: List<Int> = emptyList(),
     /** Fork: playlists tuyas y de Aurral que coinciden con la búsqueda. */
     val playlists: List<ForkSearchPlaylistEntry> = emptyList(),
 ) {
