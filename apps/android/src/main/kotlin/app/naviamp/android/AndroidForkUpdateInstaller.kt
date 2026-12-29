@@ -19,7 +19,18 @@ import java.net.URL
 internal object AndroidForkUpdateInstaller {
     fun attach(activity: Activity) {
         app.naviamp.ui.ForkUpdate.androidInstaller = { url, onProgress, onDone ->
-            download(activity, url, onProgress, onDone)
+            download(activity, url, onProgress, onDone) { file -> openInstaller(activity, file) }
+        }
+        app.naviamp.ui.ForkUpdate.androidDirect = {
+            ForkSilentUpdate.possible(activity) && !ForkSilentUpdate.inUse(activity.applicationContext)
+        }
+        app.naviamp.ui.ForkUpdate.androidAuto = { url, onProgress, onDone ->
+            val file = File(File(activity.cacheDir, "updates"), apkName(url))
+            val downloaded = file.exists() && File(file.path + ".ok").exists()
+            val app = activity.applicationContext
+            ForkSilentUpdate.allowed(app, file.name, downloaded).also { auto ->
+                if (auto) download(activity, url, onProgress, onDone) { ForkSilentUpdate.ready(app, it) }
+            }
         }
         // v33: si la versión descargada ya está instalada, se borra el APK (no se acumulan).
         runCatching {
@@ -33,7 +44,8 @@ internal object AndroidForkUpdateInstaller {
     private fun apkName(url: String): String =
         "nazmo-" + url.substringBeforeLast('/').substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_") + ".apk"
 
-    private fun download(activity: Activity, url: String, onProgress: (Int) -> Unit, onDone: (String?) -> Unit) {
+    private fun download(activity: Activity, url: String, onProgress: (Int) -> Unit, onDone: (String?) -> Unit,
+        onFile: (File) -> Unit) {
         val main = Handler(Looper.getMainLooper())
         Thread {
             val result = runCatching {
@@ -87,13 +99,14 @@ internal object AndroidForkUpdateInstaller {
                     }
                 }
                 connection.disconnect()
+                if (total > 0 && read != total) error("descarga incompleta")
                 done.writeText("ok")
                 file
             }
             main.post {
                 result.onSuccess { file ->
                     onDone(null)
-                    openInstaller(activity, file)
+                    onFile(file)
                 }.onFailure { onDone(it.message ?: it::class.simpleName) }
             }
         }.start()
@@ -110,6 +123,19 @@ internal object AndroidForkUpdateInstaller {
             pendingFile = file
             return
         }
+        // v78: con el permiso dado, Android 12 o más la instala sin preguntar y cierra la app.
+        if (ForkSilentUpdate.possible(activity) && !ForkSilentUpdate.failedBefore(activity, file)) {
+            app.naviamp.ui.ForkUpdate.status = "Instalando… Nazmo se cerrará un momento."
+            Thread {
+                runCatching { ForkSilentUpdate.install(activity.applicationContext, file, byUser = true) }
+                    .onFailure { activity.runOnUiThread { openAndroidInstaller(activity, file) } }
+            }.start()
+            return
+        }
+        openAndroidInstaller(activity, file)
+    }
+
+    private fun openAndroidInstaller(activity: Activity, file: File) {
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.reports", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")

@@ -1,3 +1,7 @@
+## Nazmo 78 (v2.13.4-nz.078)
+- Se actualiza sola, sin preguntar, cuando no la usas (Android 12 o más)
+- «Comprobar actualizaciones» la instala al momento
+
 ## Nazmo 77 (v2.13.4-nz.077)
 - La radio varía y aprende de lo que saltas y escuchas, con un perfil para cada persona
 - Lo último que solicitas se descarga antes que lo anterior

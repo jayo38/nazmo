@@ -1411,7 +1411,7 @@ private fun UpdateNotificationSettings(
             }
         } else {
             PrimarySettingsButton("Comprobar otra vez", colors, enabled = !ForkUpdate.busy) {
-                forkScope.launch { ForkUpdate.check(manual = true) }
+                forkScope.launch { ForkUpdate.check(manual = true, direct = true) }
             }
         }
         ForkUpdate.status?.let { Text(it, color = colors.secondaryText, fontSize = 15.sp) }
@@ -1425,9 +1425,22 @@ private fun UpdateNotificationSettings(
             onInterfaceSettingsChanged(interfaceSettings.copy(checkForUpdates = enabled))
         },
     )
+    if (ForkUpdate.androidAuto != null) {
+        var forkAuto by remember { mutableStateOf(app.naviamp.domain.settings.ForkPrefs.read(ForkUpdate.AutoKey) != "0") }
+        SettingsCheckboxRow(
+            colors = colors,
+            checked = forkAuto,
+            label = "Actualizar sola",
+            subtitle = "Descarga por wifi y se instala cuando no usas Nazmo. En Android 11 o anterior, o sin permiso para instalar, pregunta",
+            onCheckedChange = { enabled ->
+                forkAuto = enabled
+                app.naviamp.domain.settings.ForkPrefs.write(ForkUpdate.AutoKey, if (enabled) "1" else "0")
+            },
+        )
+    }
     // v34: las actualizaciones son las de Nazmo (Releases de jayo38/nazmo), sin canales estable/beta de Naviamp.
     Text(
-        "Nazmo mira al abrirse (y una vez al día) si hay una versión nueva en GitHub (jayo38/nazmo) y te pregunta si quieres instalarla.",
+        "Nazmo mira al abrirse (y una vez al día) si hay una versión nueva en GitHub (jayo38/nazmo).",
         color = colors.secondaryText,
         fontSize = 13.sp,
         modifier = Modifier.padding(horizontal = SettingsRowHorizontalPadding, vertical = 8.dp),
@@ -2941,7 +2954,7 @@ fun NaviampAboutSettingsSection(
             }
         } else {
             PrimarySettingsButton("Comprobar actualizaciones", colors, enabled = !ForkUpdate.busy) {
-                forkScope.launch { ForkUpdate.check(manual = true) }
+                forkScope.launch { ForkUpdate.check(manual = true, direct = true) }
             }
         }
         ForkUpdate.status?.let { Text(it, color = colors.secondaryText, fontSize = 15.sp) }

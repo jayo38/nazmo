@@ -35,7 +35,8 @@ object ForkUpdate {
 
     val currentVersion: String get() = ForkBuild.versionOr("0")
 
-    suspend fun check(manual: Boolean) {
+    /** v78: [direct] = se ha pulsado «Comprobar»: si hay versión nueva se instala ya, sin más preguntas. */
+    suspend fun check(manual: Boolean, direct: Boolean = false) {
         // En la web la versión nueva llega sola al actualizar el contenedor.
         if (busy || app.naviamp.domain.settings.ForkWebDefaults.fixedServer) return
         busy = true
@@ -48,13 +49,34 @@ object ForkUpdate {
             available = found
             if (found != null) {
                 status = null
-                dialogOpen = true
+                dialogOpen = manual || !startAuto(found)
+                if (direct && androidDirect?.invoke() == true) install(found, isDesktop = false) {}
             } else if (manual) {
                 status = "Ya tienes la última versión ($currentVersion)"
             }
         }.onFailure {
             if (manual) status = "No se pudo comprobar. Revisa la conexión a internet."
         }
+    }
+
+    /** v78: ajuste «Actualizar sola» ("0" = apagado). */
+    const val AutoKey = "auto_update"
+    /** Lo pone la app de Android. Descarga sin molestar y la instala al dejar de usar la app; false si no puede. */
+    var androidAuto: ((url: String, onProgress: (Int) -> Unit, onDone: (String?) -> Unit) -> Boolean)? = null
+
+    /** Lo pone la app de Android: puede instalar sin preguntar y no está sonando nada. */
+    var androidDirect: (() -> Boolean)? = null
+
+    private fun startAuto(update: NaviampAvailableUpdate): Boolean {
+        val apk = update.apkUrl ?: return false
+        val started = androidAuto?.invoke(apk, { pct ->
+            if (pct in 0..100) status = "Descargando la versión nueva… $pct %"
+        }) { error ->
+            busy = false
+            status = if (error == null) "Descargada. Se instalará sola cuando no uses Nazmo." else null
+        } == true
+        if (started) busy = true
+        return started
     }
 
     /** Descarga e instala. Devuelve false si esta plataforma no sabe instalar (abre el enlace). */
@@ -73,7 +95,7 @@ object ForkUpdate {
                 busy = false
                 progress = null
                 if (error == null) dialogOpen = false
-                status = error?.let { "No se pudo descargar: $it" } ?: "Descargada. Pulsa Instalar en la ventana de Android."
+                status = error?.let { "No se pudo descargar: $it" } ?: "Descargada. Si Android pregunta, pulsa Instalar."
             }
             return
         }

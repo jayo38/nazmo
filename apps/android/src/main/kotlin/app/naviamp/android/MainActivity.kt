@@ -124,6 +124,7 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         AndroidNaviampApplicationRuntime.get(applicationContext).core.onAppForegroundChanged(true)
+        ForkSilentUpdate.onVisible(applicationContext, true)
     }
 
     override fun onResume() {
@@ -133,6 +134,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         AndroidNaviampApplicationRuntime.get(applicationContext).core.onAppForegroundChanged(false)
+        ForkSilentUpdate.onVisible(applicationContext, false)
         super.onStop()
     }
 
