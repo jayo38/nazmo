@@ -1,3 +1,9 @@
+## Nazmo 79 (v2.13.4-nz.079)
+- La radio cambia de rumbo si saltas varias canciones
+- «Añadir a la cola» suena justo después, en orden, y luego sigue tu lista
+- Desliza a la izquierda para quitar una canción, con «Deshacer»
+- Menú de los 3 puntos más corto y ojo para ver la contraseña
+
 ## Nazmo 78 (v2.13.4-nz.078)
 - Se actualiza sola, sin preguntar, cuando no la usas (Android 12 o más)
 - «Comprobar actualizaciones» la instala al momento

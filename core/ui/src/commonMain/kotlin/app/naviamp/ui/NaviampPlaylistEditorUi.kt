@@ -303,6 +303,7 @@ fun StandardPlaylistManagementList(
     capabilities: PlaylistTrackCapabilities = PlaylistTrackCapabilities(),
     playlistChoices: List<NaviampPlaylistChoiceUi> = emptyList(),
     onSaveWithBaseline: (suspend (List<SharedTrackRowUi>, List<SharedTrackRowUi>) -> Unit)? = null,
+    forkOnSwipeRemoved: (String) -> Unit = {},
 ) {
     val initialTrackIds = initialTracks.map { it.id }
     val currentTracksById = initialTracks.associateBy { it.id }
@@ -391,6 +392,42 @@ fun StandardPlaylistManagementList(
         }
     }
 
+    // Nazmo (v79): deslizar a la izquierda quita la canción y lo guarda solo; «Deshacer» la devuelve.
+    // No depende de initialTrackIds: al guardar llega la lista nueva y el «Deshacer» tiene que seguir ahí.
+    var forkSwiped by remember { mutableStateOf<List<PlaylistManagementEntry>?>(null) }
+    LaunchedEffect(forkSwiped) {
+        if (forkSwiped != null) { kotlinx.coroutines.delay(8_000); forkSwiped = null }
+    }
+    fun forkSave() {
+        saving = true
+        errorMessage = null
+        scope.launch {
+            val requestedTracks = entries.map { it.track }
+            try {
+                if (onSaveWithBaseline != null) onSaveWithBaseline(savedTracks, requestedTracks) else onSave(requestedTracks)
+                savedTracks = requestedTracks
+            } catch (error: Throwable) {
+                errorMessage = error.message ?: updateFailedMessage
+            } finally {
+                saving = false
+            }
+        }
+    }
+    fun forkSwipeRemove(index: Int) {
+        if (saving || draggingIndex != null) return
+        val removed = entries.getOrNull(index)?.track ?: return
+        // Con otros cambios sin guardar, se guarda todo junto con el botón.
+        val clean = entries.map { it.track.id } == savedTracks.map { it.id }
+        val before = entries
+        apply(index, TrackSwipeAction.Remove)
+        if (!clean) return
+        undoEntries = null
+        forkSwiped = before
+        forkSave()
+        app.naviamp.domain.sonicautoplay.ForkTaste.forgetUndo()
+        forkOnSwipeRemoved(removed.id)
+    }
+
     fun finishDrag(rowStepPx: Float) {
         val fromIndex = draggingIndex
         if (fromIndex != null && rowStepPx > 0f) {
@@ -408,7 +445,7 @@ fun StandardPlaylistManagementList(
 
     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
         // Fork (Nazmo): sin "Pistas de lista"; Deshacer / Guardar solo aparecen si has movido alguna canción.
-        if (undoEntries != null || saving) Row(
+        if (undoEntries != null || forkSwiped != null || saving) Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
@@ -417,8 +454,15 @@ fun StandardPlaylistManagementList(
                 PlaylistManagementActionButton(
                     colors = colors,
                     label = stringResource(Res.string.queue_undo_action),
-                    enabled = undoEntries != null && !saving,
+                    enabled = (undoEntries != null || forkSwiped != null) && !saving,
                     onClick = {
+                        forkSwiped?.let { previous ->
+                            forkSwiped = null
+                            entries = previous
+                            forkSave()
+                            app.naviamp.domain.sonicautoplay.ForkTaste.undoRemoved()
+                            return@PlaylistManagementActionButton
+                        }
                         undoEntries?.let { previous ->
                             val current = entries
                             entries = previous
@@ -490,7 +534,9 @@ fun StandardPlaylistManagementList(
                                 onTrackAction(SharedTrackRowActionRequest(currentTracksById[entry.track.id] ?: entry.track, SharedTrackRowAction.AddToQueue))
                             },
                         ) else playlistEditSwipeVisual(swipeSettings.playlistEditRight) { action -> apply(index, action) },
-                        swipeLeft = playlistEditSwipeVisual(swipeSettings.playlistEditLeft) { action -> apply(index, action) },
+                        swipeLeft = playlistEditSwipeVisual(
+                            swipeSettings.playlistEditLeft.takeUnless { it == TrackSwipeAction.None } ?: TrackSwipeAction.Remove,
+                        ) { action -> if (action == TrackSwipeAction.Remove) forkSwipeRemove(index) else apply(index, action) },
                     ) { swipeModifier ->
                         PlaylistManagementTrackRow(
                             colors = colors,

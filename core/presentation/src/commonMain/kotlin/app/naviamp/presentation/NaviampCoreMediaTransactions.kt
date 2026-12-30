@@ -131,7 +131,7 @@ class NaviampCoreQueuePlaybackController(
         groupTarget: PlaybackProfileTarget,
         groupLabel: String,
         groupProfile: PlaybackProfile? = null,
-    ) = queue.appendTracks(
+    ) = queue.forkAddToQueue(
         tracksToAdd = tracks,
         label = "tracks",
         group = savedProfileGroup(groupTarget, groupLabel, groupProfile),
@@ -280,7 +280,7 @@ class NaviampCoreMediaTransactions(
 
     fun playNext(tracks: List<Track>) = apply(queue.playNextTracks(tracks, "tracks"))
     fun playNextTrack(track: Track) = apply(queue.playNextTrack(track))
-    fun addToQueue(tracks: List<Track>) = apply(queue.appendTracks(tracks, "tracks"))
+    fun addToQueue(tracks: List<Track>) = apply(queue.forkAddToQueue(tracks))
 
     fun addAlbumToQueue(album: Album, tracks: List<Track>, profile: PlaybackProfile? = null) = apply(
         queuePlayback.addToQueue(

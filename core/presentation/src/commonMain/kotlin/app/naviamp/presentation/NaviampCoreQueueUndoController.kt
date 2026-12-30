@@ -138,6 +138,7 @@ class NaviampCoreQueueUndoController(
         discard()
         if (!valid) return
         val before = pending.before
+        if (pending.kind == NaviampQueueUndoKind.RemovedTrack) app.naviamp.domain.sonicautoplay.ForkTaste.undoRemoved()
         // Fork (Nazmo 65): antes de publicar, para que «Siguiente» salga bien.
         app.naviamp.domain.settings.ForkRadioSessions.restore(pending.forkRadio.first, pending.forkRadio.second)
         if (pending.kind.keepsCurrent) {

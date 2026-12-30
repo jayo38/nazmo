@@ -100,6 +100,21 @@ class PlaybackQueueMutationManager(
         )
     }
 
+    /** Fork (Nazmo 79): «Añadir a la cola» suena tras la actual, en orden, y luego sigue lo que había. */
+    fun forkQueueTracks(currentQueue: PlaybackQueue, tracksToAdd: List<Track>, label: String, group: PlaybackQueueGroup? = null): PlaybackQueueUpdate {
+        if (currentQueue.isInactiveEmpty) return appendTracks(currentQueue, tracksToAdd, label, group = group)
+        return PlaybackQueueUpdate(
+            queue = when {
+                tracksToAdd.isEmpty() -> currentQueue
+                group != null -> currentQueue.playNextGroupedTracks(tracksToAdd, group, direct = true)
+                else -> currentQueue.playNextTracks(tracksToAdd, direct = true)
+            },
+            tracksChanged = tracksToAdd.isNotEmpty(),
+            status = queueAppendStatus(originalTracks = tracksToAdd, tracksToAdd = tracksToAdd, label = label, deduplicateExisting = false),
+            outcome = playbackQueueAddOutcome(tracksToAdd, tracksToAdd, false, playNext = false),
+        )
+    }
+
     fun playNextTrack(
         currentQueue: PlaybackQueue,
         track: Track,

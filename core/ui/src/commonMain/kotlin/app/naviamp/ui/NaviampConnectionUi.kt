@@ -109,6 +109,8 @@ internal fun NaviampConnectionStatusText(status: String, colors: NaviampColors) 
 
 @Composable
 internal fun localizedConnectionStatus(status: String): String =
+    // Navidrome lo manda en inglés.
+    if (status.contains("Wrong username or password", ignoreCase = true)) "Usuario o contraseña incorrectos. Pulsa el ojo para ver lo que has escrito" else
     ForkAurralLoginBlock.parse(status)?.let { it.message(forkTickingNow(it)) } ?: connectionStatusKeyResource(status)?.let { stringResource(it) } ?: status
 
 /** La hora actual, refrescada cada segundo mientras dura el bloqueo de Aurral. */

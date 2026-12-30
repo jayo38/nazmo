@@ -397,12 +397,11 @@ fun TrackRow(
                 else -> null
             }
         }
-        val forkDislike = forkDislikeItem(track.id)
         ForkDownloadedBadge(track.id)
         if (showMenu || rowActions.isNotEmpty()) {
             NaviampRowOverflowMenu(
                 colors = colors,
-                items = if (rowActions.isEmpty()) rowActions else rowActions + forkSimilarItem(track.id) + forkDislike,
+                items = rowActions,
                 openForTrackId = forkMenuKey,
             )
         }

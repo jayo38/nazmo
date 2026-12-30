@@ -61,6 +61,8 @@ object ForkUpdate {
 
     /** v78: ajuste «Actualizar sola» ("0" = apagado). */
     const val AutoKey = "auto_update"
+    /** Descargar la versión nueva también con datos móviles; encendido de fábrica. */
+    const val MeteredKey = "auto_update_metered"
     /** Lo pone la app de Android. Descarga sin molestar y la instala al dejar de usar la app; false si no puede. */
     var androidAuto: ((url: String, onProgress: (Int) -> Unit, onDone: (String?) -> Unit) -> Boolean)? = null
 

@@ -84,6 +84,8 @@ object ForkRadioGrowth {
     fun seeds(playlistTrackIds: List<TrackId>, queue: PlaybackQueue): List<TrackId> {
         val anchor = playlistTrackIds.firstOrNull()
         val early = playlistTrackIds.drop(1).take(ProtectedTracks - 1).shuffled().firstOrNull()
+        // v79: si se ha cambiado de rumbo, la radio sigue por ahí y no vuelve a la canción inicial.
+        if (ForkTaste.enabled && ForkTaste.drifted()) ForkTaste.courseSeeds().takeIf { it.isNotEmpty() }?.let { return it }
         val recent = queue.sonicAutoplaySeeds(2).map { it.id }
         return (listOfNotNull(anchor, early) + recent).distinct().take(4)
     }
@@ -160,6 +162,11 @@ object ForkPlayHistory {
                 val cut = entry.lastIndexOf('=')
                 if (cut <= 0) null else entry.substring(0, cut) to (entry.substring(cut + 1).toLongOrNull() ?: return@mapNotNull null)
             }.toMap()
+    }
+
+    fun ids(): Set<String> {
+        ensureLoaded()
+        return plays.keys
     }
 
     fun lastPlayed(trackId: String): Long? {

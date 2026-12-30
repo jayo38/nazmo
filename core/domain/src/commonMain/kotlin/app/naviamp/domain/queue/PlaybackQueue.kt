@@ -163,9 +163,11 @@ data class PlaybackQueue(
         return next.copy(groups = (next.groups + appendedGroup).normalized(next.tracks.size))
     }
 
+    /** Fork (Nazmo 79): con [direct] van tras lo ya añadido a mano, sin esperar a que acabe el álbum o la lista. */
     fun playNextTracks(
         tracks: List<Track>,
         maxHistory: Int? = null,
+        direct: Boolean = false,
     ): PlaybackQueue {
         if (tracks.isEmpty()) return this
         if (currentIndex !in this.tracks.indices) return appendTracks(tracks, maxHistory)
@@ -173,7 +175,7 @@ data class PlaybackQueue(
         val prunedTrackCount = maxHistory
             ?.let { (currentIndex - it.coerceAtLeast(0)).coerceAtLeast(0) }
             ?: 0
-        val insertionIndex = playNextInsertionIndex()
+        val insertionIndex = if (direct) currentIndex + 1 + effectivePlayNextCount else playNextInsertionIndex()
         val retainedGroups = groups
             .afterDroppingPrefix(prunedTrackCount, this.tracks.size - prunedTrackCount)
             .afterInserting(
@@ -227,6 +229,7 @@ data class PlaybackQueue(
         tracks: List<Track>,
         group: PlaybackQueueGroup,
         maxHistory: Int? = null,
+        direct: Boolean = false,
     ): PlaybackQueue {
         if (tracks.isEmpty()) return this
         if (currentIndex !in this.tracks.indices) {
@@ -240,8 +243,8 @@ data class PlaybackQueue(
         val prunedTrackCount = maxHistory
             ?.let { (currentIndex - it.coerceAtLeast(0)).coerceAtLeast(0) }
             ?: 0
-        val insertionIndex = playNextInsertionIndex() - prunedTrackCount
-        val next = playNextTracks(tracks, maxHistory)
+        val insertionIndex = (if (direct) currentIndex + 1 + effectivePlayNextCount else playNextInsertionIndex()) - prunedTrackCount
+        val next = playNextTracks(tracks, maxHistory, direct)
         val retainedGroups = groups
             .afterDroppingPrefix(prunedTrackCount, this.tracks.size - prunedTrackCount)
             .afterInserting(insertionIndex, tracks.size, next.tracks.size)

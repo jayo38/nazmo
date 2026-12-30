@@ -874,13 +874,10 @@ private fun homeCollectionMenuItems(
     val removeFavorite = stringResource(Res.string.action_remove_favorite)
     val unfavorite = stringResource(Res.string.playlist_item_unfavorite)
     val forkAddToPlaylist = stringResource(Res.string.playlist_item_add_to_playlist)
-    val forkPlayNext = stringResource(Res.string.action_play_immediately_next)
     val forkAddToQueue = stringResource(Res.string.playlist_item_add_queue)
     val forkDownload = stringResource(Res.string.playlist_item_download)
     val forkGoAlbum = stringResource(Res.string.playlist_item_go_album)
     val forkGoArtist = stringResource(Res.string.playlist_item_go_artist)
-    val forkDislike = item.track?.let { forkDislikeItem(it.id) }
-    val forkSimilar = item.track?.let { forkSimilarItem(it.id) }
     return buildList {
     // v31: "Quitar de esta sección" en todas las secciones de Inicio.
     if (sectionId != null) add(NaviampRowMenuItem("Quitar de esta sección", NaviampIcons.Close, {
@@ -935,9 +932,6 @@ private fun homeCollectionMenuItems(
             add(NaviampRowMenuItem(forkAddToPlaylist, NaviampIcons.Playlist, {
                 ForkUi.homeAddToPlaylist = item to track
             }))
-            add(NaviampRowMenuItem(forkPlayNext, NaviampIcons.Queue, {
-                dispatchHomeTrackAction(item, track, SharedTrackRowAction.PlayNextTrack, actions)
-            }))
             add(NaviampRowMenuItem(forkAddToQueue, NaviampIcons.Queue, {
                 dispatchHomeTrackAction(item, track, SharedTrackRowAction.AddToQueue, actions)
             }))
@@ -955,8 +949,6 @@ private fun homeCollectionMenuItems(
             if (track.hasArtist) add(NaviampRowMenuItem(forkGoArtist, NaviampIcons.Artist, {
                 dispatchHomeTrackAction(item, track, SharedTrackRowAction.GoToArtist, actions)
             }))
-            forkSimilar?.let(::add)
-    forkDislike?.let(::add)
             if (includeFavorite && track.canToggleFavorite) {
                 add(NaviampRowMenuItem(
                     if (track.favoriteActive) unfavorite else favorite,

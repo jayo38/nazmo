@@ -1431,12 +1431,25 @@ private fun UpdateNotificationSettings(
             colors = colors,
             checked = forkAuto,
             label = "Actualizar sola",
-            subtitle = "Descarga por wifi y se instala cuando no usas Nazmo. En Android 11 o anterior, o sin permiso para instalar, pregunta",
+            subtitle = "Se descarga y se instala cuando no usas Nazmo. En Android 11 o anterior, o sin permiso para instalar, pregunta",
             onCheckedChange = { enabled ->
                 forkAuto = enabled
                 app.naviamp.domain.settings.ForkPrefs.write(ForkUpdate.AutoKey, if (enabled) "1" else "0")
             },
         )
+        if (forkAuto) {
+            var forkMetered by remember { mutableStateOf(app.naviamp.domain.settings.ForkPrefs.read(ForkUpdate.MeteredKey) != "0") }
+            SettingsCheckboxRow(
+                colors = colors,
+                checked = forkMetered,
+                label = "Actualizar con datos móviles",
+                subtitle = "Cada versión gasta unos 50 MB. Apagado, espera al wifi",
+                onCheckedChange = { enabled ->
+                    forkMetered = enabled
+                    app.naviamp.domain.settings.ForkPrefs.write(ForkUpdate.MeteredKey, if (enabled) "1" else "0")
+                },
+            )
+        }
     }
     // v34: las actualizaciones son las de Nazmo (Releases de jayo38/nazmo), sin canales estable/beta de Naviamp.
     Text(

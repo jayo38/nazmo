@@ -1048,18 +1048,77 @@ class NaviampCorePlaybackController(
         if (outcome != app.naviamp.domain.sonicautoplay.ForkTaste.Outcome.Neutral) providerSource.current()?.let { provider ->
             scope.launch { ForkTasteSync.learned(provider, stateStore.state.value.shell.connectionSettings.currentSourceId) }
         }
-        if (outcome == app.naviamp.domain.sonicautoplay.ForkTaste.Outcome.SkippedSoon) scope.launch { forkReorderAfterSkip() }
+        if (outcome == app.naviamp.domain.sonicautoplay.ForkTaste.Outcome.SkippedSoon ||
+            outcome == app.naviamp.domain.sonicautoplay.ForkTaste.Outcome.SkippedMid) scope.launch { forkAfterSkip() }
+    }
+
+    private fun forkIsRecommended(now: app.naviamp.domain.queue.PlaybackQueue): Boolean {
+        val upcoming = now.contextUpNext()
+        return app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId != null ||
+            (upcoming.isNotEmpty() && upcoming.all { smartQueue.isFromSmartQueue(it.id) })
+    }
+
+    /** Nazmo 79: canción quitada a mano. Solo enseña algo en una radio o con la cola inteligente. */
+    internal fun forkRemovedByHand(track: app.naviamp.domain.Track) {
+        val taste = app.naviamp.domain.sonicautoplay.ForkTaste
+        taste.forgetUndo()
+        if (!taste.enabled || (!forkIsRecommended(playback.state.value.queue) && !smartQueue.isFromSmartQueue(track.id))) return
+        stateStore.state.value.shell.connectionSettings.currentSourceId?.let(taste::useProfile)
+        taste.recordRemoved(track)
+    }
+
+    /** Quitada en la página de la radio: cuenta para los gustos y, si es la que suena, sale también de la cola. */
+    internal fun forkRemovedFromRadio(track: app.naviamp.domain.Track, playlistId: String) {
+        val taste = app.naviamp.domain.sonicautoplay.ForkTaste
+        if (!taste.enabled) return
+        stateStore.state.value.shell.connectionSettings.currentSourceId?.let(taste::useProfile)
+        taste.recordRemoved(track)
+        if (app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId != playlistId) return
+        val now = playback.state.value.queue
+        val index = now.tracks.withIndex().firstOrNull { it.index > now.currentIndex && it.value.id == track.id }?.index ?: return
+        val update = queue.removeAt(index)
+        effects.applyQueue(update.queue, clearPreparedNext = true)
+        presenter.publish(display)
+    }
+
+    private var forkCourseJob: Job? = null
+
+    /** Nazmo 79, radio tipo DJ: con varios saltos se buscan canciones de otro ambiente; con uno, solo se reordena. */
+    private suspend fun forkAfterSkip() {
+        val before = playback.state.value.queue
+        val taste = app.naviamp.domain.sonicautoplay.ForkTaste
+        if (!forkIsRecommended(before)) return
+        if (forkCourseJob?.isActive == true) return
+        if (!taste.needsNewCourse() || forkOffline()) return forkReorderAfterSkip()
+        forkCourseJob = scope.launch {
+            val radioId = app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId
+            val settings = stateStore.state.value.shell.playback.settings
+            val preferSonic = settings.effectiveSonicSimilarityEnabled()
+            val tracks = smartQueue.newCourse(before, maxOf(10, settings.sonicAutoplayMinimumTracks), preferSonic)
+            val now = playback.state.value.queue
+            val current = now.current ?: return@launch
+            // Mientras se buscaba puede haber cambiado la cola entera; pasar de canción no importa.
+            if (now.tracks.map { it.id } != before.tracks.map { it.id } ||
+                radioId != app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId) return@launch
+            if (tracks.isEmpty()) return@launch forkReorderAfterSkip()
+            taste.courseChanged()
+            val update = queue.replaceUpcomingTracks(current, tracks)
+            effects.applyQueue(update.queue, clearPreparedNext = true)
+            presenter.publish(display)
+            val provider = providerSource.current()
+            if (radioId != null && provider != null) runCatching {
+                app.naviamp.domain.sonicautoplay.ForkRadioGrowth.grow(provider, radioId, tracks, preferSonic)
+            }
+        }
     }
 
     /** Tras un salto, en una radio o con la cola inteligente, lo que ya no pega pasa al final. */
     private fun forkReorderAfterSkip() {
         val now = playback.state.value.queue
         val current = now.current ?: return
-        val upcoming = now.tracks.drop(now.currentIndex + 1)
-        val recommended = app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId != null ||
-            (upcoming.isNotEmpty() && upcoming.all { smartQueue.isFromSmartQueue(it.id) })
-        // Lo que ha puesto el usuario a mano no se mueve.
-        if (!recommended || now.playNext().isNotEmpty()) return
+        // Lo que ha puesto el usuario a mano no se mueve: replaceUpcomingTracks lo conserva delante.
+        val upcoming = now.contextUpNext()
+        if (!forkIsRecommended(now)) return
         val next = app.naviamp.domain.sonicautoplay.ForkTaste.reordered(upcoming) ?: return
         val update = queue.replaceUpcomingTracks(current, next)
         effects.applyQueue(update.queue, clearPreparedNext = true)

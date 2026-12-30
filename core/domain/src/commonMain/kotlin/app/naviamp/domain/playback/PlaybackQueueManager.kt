@@ -56,6 +56,9 @@ class PlaybackQueueManager(
     ): PlaybackQueueMutationUpdate =
         mutation.appendQueueTracks(currentQueue, tracksToAdd, maxHistory)
 
+    fun forkQueueTracks(currentQueue: PlaybackQueue, tracksToAdd: List<Track>, label: String, group: PlaybackQueueGroup? = null): PlaybackQueueUpdate =
+        mutation.forkQueueTracks(currentQueue, tracksToAdd, label, group)
+
     fun playNextTracks(
         currentQueue: PlaybackQueue,
         tracksToAdd: List<Track>,

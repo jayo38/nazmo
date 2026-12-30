@@ -1,6 +1,7 @@
 package app.naviamp.domain.sonicautoplay
 
 import app.naviamp.domain.Track
+import app.naviamp.domain.TrackId
 import app.naviamp.domain.radio.RadioArtistRunMode
 import app.naviamp.domain.radio.RadioTuningSettings
 import app.naviamp.domain.settings.ForkPrefs
@@ -19,7 +20,7 @@ object ForkTaste {
     var enabled: Boolean = false
     var random: Random = Random.Default
 
-    enum class Outcome { SkippedSoon, SkippedMid, Finished, Neutral }
+    enum class Outcome { SkippedSoon, SkippedMid, Finished, Neutral, Removed }
 
     /** [fraction] = parte escuchada (0 a 1); [skipped] = se pulsó «Siguiente». */
     fun outcome(fraction: Double, skipped: Boolean): Outcome = when {
@@ -31,7 +32,7 @@ object ForkTaste {
     }
 
     private data class Index(val value: Double, val at: Long)
-    private data class Heard(val artist: String, val genres: Set<String>, val liked: Boolean, val at: Long)
+    private data class Heard(val id: TrackId, val artist: String, val genres: Set<String>, val vibes: Set<Vibe>, val liked: Boolean, val at: Long)
 
     private const val PrefKey = "nazmo.taste"
     private const val MaxEntries = 1200
@@ -50,7 +51,7 @@ object ForkTaste {
     fun reset() {
         loaded = true
         indexes = emptyMap()
-        session = emptyList()
+        forgetSession()
         suggested = emptyMap()
     }
 
@@ -64,7 +65,7 @@ object ForkTaste {
         profile = id
         loaded = false
         indexes = emptyMap()
-        session = emptyList()
+        forgetSession()
         suggested = emptyMap()
     }
 
@@ -120,6 +121,8 @@ object ForkTaste {
         val (song, artist, genre) = when (outcome) {
             Outcome.SkippedSoon -> Triple(0.8, 0.93, 0.98)
             Outcome.SkippedMid -> Triple(0.9, 0.97, 0.99)
+            // Quitarla una vez puede ser solo que hoy no apetece; muchas veces, ya cuenta.
+            Outcome.Removed -> Triple(0.9, 0.98, 1.0)
             else -> Triple(1.2, 1.05, 1.02)
         }
         val next = indexes.toMutableMap()
@@ -131,20 +134,107 @@ object ForkTaste {
         genresOf(track).forEach { apply(it, genre, 0.7, 1.4) }
         indexes = if (next.size <= MaxEntries) next else
             next.entries.sortedByDescending { it.value.at }.take(MaxEntries).associate { it.key to it.value }
-        session = (session + Heard(artistOf(track), genresOf(track), outcome == Outcome.Finished, at)).takeLast(12)
+        session = (session + Heard(track.id, artistOf(track), genresOf(track), vibesOf(track), outcome == Outcome.Finished, at)).takeLast(24)
         save()
+    }
+
+    private var beforeRemoval: Pair<Map<String, Index>, List<Heard>>? = null
+
+    /** Lo pone Core: canción quitada en la página de una radio (id de la canción, id de la lista). */
+    var removedFromRadio: (String, String) -> Unit = { _, _ -> }
+
+    /** Canción quitada a mano de una radio. «Deshacer» lo olvida con [undoRemoved]. */
+    fun recordRemoved(track: Track, at: Long = now()) {
+        load()
+        beforeRemoval = indexes to session
+        record(track, Outcome.Removed, at)
+    }
+
+    fun forgetUndo() { beforeRemoval = null }
+
+    fun undoRemoved() {
+        val (oldIndexes, oldSession) = beforeRemoval ?: return
+        beforeRemoval = null
+        indexes = oldIndexes
+        session = oldSession
+        save()
+    }
+
+    // ---- Radio tipo DJ (v79): si se saltan varias seguidas o casi, se cambia de rumbo. ----
+    enum class Vibe { Happy, Sad, Calm, Strong }
+
+    /** Ambiente según las etiquetas del archivo; vacío si no dicen nada. */
+    fun vibesOf(track: Track): Set<Vibe> {
+        val words = (track.moods + track.genres).joinToString(" ").lowercase()
+        fun has(vararg keys: String) = keys.any { it in words }
+        return buildSet {
+            if (has("happy", "alegre", "feliz", "party", "fiesta", "cheer", "upbeat", "reggaeton", "salsa", "disco", "cumbia")) add(Vibe.Happy)
+            if (has("sad", "triste", "melanc", "bolero", "heartbreak", "desamor", "blues")) add(Vibe.Sad)
+            if (has("calm", "relax", "tranquil", "chill", "ambient", "acoustic", "acústic", "ballad", "balada", "lo-fi", "lofi")) add(Vibe.Calm)
+            if (has("aggress", "energetic", "enérg", "metal", "hardcore", "techno", "punk", "drum and bass", "hard rock")) add(Vibe.Strong)
+        }
+    }
+
+    private var courseChanges = 0
+    private var courseChangedAt = 0L
+    /** Canciones que suenan como las que se acaban de saltar. */
+    private var avoided: Set<String> = emptySet()
+
+    private fun forgetSession() {
+        session = emptyList()
+        beforeRemoval = null
+        avoided = emptySet()
+        courseChanges = 0
+        courseChangedAt = 0
+    }
+
+    private fun sinceCourse(now: Long) = session.filter { it.at > courseChangedAt && now - it.at < SessionMillis }
+
+    /**
+     * Toca cambiar: 3 saltos en las 6 últimas, aunque haya otras en medio; bastan 2 en 4 si ya se había
+     * cambiado y tampoco funciona, o si se lleva mucho rato con lo mismo.
+     */
+    fun needsNewCourse(now: Long = now()): Boolean {
+        val heard = sinceCourse(now)
+        if (heard.lastOrNull()?.liked != false) return false
+        val tired = courseChanges > 0 || heard.size >= 15
+        return heard.takeLast(if (tired) 4 else 6).count { !it.liked } >= if (tired) 2 else 3
+    }
+
+    fun recentlySkipped(now: Long = now()): List<TrackId> =
+        session.filter { !it.liked && now - it.at < SessionMillis }.takeLast(3).map { it.id }.distinct()
+
+    fun avoid(ids: Collection<TrackId>) { avoided = (avoided + ids.map { it.value }).toList().takeLast(400).toSet() }
+
+    fun isAvoided(id: TrackId): Boolean = id.value in avoided
+
+    fun courseChanged(now: Long = now()) { courseChanges += 1; courseChangedAt = now }
+
+    /** Ya se ha cambiado de rumbo en este rato: la canción inicial deja de mandar. */
+    fun drifted(now: Long = now()): Boolean = courseChanges > 0 && now - courseChangedAt < SessionMillis
+
+    /** De dónde sacar el rumbo nuevo: lo último oído entero y lo que más gusta, lejos de lo saltado. */
+    fun courseSeeds(now: Long = now()): List<TrackId> {
+        load()
+        val heard = session.filter { it.liked && now - it.at < SessionMillis && it.id.value !in avoided }
+            .map { it.id }.distinct().takeLast(if (courseChanges == 0) 2 else 1)
+        val loved = ForkPlayHistory.ids().filter { it !in avoided && index(key("t", it), now) > 1.1 }
+            .sortedByDescending { index(key("t", it), now) }.take(20).shuffled(random).take(3 - heard.size).map(::TrackId)
+        return (heard + loved).distinct()
     }
 
     /** Lo que apetece ahora: parecido a lo que se acaba de oír entero, y lejos de lo que se acaba de saltar. */
     private fun mood(track: Track, now: Long): Double {
         val artist = artistOf(track)
         val genres = genresOf(track)
-        var mood = 1.0
+        val vibes = vibesOf(track)
+        var mood = if (track.id.value in avoided) 0.5 else 1.0
         session.filter { now - it.at < SessionMillis }.forEach { heard ->
             if (heard.artist == artist) mood *= if (heard.liked) 1.04 else 0.8
             else if (genres.any { it in heard.genres }) mood *= if (heard.liked) 1.03 else 0.94
+            if (vibes.isNotEmpty() && heard.vibes.isNotEmpty() && vibes.any { it in heard.vibes }) mood *= if (heard.liked) 1.05 else 0.85
         }
-        return mood.coerceIn(0.35, 1.4)
+        return mood.coerceIn(0.2, 1.4)
     }
 
     /** Índice total de una canción según los gustos (1 = ni fu ni fa). */
@@ -153,6 +243,7 @@ object ForkTaste {
         var score = index(key("t", track.id.value), now) * index(artistOf(track), now) * mood(track, now)
         genresOf(track).map { index(it, now) }.takeIf { it.isNotEmpty() }?.let { score *= it.average() }
         if (track.favoritedAtIso8601 != null) score *= 1.15
+        if (app.naviamp.domain.ForkDislike.isDisliked(track)) score *= 0.3 // Marcadas con el antiguo «No me gusta».
         when (track.userRating) { 5 -> score *= 1.2; 4 -> score *= 1.1; 2 -> score *= 0.7 }
         return score
     }

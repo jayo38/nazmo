@@ -39,11 +39,11 @@ internal object ForkSilentUpdate {
     fun possible(context: Context): Boolean =
         Build.VERSION.SDK_INT >= 31 && context.packageManager.canRequestPackageInstalls()
 
-    /** Puede ir sola: ajuste encendido, permiso dado, y si hay que descargar, sin gastar datos móviles. */
+    /** Puede ir sola: ajuste encendido, permiso dado, y si hay que descargar, wifi o datos móviles permitidos. */
     fun allowed(context: Context, apkName: String, downloaded: Boolean): Boolean =
         possible(context) && ForkPrefs.read(app.naviamp.ui.ForkUpdate.AutoKey) != "0" &&
             prefs(context).getString(KeyFailed, null) != apkName &&
-            (downloaded || context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false)
+            (downloaded || ForkPrefs.read(app.naviamp.ui.ForkUpdate.MeteredKey) != "0" || context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false)
 
     /** Versión descargada: queda esperando a que se deje de usar la app. */
     fun ready(context: Context, apk: File) {

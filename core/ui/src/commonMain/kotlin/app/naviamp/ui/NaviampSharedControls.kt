@@ -135,6 +135,7 @@ internal fun NaviampTextField(
     imeAction: ImeAction = if (onSubmit != null) ImeAction.Search else ImeAction.Default,
     onImeAction: (() -> Unit)? = null,
 ) {
+    var forkShown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val displayValue = if (forceFloatingLabel && value.isEmpty()) FloatingLabelSentinel else value
     OutlinedTextField(
         colors = naviampOutlinedTextFieldColors(colors),
@@ -145,7 +146,16 @@ internal fun NaviampTextField(
         label = { Text(label, color = colors.secondaryText) },
         singleLine = true,
         enabled = enabled,
-        visualTransformation = if (isPassword && value.isNotEmpty()) {
+        // Nazmo (v79): el ojo enseña la contraseña.
+        trailingIcon = if (!isPassword) null else ({
+            androidx.compose.material3.Icon(
+                imageVector = if (forkShown) NaviampIcons.VisibilityOff else NaviampIcons.VisibilityOn,
+                contentDescription = if (forkShown) "Ocultar contraseña" else "Ver contraseña",
+                tint = colors.secondaryText,
+                modifier = Modifier.forkSoftClick(onClick = { forkShown = !forkShown }).padding(12.dp).size(24.dp),
+            )
+        }),
+        visualTransformation = if (isPassword && !forkShown && value.isNotEmpty()) {
             PasswordVisualTransformation()
         } else {
             VisualTransformation.None

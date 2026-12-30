@@ -65,6 +65,19 @@ class ForkSmartQueue(private val provider: () -> MediaProvider?) {
         return null
     }
 
+    /** Radio tipo DJ (v79): canciones de otro ambiente, lejos de lo que se acaba de saltar. Vacía si no hay. */
+    suspend fun newCourse(queue: PlaybackQueue, limit: Int, preferSonic: Boolean): List<Track> {
+        val active = provider() ?: return emptyList()
+        val skipped = ForkTaste.recentlySkipped()
+        ForkTaste.avoid(skipped)
+        for (id in skipped) ForkTaste.avoid(attempt { active.sonicSimilarTrackMatches(id, 40).map { it.track } }.map { it.id })
+        val seeds = ForkTaste.courseSeeds()
+        if (seeds.isEmpty()) return emptyList()
+        val queued = queue.tracks.mapTo(mutableSetOf()) { it.id }
+        return attempt { ForkRadioGrowth.candidates(active, seeds, queued, limit * 2, preferSonic) }
+            .filterNot { ForkTaste.isAvoided(it.id) }.take(limit).mark(weak = false)
+    }
+
     suspend fun continuationTracks(
         queue: PlaybackQueue,
         limit: Int,

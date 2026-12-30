@@ -72,14 +72,11 @@ fun trackRowActions(
     playImmediatelyNextLabel: String? = null,
 ): List<NaviampActionSpec> =
     listOfNotNull(
-        NaviampAction.PlayNext.takeIf { canAddToQueue }?.toSpec(label = playAfterCurrentGroupLabel.orLabel(NaviampAction.PlayNext)),
-        NaviampAction.PlayNextTrack.takeIf { canAddToQueue }?.toSpec(label = playImmediatelyNextLabel.orLabel(NaviampAction.PlayNextTrack)),
-        NaviampAction.StartTrackRadio.takeIf { canStartRadio }?.toSpec(),
-        NaviampAction.PlayTrackRadioNext.takeIf { canStartRadio }?.toSpec(),
-        NaviampAction.AddTrackRadioToQueue.takeIf { canStartRadio }?.toSpec(),
-        NaviampAction.DownloadTrack.takeIf { canDownload }?.toSpec(),
+        // Fork (Nazmo 79): menú corto. «Añadir a la cola» ya suena justo después.
         NaviampAction.AddToQueue.takeIf { canAddToQueue }?.toSpec(),
         NaviampAction.AddToPlaylist.takeIf { canAddToPlaylist }?.toSpec(),
+        NaviampAction.StartTrackRadio.takeIf { canStartRadio }?.toSpec(),
+        NaviampAction.DownloadTrack.takeIf { canDownload }?.toSpec(),
         NaviampAction.ToggleFavorite.takeIf { canToggleFavorite }?.toSpec(
             label = NaviampLabel.Resource(if (favoriteActive) Res.string.playlist_item_unfavorite else Res.string.tv_favorite),
         ),
@@ -93,11 +90,7 @@ fun queueRowActions(
     playImmediatelyNextLabel: String? = null,
 ): List<NaviampActionSpec> =
     listOf(
-        NaviampAction.PlayNext.toSpec(label = playAfterCurrentGroupLabel.orLabel(NaviampAction.PlayNext)),
-        NaviampAction.PlayNextTrack.toSpec(label = playImmediatelyNextLabel.orLabel(NaviampAction.PlayNextTrack)),
         NaviampAction.StartTrackRadio.toSpec(),
-        NaviampAction.PlayTrackRadioNext.toSpec(),
-        NaviampAction.AddTrackRadioToQueue.toSpec(),
         NaviampAction.DownloadTrack.toSpec(),
         NaviampAction.AddToPlaylist.toSpec(),
         NaviampAction.GoToArtist.toSpec(),

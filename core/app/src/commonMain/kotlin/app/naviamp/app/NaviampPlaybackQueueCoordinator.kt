@@ -69,6 +69,11 @@ class NaviampPlaybackQueueCoordinator(
             group = group,
         ).also(::commit)
 
+    /** Fork (Nazmo 79): lo que el usuario añade a la cola; en las pruebas heredadas va al final, como antes. */
+    fun forkAddToQueue(tracksToAdd: List<Track>, label: String = "tracks", group: PlaybackQueueGroup? = null): PlaybackQueueUpdate =
+        if (!app.naviamp.domain.sonicautoplay.ForkTaste.enabled) appendTracks(tracksToAdd, label, group = group)
+        else queueManager.forkQueueTracks(currentQueue, tracksToAdd, label, group).also(::commit)
+
     fun playNextTracks(
         tracksToAdd: List<Track>,
         label: String = "tracks",

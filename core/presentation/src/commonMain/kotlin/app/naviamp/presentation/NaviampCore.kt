@@ -711,6 +711,9 @@ class NaviampCore private constructor(
             app.naviamp.domain.ForkDislike.resolve = { id ->
                 livePlayback.state.value.queue.tracks.firstOrNull { it.id.value == id } ?: mediaRegistry.forkFind(id)
             }
+            app.naviamp.domain.sonicautoplay.ForkTaste.removedFromRadio = { id, playlistId ->
+                app.naviamp.domain.ForkDislike.resolve(id)?.let { playback.forkRemovedFromRadio(it, playlistId) }
+            }
             app.naviamp.domain.ForkDislike.toggle = { id ->
                 app.naviamp.domain.ForkDislike.resolve(id)?.let { track ->
                     val disliked = !app.naviamp.domain.ForkDislike.isDisliked(track)

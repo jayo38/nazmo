@@ -24,9 +24,7 @@ internal fun playlistTrackEditActions(
     trackCount: Int,
     busy: Boolean = false,
 ): List<PlaylistTrackEditActionSpec> = if (!canEdit || index !in 0 until trackCount) emptyList() else listOf(
-    PlaylistTrackEditActionSpec(PlaylistTrackEditAction.MoveToTop, !busy && index > 0),
-    PlaylistTrackEditActionSpec(PlaylistTrackEditAction.MoveToBottom, !busy && index < trackCount - 1),
-    PlaylistTrackEditActionSpec(PlaylistTrackEditAction.MoveToPosition, !busy && trackCount > 1),
+    // Fork (Nazmo 79): para mover, se arrastra.
     PlaylistTrackEditActionSpec(PlaylistTrackEditAction.Remove, !busy),
 )
 
@@ -49,10 +47,8 @@ internal fun playlistTrackSongActions(track: SharedTrackRowUi, capabilities: Pla
         canShowDetails = track.detailSections.isNotEmpty(),
     ).filter { it.action != NaviampAction.PlayTrackRadioNext && it.action != NaviampAction.AddTrackRadioToQueue }
         .sortedBy { when (it.action) {
-            NaviampAction.AddToPlaylist -> 0
-            NaviampAction.PlayNextTrack -> 1
-            NaviampAction.PlayNext -> 2
-            NaviampAction.AddToQueue -> 3
+            NaviampAction.AddToQueue -> 0
+            NaviampAction.AddToPlaylist -> 1
             NaviampAction.StartTrackRadio -> 4
             NaviampAction.ToggleFavorite -> 5
             NaviampAction.DownloadTrack -> 6
@@ -110,12 +106,9 @@ internal fun PlaylistTrackOverflowMenu(
             },
         ) to (spec.action == NaviampAction.AddToPlaylist)
     }
-    val firstSection = playlistItems + songItems.filter { it.second }.map { it.first }
-    val remaining = songItems.filterNot { it.second }.mapIndexed { index, pair ->
-        pair.first.copy(dividerBefore = index == 0 && firstSection.isNotEmpty())
-    }
+    val remaining = songItems.map { it.first }
     ForkDownloadedBadge(track.id)
-    NaviampRowOverflowMenu(colors, firstSection + remaining + forkSimilarItem(track.id) + forkDislikeItem(track.id),
+    NaviampRowOverflowMenu(colors, remaining + playlistItems,
         contentDescription = stringResource(Res.string.playlist_item_more_actions),
         openForTrackId = null)
     if (addToPlaylistOpen) AddToPlaylistDialog(

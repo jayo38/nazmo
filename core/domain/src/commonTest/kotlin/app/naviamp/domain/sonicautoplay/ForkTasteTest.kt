@@ -13,6 +13,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
+private object System0 { fun now() = app.naviamp.domain.diagnostics.NaviampLog.nowEpochMillis() }
+
 class ForkTasteTest {
     @BeforeTest fun start() { ForkTaste.reset(); ForkTaste.random = Random(7) }
     @AfterTest fun end() { ForkTaste.reset(); ForkTaste.random = Random.Default; ForkCarVolume.release() }
@@ -103,6 +105,54 @@ class ForkTasteTest {
         val year = 365L * 24 * 60 * 60 * 1000
         ForkTaste.record(t, Outcome.SkippedSoon, at = 1_000)
         assertTrue(ForkTaste.taste(t, 1_000 + year) > 0.98)
+    }
+
+    @Test fun removingOnceIsSoftAndUndoForgetsIt() {
+        val t = track("quitada")
+        ForkTaste.recordRemoved(t)
+        assertTrue(ForkTaste.taste(t) < 1.0)
+        ForkTaste.undoRemoved()
+        assertEquals(1.0, ForkTaste.taste(t))
+        val now = System0.now()
+        repeat(6) { ForkTaste.recordRemoved(t, now) }
+        assertTrue(ForkTaste.taste(t, now) < 0.6)
+        assertTrue(ForkTaste.taste(t, now + 200L * 24 * 60 * 60 * 1000) > 0.9, "vuelve a probar")
+    }
+
+    @Test fun severalSkipsWithSongsInBetweenChangeCourse() {
+        val now = System0.now()
+        fun sad(n: Int) = track("triste$n", "x$n", "Bolero")
+        fun ok(n: Int) = track("bien$n", "y$n", "Rock")
+        ForkTaste.record(sad(1), Outcome.SkippedSoon, now - 60_000)
+        ForkTaste.record(ok(1), Outcome.Finished, now - 50_000)
+        ForkTaste.record(sad(2), Outcome.SkippedSoon, now - 40_000)
+        assertEquals(false, ForkTaste.needsNewCourse(now))
+        ForkTaste.record(ok(2), Outcome.Finished, now - 30_000)
+        ForkTaste.record(sad(3), Outcome.SkippedSoon, now - 20_000)
+        assertTrue(ForkTaste.needsNewCourse(now))
+        // Otro triste de un artista que no se ha saltado también baja; uno neutro no.
+        assertTrue(ForkTaste.taste(track("otra", "z", "Bolero triste"), now) < 0.75)
+        assertEquals(1.0, ForkTaste.taste(track("neutra", "w", "Pop"), now))
+        assertEquals(listOf("taste-bien1", "taste-bien2"), ForkTaste.courseSeeds(now).map { it.value })
+        ForkTaste.courseChanged(now - 10_000)
+        assertEquals(false, ForkTaste.needsNewCourse(now))
+        assertTrue(ForkTaste.drifted(now))
+        // El rumbo nuevo tampoco: bastan dos.
+        ForkTaste.record(track("n1"), Outcome.SkippedSoon, now - 5_000)
+        ForkTaste.record(track("n2"), Outcome.SkippedSoon, now)
+        assertTrue(ForkTaste.needsNewCourse(now))
+    }
+
+    @Test fun addedSongsPlayInOrderAndThenTheListGoesOn() {
+        val (a, b, c) = listOf(track("a"), track("b"), track("c"))
+        val group = app.naviamp.domain.queue.PlaybackQueueGroup(id = "g", target = app.naviamp.domain.playback.PlaybackProfileTarget(app.naviamp.domain.playback.PlaybackProfileTargetType.Playlist, "g"), label = "Lista", startIndex = 0, endIndexExclusive = 3)
+        var queue = app.naviamp.domain.queue.PlaybackQueue(listOf(a, b, c), 0, groups = listOf(group))
+        val manager = app.naviamp.domain.playback.PlaybackQueueMutationManager()
+        listOf("1", "2", "3").forEach { queue = manager.forkQueueTracks(queue, listOf(track(it)), "tracks").queue }
+        assertEquals(listOf("a", "1", "2", "3", "b", "c"), queue.tracks.map { it.title })
+        assertEquals(3, queue.playNextCount)
+        // Si la radio cambia de rumbo, lo añadido a mano se queda delante.
+        assertEquals(listOf("a", "1", "2", "3", "z"), queue.replaceUpcomingTracks(a, listOf(track("z"))).tracks.map { it.title })
     }
 
     @Test fun carVolumeGoesBackToFull() {

@@ -257,7 +257,7 @@ class NaviampCoreNowPlayingMediaController(
                 else -> track?.let { applyQueueUpdate(queue.playNextTrack(it)) } ?: staleTrack()
             }
             NowPlayingItemAction.AddToQueue ->
-                track?.let { applyQueueUpdate(queue.appendTracks(listOf(it), "track")) } ?: staleTrack()
+                track?.let { applyQueueUpdate(queue.forkAddToQueue(listOf(it), "track")) } ?: staleTrack()
             NowPlayingItemAction.AddToPlaylist -> track?.let { selected ->
                 resolved.playlistChoice?.id?.let { addToPlaylist(selected, it) } ?: membership.open(selected)
             } ?: staleTrack()
@@ -276,6 +276,7 @@ class NaviampCoreNowPlayingMediaController(
                     if (update.changed) queueUndo?.record(capture, app.naviamp.ui.NaviampQueueUndoKind.RemovedTrack,
                         update.queue, live.queue.tracks.getOrNull(index)?.title)
                     applyQueueMutation(update)
+                    if (update.changed) live.queue.tracks.getOrNull(index)?.let(playbackController::forkRemovedByHand)
                 }
             }
         }

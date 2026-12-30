@@ -969,6 +969,12 @@ private fun PlaylistDetailContent(
                     onTrackAction = onTrackAction,
                     capabilities = trackCapabilities,
                     playlistChoices = playlistChoices.filterNot { it.id == detail.playlist.id },
+                    forkOnSwipeRemoved = { id ->
+                        // Solo las radios aprenden; ordenar una lista propia no dice nada de los gustos.
+                        if (detail.playlist.id in app.naviamp.domain.settings.ForkCloud.radios ||
+                            detail.playlist.id == app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId)
+                            app.naviamp.domain.sonicautoplay.ForkTaste.removedFromRadio(id, detail.playlist.id)
+                    },
                     externallyDisplayedStatus = status,
                     scrollState = detailScrollState,
                     dragViewportTop = detailViewportBounds.top,
