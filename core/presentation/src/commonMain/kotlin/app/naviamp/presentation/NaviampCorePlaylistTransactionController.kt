@@ -8,6 +8,7 @@ import app.naviamp.domain.Track
 import app.naviamp.domain.TrackId
 import app.naviamp.domain.provider.MediaProvider
 import app.naviamp.domain.provider.recentPlaylistIdsAfterPlayed
+import app.naviamp.domain.settings.effectiveSonicSimilarityEnabled
 import app.naviamp.domain.smartplaylist.SmartPlaylistDefinition
 import app.naviamp.domain.smartplaylist.SmartPlaylistPreview
 import app.naviamp.domain.smartplaylist.previewSmartPlaylist
@@ -178,9 +179,13 @@ class NaviampCorePlaylistTransactionController(
         runCatching {
             when (val command = request.command) {
                 is NaviampPlaylistDetailCommand.Play -> {
-                    val tracks = provider.playlistTracks(playlist.id).requireNotEmpty(playlist)
-                    playback.play(playlist, tracks, command.shuffle)
+                    val saved = provider.playlistTracks(playlist.id).requireNotEmpty(playlist)
+                    val renewed = forkRenewedRadio(provider, playlist.id, saved)
+                    playback.play(playlist, renewed ?: saved, command.shuffle)
                     recordPlayed(playlist.id)
+                    if (renewed != null) runCatching {
+                        app.naviamp.domain.sonicautoplay.ForkRadioGrowth.saveRenewed(provider, playlist.id, saved, renewed)
+                    }.onFailure { if (it is CancellationException) throw it }
                 }
                 NaviampPlaylistDetailCommand.AddToQueue ->
                     queue.addToQueue(playlist, provider.playlistTracks(playlist.id))
@@ -421,6 +426,22 @@ class NaviampCorePlaylistTransactionController(
             throw UnsupportedOperationException(status.label.load())
         }
         return provider
+    }
+
+    /** Nazmo 80: una radio guardada varía cada vez que se pone; si es la que está puesta, no se toca. */
+    private suspend fun forkRenewedRadio(provider: MediaProvider, playlistId: String, saved: List<Track>): List<Track>? {
+        val cloud = app.naviamp.domain.settings.ForkCloud
+        if (!app.naviamp.domain.sonicautoplay.ForkTaste.enabled || playlistId !in cloud.radios) return null
+        val recent = naviampNowEpochMillis() - (cloud.lastUsed[playlistId] ?: 0L) < 3L * 60 * 60 * 1000
+        if (recent && app.naviamp.domain.settings.ForkRadioSessions.activePlaylistId == playlistId) return null
+        val preferSonic = stateStore.state.value.shell.playback.settings.effectiveSonicSimilarityEnabled()
+        return try {
+            app.naviamp.domain.sonicautoplay.ForkRadioGrowth.renewed(provider, saved, preferSonic)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private suspend fun recordPlayed(playlistId: String) {

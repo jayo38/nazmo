@@ -59,7 +59,7 @@ class RadioService(
         val candidates = providerTracks
             .ifEmpty { albumTracks.shuffled() }
             .filterNot { track -> track.id == seedTrack.id }
-        val tuned = tunedRadioTracks(
+        val tuned = forkTuned(
             seedTrack = seedTrack,
             tracks = candidates,
             tuning = tuning,
@@ -74,7 +74,7 @@ class RadioService(
             return artistSeed(details.artist, details.albums)?.let { trackRadio(it, true) }.orEmpty()
         }
         return provider.artistRadio(artistId, count = fetchCount)
-            .let { tracks -> tunedRadioTracks(seedTrack = tracks.firstOrNull(), tracks = tracks, tuning = tuning, targetCount = count) }
+            .let { tracks -> forkTuned(seedTrack = tracks.firstOrNull(), tracks = tracks, tuning = tuning, targetCount = count) }
     }
 
     suspend fun trackRadio(trackId: TrackId): List<Track> {
@@ -87,6 +87,11 @@ class RadioService(
     }
 
     private fun forkChoose(tracks: List<Track>): List<Track> = ForkTaste.choose(ForkDislike.skip(tracks), count)
+
+    /** Nazmo 80: las radios de artista, disco, género, década y biblioteca también van con los gustos. */
+    private fun forkTuned(seedTrack: Track?, tracks: List<Track>, tuning: RadioTuningSettings, targetCount: Int): List<Track> =
+        if (ForkTaste.appliesTo(tuning)) ForkTaste.choose(ForkDislike.skip(tracks), targetCount)
+        else tunedRadioTracks(seedTrack, tracks, tuning, targetCount)
 
     suspend fun trackRadio(
         seedTrack: Track,
@@ -105,7 +110,7 @@ class RadioService(
     suspend fun libraryRadio(): List<Track> =
         provider.randomSongs(limit = LibraryRadioCount)
             .let { tracks ->
-                tunedRadioTracks(
+                forkTuned(
                     seedTrack = null,
                     tracks = tracks,
                     tuning = tuning,
@@ -115,11 +120,11 @@ class RadioService(
 
     suspend fun genreRadio(genre: String): List<Track> =
         provider.genreRadio(genre, count = fetchCount)
-            .let { tracks -> tunedRadioTracks(seedTrack = null, tracks = tracks, tuning = tuning, targetCount = count) }
+            .let { tracks -> forkTuned(seedTrack = null, tracks = tracks, tuning = tuning, targetCount = count) }
 
     suspend fun decadeRadio(fromYear: Int, toYear: Int): List<Track> =
         provider.randomSongs(limit = fetchCount, fromYear = fromYear, toYear = toYear)
-            .let { tracks -> tunedRadioTracks(seedTrack = null, tracks = tracks, tuning = tuning, targetCount = count) }
+            .let { tracks -> forkTuned(seedTrack = null, tracks = tracks, tuning = tuning, targetCount = count) }
 
     fun queue(seedTrack: Track, fetchedTracks: List<Track>): List<Track> =
         generatedRadioQueue(seedTrack, fetchedTracks)

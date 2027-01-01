@@ -140,6 +140,58 @@ class ForkLooseSongTest {
         assertTrue(taste.taste(finished) > taste.taste(current), "entera")
     }
 
+    /** Con un aviso por segundo, como en Android, y el primero aún con la posición de la canción anterior. */
+    @Test fun fiveAndTenSecondsAreToldApart() = runTest {
+        val taste = app.naviamp.domain.sonicautoplay.ForkTaste
+        fun index(id: TrackId) = taste.affinity(id.value, null, "x", "x")
+        val setup = setup(smartQueue = false)
+        taste.reset()
+        taste.enabled = true
+        setup.playAlbumFrom("song-1")
+        listOf(5, 10, 30).forEach { seconds ->
+            setup.startPlaying()
+            (listOf(77.0) + (1..seconds).map { it + 0.4 }).forEach {
+                setup.effects.observer?.onProgressChanged(app.naviamp.domain.playback.PlaybackProgress(it, 180.0))
+            }
+            setup.next()
+        }
+        setup.startPlaying()
+        val (five, ten, thirty) = setup.provider.songs.map { index(it.id) }
+        assertEquals(0.75, five, 0.01)
+        assertEquals(0.80, ten, 0.01)
+        assertEquals(0.87, thirty, 0.01)
+    }
+
+    @Test fun aSavedRadioChangesWhenPlayedAgainButNotWhilePlaying() = runTest {
+        val taste = app.naviamp.domain.sonicautoplay.ForkTaste
+        val setup = setup(smartQueue = false)
+        taste.reset()
+        taste.enabled = true
+        setup.provider.similarCount = 40
+        ForkCloud.radios = setOf("core-playlist")
+        suspend fun play() {
+            setup.core.execute(NaviampCoreCommand.Media.ItemAction(NaviampMediaItemActionRequest(
+                SharedMediaItemUi("core-playlist", "Core Playlist", ""),
+                NaviampMediaItemCommand.Playlist(NaviampPlaylistMediaCommand.Detail(app.naviamp.ui.NaviampPlaylistDetailCommand.Play(false))))))
+            advanceUntilIdle()
+        }
+        play()
+        val queue = setup.effects.selections.last().tracks.map { it.id }
+        assertEquals(20, queue.size)
+        assertEquals("song-1", queue.first().value)
+        val (id, stored) = setup.provider.replaced.single()
+        assertEquals("core-playlist", id)
+        assertEquals(queue, stored.take(20))
+        assertTrue(stored.containsAll(setup.provider.songs.map { it.id }), "no se pierde ninguna")
+        play()
+        assertEquals(1, setup.provider.replaced.size)
+        // Si el servidor no da parecidas, suena la de siempre.
+        ForkRadioSessions.activePlaylistId = null
+        setup.provider.similarCount = 2
+        play()
+        assertEquals(setup.provider.songs.map { it.id }, setup.effects.selections.last().tracks.map { it.id })
+    }
+
     @Test fun withSmartQueueOffTheSongPlaysAlone() = runTest {
         val setup = setup(smartQueue = false)
         setup.tapRecent("song-3")
@@ -359,6 +411,8 @@ private class LooseSongProvider(
     val playlistCalls = mutableListOf<String>()
     var beforeSimilar: suspend () -> Unit = {}
     val createdRadios = mutableListOf<Playlist>()
+    val replaced = mutableListOf<Pair<String, List<TrackId>>>()
+    var similarCount = 2
 
     override suspend fun playlists(limit: Int) = base.playlists(limit) + createdRadios
 
@@ -366,7 +420,9 @@ private class LooseSongProvider(
         base.playlists(1).first().copy(id = "radio-${createdRadios.count { it.name != ForkCloud.PlaylistName } + 1}", name = name)
             .also { if (name != ForkCloud.PlaylistName) createdRadios += it }
 
-    override suspend fun replacePlaylistTracks(playlistId: String, currentTrackIds: List<TrackId>, trackIds: List<TrackId>) = Unit
+    override suspend fun replacePlaylistTracks(playlistId: String, currentTrackIds: List<TrackId>, trackIds: List<TrackId>) {
+        replaced += playlistId to trackIds
+    }
 
     override suspend fun search(query: String, limit: Int) =
         MediaSearchResults(albums = listOf(base.album), tracks = songs)
@@ -381,7 +437,7 @@ private class LooseSongProvider(
     override suspend fun sonicSimilarTrackMatches(trackId: TrackId, count: Int): List<SonicSimilarTrack> {
         similarRequests += trackId.value
         beforeSimilar()
-        return listOf("a", "b").map {
+        return (0 until similarCount).map { 'a' + it }.map {
             SonicSimilarTrack(base.track.copy(id = TrackId("like-${trackId.value}-$it")), 0.9)
         }
     }

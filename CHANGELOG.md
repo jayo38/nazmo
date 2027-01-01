@@ -1,3 +1,10 @@
+## Nazmo 80 (v2.13.4-nz.080)
+- Saltar una canción cuenta más cuanto antes la saltes
+- El buscador acierta más, también con erratas
+- Todas las radios siguen tus gustos
+- Las radios guardadas varían cada vez que las pones
+- Tus gustos no se pierden aunque se vuelva a descargar la música
+
 ## Nazmo 79 (v2.13.4-nz.079)
 - La radio cambia de rumbo si saltas varias canciones
 - «Añadir a la cola» suena justo después, en orden, y luego sigue tu lista

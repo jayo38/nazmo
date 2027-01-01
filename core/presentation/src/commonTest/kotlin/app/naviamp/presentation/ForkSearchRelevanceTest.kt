@@ -47,4 +47,48 @@ class ForkSearchRelevanceTest {
         assertEquals(listOf("Estopa"), search("estoppa", listOf(artist("Estopa"), artist("Extremoduro")), emptyList()).artists())
         assertTrue(search("gym", listOf(artist("Pignoise")), emptyList()).artists().isEmpty())
     }
+
+    @Test
+    fun aSongWithATypoStillComesBeforeAnArtistWithThatName() {
+        val artists = listOf(artist("La Bachata"), artist("Bachata Heightz"))
+        val songs = listOf(song("La Bachata", "Manuel Turizo"), song("Otra", "Alguien"))
+        for (query in listOf("la bachatta", "la bachata")) {
+            val found = search(query, artists, songs)
+            assertEquals("La Bachata", found.songs().first(), query)
+            assertTrue(found.artistPositions.all { it >= 1 }, query)
+        }
+        assertEquals("La Bachata", search("bachata turiso", artists, listOf(song("Bachata", "Otro"), song("La Bachata", "Manuel Turizo"))).songs().first())
+    }
+
+    @Test
+    fun theFamousOneBeatsAnotherWithTheSameTitleThatIsAlreadyOwned() {
+        val own = app.naviamp.ui.SharedTrackRowUi(id = "mia", title = "La Bachata", subtitle = "Desconocido")
+        val found = ForkUnifiedSearch.merge("la bachata", SharedSearchResultsUi(tracks = listOf(own)), remoteTracks = listOf(song("La Bachata", "Manuel Turizo")))
+        assertTrue(found.unifiedTracks.first() is ForkSearchTrackEntry.Remote)
+    }
+
+    @Test
+    fun aTypoDoesNotBeatWhatIsWellWritten() {
+        val found = search("gatos", emptyList(), listOf(song("Patos", "Uno"), song("Gatos negros", "Dos")))
+        assertEquals("Gatos negros", found.songs().first())
+    }
+
+    @Test
+    fun aKnownArtistNameStaysFirstEvenIfASongIsCalledTheSame() {
+        val songs = listOf(song("Estopa", "Cualquiera"), song("Como Camarón", "Estopa"), song("Vino Tinto", "Estopa"), song("Tu calorro", "Estopa"))
+        for (query in listOf("estopa", "estoppa")) assertEquals(0, search(query, listOf(artist("Estopa")), songs).artistPositions.first(), query)
+    }
+
+    @Test
+    fun sameTitleGoesFirstForTheArtistThisPersonListensTo() {
+        val taste = app.naviamp.domain.sonicautoplay.ForkTaste
+        val songs = listOf(song("Bailando", "Uno"), song("Bailando", "Dos"), song("Bailando", "Tres"))
+        fun first() = (search("bailando", emptyList(), songs).unifiedTracks.first() as ForkSearchTrackEntry.Remote).artistName
+        taste.reset()
+        try {
+            assertEquals("Uno", first())
+            taste.inherit(listOf(app.naviamp.domain.Album(app.naviamp.domain.AlbumId("a"), "D", "Tres", null, null, playCount = 60)))
+            assertEquals("Tres", first())
+        } finally { taste.reset() }
+    }
 }

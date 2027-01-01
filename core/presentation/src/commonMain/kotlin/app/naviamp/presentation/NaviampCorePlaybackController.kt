@@ -1027,11 +1027,13 @@ class NaviampCorePlaybackController(
             return // El primer aviso puede traer aún la posición de la canción anterior.
         }
         val position = progress.positionSeconds ?: return
-        val step = position - (forkHeardPosition ?: position)
+        // Sin posición anterior, o si era aún de la otra canción, se cuenta desde el principio: así no se pierde el primer segundo.
+        val step = position - (forkHeardPosition?.takeIf { it <= position } ?: 0.0)
         forkHeardPosition = position
         // Los saltos por la barra no cuentan como escuchado.
         if (state == PlaybackState.Playing && step > 0 && step < 5) forkHeardSeconds += step
-        val duration = (progress.durationSeconds ?: track.durationSeconds?.toDouble())?.takeIf { it > 20 } ?: return
+        // Sin duración conocida se toma la normal: si no, saltarla al final contaría como nada más empezar.
+        val duration = listOf(progress.durationSeconds, track.durationSeconds?.toDouble()).firstOrNull { it != null && it > 0 } ?: 180.0
         forkHeardFraction = (forkHeardSeconds / duration).coerceIn(0.0, 1.0)
     }
 
@@ -1044,12 +1046,11 @@ class NaviampCorePlaybackController(
         if (!taste.enabled) return
         val outcome = taste.outcome(forkHeardFraction, skipped)
         stateStore.state.value.shell.connectionSettings.currentSourceId?.let(taste::useProfile)
-        taste.record(track, outcome)
+        taste.record(track, outcome, rejection = taste.rejection(forkHeardFraction))
         if (outcome != app.naviamp.domain.sonicautoplay.ForkTaste.Outcome.Neutral) providerSource.current()?.let { provider ->
             scope.launch { ForkTasteSync.learned(provider, stateStore.state.value.shell.connectionSettings.currentSourceId) }
         }
-        if (outcome == app.naviamp.domain.sonicautoplay.ForkTaste.Outcome.SkippedSoon ||
-            outcome == app.naviamp.domain.sonicautoplay.ForkTaste.Outcome.SkippedMid) scope.launch { forkAfterSkip() }
+        if (outcome == app.naviamp.domain.sonicautoplay.ForkTaste.Outcome.Skipped) scope.launch { forkAfterSkip() }
     }
 
     private fun forkIsRecommended(now: app.naviamp.domain.queue.PlaybackQueue): Boolean {

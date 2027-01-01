@@ -33,7 +33,7 @@ class ForkTasteTest {
         try {
             val song = pool[5]; val now = 1_800_000_000_000
             ForkTaste.useProfile("diego")
-            ForkTaste.record(song, Outcome.SkippedSoon, now)
+            ForkTaste.record(song, Outcome.Skipped, now)
             assertTrue(ForkTaste.merge(null, now), "falta en la cuenta")
             val cloud = ForkTaste.encode(now)
             assertEquals(false, ForkTaste.merge(cloud, now), "ya está todo subido")
@@ -53,8 +53,7 @@ class ForkTasteTest {
     }
 
     @Test fun outcomesFollowHowMuchWasHeard() {
-        assertEquals(Outcome.SkippedSoon, ForkTaste.outcome(0.1, true))
-        assertEquals(Outcome.SkippedMid, ForkTaste.outcome(0.5, true))
+        assertEquals(Outcome.Skipped, ForkTaste.outcome(0.1, true))
         assertEquals(Outcome.Neutral, ForkTaste.outcome(0.1, false))
         assertEquals(Outcome.Finished, ForkTaste.outcome(0.95, false))
     }
@@ -69,7 +68,7 @@ class ForkTasteTest {
 
     @Test fun skippedOnesComeOutLessAndFinishedOnesMore() {
         val bad = pool[3]; val good = pool[4]
-        repeat(3) { ForkTaste.record(bad, Outcome.SkippedSoon); ForkTaste.record(good, Outcome.Finished) }
+        repeat(3) { ForkTaste.record(bad, Outcome.Skipped); ForkTaste.record(good, Outcome.Finished) }
         assertTrue(ForkTaste.taste(bad) < 0.6 && ForkTaste.taste(good) > 1.4)
         var badCount = 0; var goodCount = 0
         repeat(200) {
@@ -96,14 +95,14 @@ class ForkTasteTest {
     @Test fun afterSkipsTheSameKindGoesLast() {
         val a = track("a", "trap-a", "trap"); val b = track("b", "rock", "rock"); val c = track("c", "trap-a", "trap")
         assertEquals(null, ForkTaste.reordered(listOf(a, b)))
-        ForkTaste.record(c, Outcome.SkippedSoon)
+        ForkTaste.record(c, Outcome.Skipped)
         assertEquals(listOf(b, a), ForkTaste.reordered(listOf(a, b)))
     }
 
     @Test fun oldOpinionsFade() {
         val t = track("old")
         val year = 365L * 24 * 60 * 60 * 1000
-        ForkTaste.record(t, Outcome.SkippedSoon, at = 1_000)
+        ForkTaste.record(t, Outcome.Skipped, at = 1_000)
         assertTrue(ForkTaste.taste(t, 1_000 + year) > 0.98)
     }
 
@@ -123,12 +122,12 @@ class ForkTasteTest {
         val now = System0.now()
         fun sad(n: Int) = track("triste$n", "x$n", "Bolero")
         fun ok(n: Int) = track("bien$n", "y$n", "Rock")
-        ForkTaste.record(sad(1), Outcome.SkippedSoon, now - 60_000)
+        ForkTaste.record(sad(1), Outcome.Skipped, now - 60_000)
         ForkTaste.record(ok(1), Outcome.Finished, now - 50_000)
-        ForkTaste.record(sad(2), Outcome.SkippedSoon, now - 40_000)
+        ForkTaste.record(sad(2), Outcome.Skipped, now - 40_000)
         assertEquals(false, ForkTaste.needsNewCourse(now))
         ForkTaste.record(ok(2), Outcome.Finished, now - 30_000)
-        ForkTaste.record(sad(3), Outcome.SkippedSoon, now - 20_000)
+        ForkTaste.record(sad(3), Outcome.Skipped, now - 20_000)
         assertTrue(ForkTaste.needsNewCourse(now))
         // Otro triste de un artista que no se ha saltado también baja; uno neutro no.
         assertTrue(ForkTaste.taste(track("otra", "z", "Bolero triste"), now) < 0.75)
@@ -138,8 +137,8 @@ class ForkTasteTest {
         assertEquals(false, ForkTaste.needsNewCourse(now))
         assertTrue(ForkTaste.drifted(now))
         // El rumbo nuevo tampoco: bastan dos.
-        ForkTaste.record(track("n1"), Outcome.SkippedSoon, now - 5_000)
-        ForkTaste.record(track("n2"), Outcome.SkippedSoon, now)
+        ForkTaste.record(track("n1"), Outcome.Skipped, now - 5_000)
+        ForkTaste.record(track("n2"), Outcome.Skipped, now)
         assertTrue(ForkTaste.needsNewCourse(now))
     }
 
@@ -153,6 +152,91 @@ class ForkTasteTest {
         assertEquals(3, queue.playNextCount)
         // Si la radio cambia de rumbo, lo añadido a mano se queda delante.
         assertEquals(listOf("a", "1", "2", "3", "z"), queue.replaceUpcomingTracks(a, listOf(track("z"))).tracks.map { it.title })
+    }
+
+    @Test fun theSoonerTheSkipTheHarderItCounts() {
+        val now = System0.now()
+        fun after(seconds: Double): Double {
+            ForkTaste.reset()
+            val t = track("s")
+            ForkTaste.record(t, Outcome.Skipped, now, ForkTaste.rejection(seconds / 180))
+            return ForkTaste.affinity(t.id.value, null, "otro", "otro", now)
+        }
+        listOf(0.0 to 0.75, 5.0 to 0.75, 10.0 to 0.80, 30.0 to 0.87, 90.0 to 0.93, 152.9 to 1.0).forEach { (seconds, expected) ->
+            assertEquals(expected, after(seconds), 0.003, "a los $seconds s")
+        }
+        val steps = (5..150 step 5).map { after(it.toDouble()) }
+        assertEquals(steps.sorted(), steps)
+    }
+
+    @Test fun lateSkipsTakeLongerToChangeCourse() {
+        val now = System0.now()
+        fun changesAfter(skips: Int, seconds: Int): Boolean {
+            ForkTaste.reset()
+            repeat(skips) { ForkTaste.record(track("l$it"), Outcome.Skipped, now - 1000 + it, ForkTaste.rejection(seconds / 180.0)) }
+            return ForkTaste.needsNewCourse(now)
+        }
+        assertEquals(listOf(false, true), listOf(changesAfter(2, 5), changesAfter(3, 30)))
+        assertEquals(listOf(false, true), listOf(changesAfter(3, 90), changesAfter(4, 90)))
+        assertEquals(false, changesAfter(6, 150))
+        assertEquals(emptyList(), ForkTaste.recentlySkipped(now), "casi entera: no se aparta lo que suena parecido")
+    }
+
+    @Test fun skippingALovedSongIsOnlyForToday() {
+        val now = System0.now()
+        val loved = track("loved").copy(favoritedAtIso8601 = "2026-01-01"); val other = track("other")
+        listOf(loved, other).forEach { ForkTaste.record(it, Outcome.Skipped, now) }
+        fun index(t: Track) = ForkTaste.affinity(t.id.value, null, "x", "x", now)
+        assertEquals(0.9, index(loved), 0.001)
+        assertEquals(0.75, index(other), 0.001)
+    }
+
+    @Test fun whatWasAlreadyPlayedGivesAHeadStartPerPerson() {
+        val album = app.naviamp.domain.Album(app.naviamp.domain.AlbumId("al"), "Disco", "Estopa", null, null, playCount = 80)
+        val known = track("k", "id-estopa").copy(artistName = "Estopa")
+        assertEquals(1.0, ForkTaste.taste(known))
+        ForkTaste.inherit(listOf(album))
+        assertTrue(ForkTaste.taste(known) in 1.1..1.16)
+        assertTrue(ForkTaste.taste(known.copy(playCount = 30)) > ForkTaste.taste(known))
+        assertEquals(1.0, ForkTaste.taste(track("nadie")))
+        ForkTaste.reset()
+        assertEquals(false, ForkTaste.knowsPlayed)
+    }
+
+    @Test fun tasteSurvivesANewServerIdAndOldProfilesAreConverted() {
+        val now = System0.now()
+        val old = track("Vino Tinto", "estopa")
+        val again = old.copy(id = TrackId("otro-id"), title = "Vino tinto (feat. Alguien)")
+        // Perfil de la v79: solo por id.
+        ForkTaste.merge("nazmo-gustos1\nt:taste-vino tinto\t0.512\t$now\na:estopa\t1.3\t$now", now)
+        assertEquals(1, ForkTaste.unnamed())
+        assertEquals(1.3, ForkTaste.taste(again, now), 0.001, "aún no se sabe qué canción es")
+        ForkTaste.link(listOf(old, track("otra")))
+        assertEquals(0, ForkTaste.unnamed())
+        assertEquals(0.512 * 1.3, ForkTaste.taste(again, now), 0.001)
+        assertEquals(0.512 * 1.3, ForkTaste.taste(old, now), 0.001)
+        val cloud = ForkTaste.encode(now)
+        assertTrue("s:estopa|vinotinto" in cloud && "t:" !in cloud, cloud)
+        // Servidor nuevo, aparato nuevo y otro id.
+        ForkTaste.reset()
+        ForkTaste.merge(cloud, now)
+        assertEquals(0.512 * 1.3, ForkTaste.taste(again, now), 0.001)
+        // Otro aparato la oye después: aquí cambia también por el id y no queda nada sin nombre.
+        ForkTaste.reset()
+        ForkTaste.merge(cloud, now); ForkTaste.link(listOf(old))
+        ForkTaste.merge(cloud.replace("0.512\t$now", "0.9\t${now + 5}"), now)
+        assertEquals(0.9 * 1.3, ForkTaste.taste(old, now), 0.001)
+        assertEquals(0, ForkTaste.unnamed())
+    }
+
+    @Test fun aFullProfileStaysSmallAndAnEmptyOneHasNothingToSay() {
+        val now = System0.now()
+        assertEquals(false, ForkTaste.merge(null, now), "vacío: no se sube")
+        repeat(1500) { ForkTaste.record(track("Una canción con un título bastante largo $it", "Artista de nombre largo $it"), Outcome.Finished, now + it) }
+        val bytes = ForkTaste.encode(now + 1500).encodeToByteArray().size
+        println("PERFIL_BYTES=$bytes")
+        assertTrue(bytes < 50_000, "$bytes")
+        assertEquals(501, ForkTaste.encode(now + 1500).lines().size)
     }
 
     @Test fun carVolumeGoesBackToFull() {

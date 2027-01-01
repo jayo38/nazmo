@@ -196,6 +196,7 @@ class NaviampCorePlaylistBrowseController(
                             .map(Playlist::toPlaylistChoiceUi),
                     )
                 }
+                ForkTasteSync.inherit(provider, currentSourceId())
             }
             .onFailure { cause ->
                 if (generation == listGeneration && providerSource.isCurrent(provider) &&

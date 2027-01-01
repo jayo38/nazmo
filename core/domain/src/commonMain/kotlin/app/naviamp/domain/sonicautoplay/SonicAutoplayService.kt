@@ -9,6 +9,7 @@ import app.naviamp.domain.queue.PlaybackQueue
 import app.naviamp.domain.radio.SimilarityRequest
 import app.naviamp.domain.radio.SimilarityService
 import app.naviamp.domain.radio.SimilaritySeedMatches
+import kotlinx.coroutines.withTimeoutOrNull
 
 class SonicAutoplayService(
     private val provider: () -> MediaProvider?,
@@ -80,6 +81,8 @@ object ForkRadioGrowth {
     /** v54 (Nazmo): las radios empiezan con 20 canciones y crecen de 10 en 10. */
     const val InitialBatch = 20
     const val Batch = 10
+    /** Lo que se espera como mucho antes de sonar la lista de siempre. */
+    private const val RenewMillis = 4_000L
 
     fun seeds(playlistTrackIds: List<TrackId>, queue: PlaybackQueue): List<TrackId> {
         val anchor = playlistTrackIds.firstOrNull()
@@ -113,6 +116,25 @@ object ForkRadioGrowth {
             .sortedByDescending { it.second }
             .map { it.first }
             .let { ForkPlayHistory.preferFresh(it, target) }
+    }
+
+    /**
+     * Nazmo 80: al volver a poner una radio guardada, canciones elegidas de nuevo: la inicial y otras
+     * parecidas a ella y a alguna de las suyas que gustan. Null si no salen bastantes o tarda.
+     */
+    suspend fun renewed(provider: MediaProvider, saved: List<Track>, preferSonic: Boolean): List<Track>? {
+        val anchor = saved.firstOrNull() ?: return null
+        val liked = saved.drop(1).sortedByDescending { ForkTaste.taste(it) }.take(10).shuffled(ForkTaste.random).take(2)
+        val found = withTimeoutOrNull(RenewMillis) {
+            candidates(provider, listOf(anchor.id) + liked.map { it.id }, setOf(anchor.id), InitialBatch - 1, preferSonic)
+        }.orEmpty()
+        return if (found.size < InitialBatch / 2) null else listOf(anchor) + found
+    }
+
+    /** Lo nuevo delante y lo que ya tenía detrás, hasta [MaxTracks]. */
+    suspend fun saveRenewed(provider: MediaProvider, playlistId: String, saved: List<Track>, renewed: List<Track>) {
+        provider.replacePlaylistTracks(playlistId, saved.map { it.id }, (renewed + saved).map { it.id }.distinct().take(MaxTracks))
+        app.naviamp.domain.settings.ForkRadioPlaylists.notifyGrown(playlistId)
     }
 
     /** Añade [added] a la playlist de la radio y recorta a [MaxTracks] quitando las que menos encajan. */
