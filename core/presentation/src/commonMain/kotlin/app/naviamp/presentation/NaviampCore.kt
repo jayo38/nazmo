@@ -72,6 +72,7 @@ fun NaviampCoreInitialState.withShellCapabilities(
                 gaplessAvailable = capabilities.gapless,
                 crossfadeAvailable = capabilities.crossfade,
                 stereoDownmixAvailable = capabilities.stereoDownmix,
+                resumeOnOutputReconnectAvailable = capabilities.resumeOnOutputReconnect,
                 equalizerAvailable = capabilities.equalizer,
                 audioOutputDeviceSelectionAvailable = audioOutputDeviceSelectionAvailable,
                 audioOutputDevices = audioOutputDevices,
@@ -663,6 +664,7 @@ class NaviampCore private constructor(
                 favoriteArtistActivity = services.content.homeLibrary,
                 onFavoriteArtistActivityChanged = { scope.launch { home.refreshAfterConnection() } },
                 onAlbumUpdated = { provider, album -> services.content.albumIndex?.updateAlbum(provider, album) },
+                providerResponses = services.content.providerResponses,
                 queueUndo = queueUndo,
                 forkOnRadioStarted = { playback.forkForgetRadio() },
                 onAlbumDownloadFinished = { album, outcome ->

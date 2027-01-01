@@ -339,6 +339,7 @@ fun NaviampSharedSettingsContent(
     onOpenDebugReport: (() -> Unit)? = null,
     onClearDebugLog: (() -> Unit)? = null,
     showSoftwareVolumePreference: Boolean = true,
+    supportsResumeOnOutputReconnect: Boolean = false,
     showTooltipPreference: Boolean = false,
     desktopShortcutPlatform: DesktopShortcutPlatform? = null,
     globalShortcutStatuses: Map<GlobalShortcutAction, GlobalShortcutRegistrationUi> = emptyMap(),
@@ -539,6 +540,7 @@ fun NaviampSharedSettingsContent(
                     showQueueBehavior = showQueueBehavior,
                     showLrclibLyrics = true,
                     showSoftwareVolumePreference = showSoftwareVolumePreference,
+                    supportsResumeOnOutputReconnect = supportsResumeOnOutputReconnect,
                     showTooltipPreference = showTooltipPreference,
                     desktopShortcutPlatform = desktopShortcutPlatform,
                     globalShortcutStatuses = globalShortcutStatuses,
@@ -972,6 +974,7 @@ fun NaviampExperienceSettingsSection(
     showQueueBehavior: Boolean,
     showLrclibLyrics: Boolean,
     showSoftwareVolumePreference: Boolean,
+    supportsResumeOnOutputReconnect: Boolean = false,
     showTooltipPreference: Boolean = false,
     desktopShortcutPlatform: DesktopShortcutPlatform? = null,
     globalShortcutStatuses: Map<GlobalShortcutAction, GlobalShortcutRegistrationUi> = emptyMap(),
@@ -1033,6 +1036,7 @@ fun NaviampExperienceSettingsSection(
                 playbackSettings = playbackSettings,
                 cacheSettings = cacheSettings,
                 showSoftwareVolumePreference = showSoftwareVolumePreference,
+                supportsResumeOnOutputReconnect = supportsResumeOnOutputReconnect,
                 onInterfaceSettingsChanged = onInterfaceSettingsChanged,
                 onPlaybackSettingsChanged = onPlaybackSettingsChanged,
                 onCacheSettingsChanged = onCacheSettingsChanged,
@@ -5351,6 +5355,7 @@ private fun PlayerExperienceSettings(
     playbackSettings: PlaybackSettings,
     cacheSettings: CacheSettings,
     showSoftwareVolumePreference: Boolean,
+    supportsResumeOnOutputReconnect: Boolean,
     onInterfaceSettingsChanged: (InterfaceSettings) -> Unit,
     onPlaybackSettingsChanged: (PlaybackSettings) -> Unit,
     onCacheSettingsChanged: (CacheSettings) -> Unit,
@@ -5367,6 +5372,16 @@ private fun PlayerExperienceSettings(
         subtitle = stringResource(Res.string.settings_player_remove_played_subtitle),
         onCheckedChange = { enabled ->
             onPlaybackSettingsChanged(playbackSettings.copy(removePlayedTracksFromQueue = enabled))
+        },
+    )
+    if (supportsResumeOnOutputReconnect) SettingsCheckboxRow(
+        colors = colors,
+        checked = playbackSettings.resumeOnOutputReconnect,
+        label = stringResource(Res.string.settings_player_resume_on_reconnect),
+        subtitle = stringResource(Res.string.settings_player_resume_on_reconnect_subtitle,
+            app.naviamp.domain.playback.OutputReconnectResumeWindowMinutes),
+        onCheckedChange = { enabled ->
+            onPlaybackSettingsChanged(playbackSettings.copy(resumeOnOutputReconnect = enabled))
         },
     )
     SettingsRow(

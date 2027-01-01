@@ -78,6 +78,9 @@ interface ProviderResponseCacheRepository {
         resourceType: String,
         resourceId: String,
     )
+
+    /** Edits every saved payload of [resourceType] without changing its age; null from [update] leaves one as it is. */
+    fun updateProviderPayloads(provider: MediaProvider, resourceType: String, update: (String) -> String?) = Unit
 }
 
 interface AudioCacheRepository<CachedFile, CachedMetadata> {

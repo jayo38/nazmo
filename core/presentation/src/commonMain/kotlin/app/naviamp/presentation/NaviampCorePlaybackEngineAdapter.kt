@@ -39,6 +39,7 @@ import app.naviamp.domain.playback.ReplayGainSource
 import app.naviamp.domain.playback.RestartOnSeekPlaybackEngine
 import app.naviamp.domain.playback.SampleRateConverterPlaybackEngine
 import app.naviamp.domain.playback.SampleRateMatchingPlaybackEngine
+import app.naviamp.domain.playback.OutputReconnectResumePlaybackEngine
 import app.naviamp.domain.playback.StereoDownmixPlaybackEngine
 import app.naviamp.domain.playback.VisualizerPlaybackEngine
 import app.naviamp.ui.NaviampLyricsStatus
@@ -138,6 +139,12 @@ class NaviampCorePlaybackEngineAdapter(
     // Native polling can deliver Playing after an explicit pause. Preserve the user's intent
     // independently of reported state, including when seeking restarts the native execution.
     private val pauseRequested = AtomicBoolean(false)
+
+    init {
+        // A reconnected output resumes as if Play were pressed, so a Pause the receiver sent just
+        // before it disconnected cannot keep playback paused here (#855).
+        (engine as? OutputReconnectResumePlaybackEngine)?.setOutputReconnectResumeHandler(::resume)
+    }
 
     override val capabilities = NaviampCorePlaybackCapabilities(
         engineName = engine.name,
@@ -476,6 +483,7 @@ class NaviampCorePlaybackEngineAdapter(
         resumePositionSeconds = startPositionSeconds
         val requestGeneration = ++generation
         startingTrackId.value = track.id
+        val continuesAdopted = !stopCurrentPlayback && authenticatedStreams?.adoptPrepared(track.id) == true
         val preparedNextInvalidation = preparedNextBarrier.currentInvalidation()
         resolutionJob?.cancel()
         // Invalidate callbacks first, then stop before a dispatcher can start the next stream inline.
@@ -561,7 +569,7 @@ class NaviampCorePlaybackEngineAdapter(
                 (originalFileLength != null && (track.audioInfo?.sizeBytes ?: 0L) > 0L && !originalFileConfirmed)
             val meterApplies = AtomicBoolean(false)
             if (requestGeneration != generation) return@launch
-            if (!usesProviderTransport) authenticatedStreams?.clearCurrent()
+            if (!usesProviderTransport) authenticatedStreams?.clearCurrent(keepAdopted = true)
             if (audioSource == null) {
                 publishPlaybackSource(PlaybackSource.ProviderStream, null)
             } else {
@@ -607,7 +615,7 @@ class NaviampCorePlaybackEngineAdapter(
                 supportsReplayGain = engine.supportsReplayGain,
                 engineStartPositionSeconds = requireNotNull(audioSource).target.engineStartPositionSeconds,
                 coverArtUrl = track.coverArtId?.let { provider?.coverArtUrl(it) },
-            ).request.copy(randomAccess = randomAccess)
+            ).request.copy(randomAccess = randomAccess, interruption = authenticatedStreams?.interruption(streamUrl))
             // Upcoming downloads wait until this stream is playing: started together, they compete
             // with its first buffer and cause a slow start and dropouts on uncached tracks (#829).
             val prefetchAfterStart = AtomicBoolean(provider != null && prefetchOnStart)
@@ -631,6 +639,8 @@ class NaviampCorePlaybackEngineAdapter(
                 },
             )
             val executionFinished = AtomicBoolean(false)
+            // A stream adopted for the previous track plays until this one replaces it.
+            if (!continuesAdopted) authenticatedStreams?.releaseAdopted(track.id)
             engine.play(
                 scope = scope,
                 request = request,
@@ -642,6 +652,8 @@ class NaviampCorePlaybackEngineAdapter(
                         if (state == PlaybackState.Finished && !executionFinished.compareAndSet(false, true)) return@play
                         if (state is PlaybackState.Error) {
                             authenticatedStreams?.clearCurrent()
+                            // Nothing follows a track that failed, so what was prepared must not play on.
+                            clearPreparedTransition()
                             app.naviamp.domain.diagnostics.NaviampLog.error(
                                 "playback.error",
                                 "reason" to app.naviamp.domain.diagnostics.NaviampLogField.TypeName(state.reason?.name ?: "Unknown"),
@@ -964,7 +976,8 @@ class NaviampCorePlaybackEngineAdapter(
             engineStartPositionSeconds = audioSource.target.engineStartPositionSeconds,
             coverArtUrl = next.coverArtId?.let(provider::coverArtUrl),
         )
-        queueEngine.prepareNext(work.request.copy(randomAccess = randomAccess))
+        queueEngine.prepareNext(work.request.copy(
+            randomAccess = randomAccess, interruption = authenticatedStreams?.interruption(streamUrl)))
     }
 
     private class ResolvedProviderStream(
@@ -1061,12 +1074,15 @@ class NaviampCorePlaybackEngineAdapter(
         return relay.url(slot, provider, request)
     }
 
+    /**
+     * Whether the relay fetches the stream for the player. Only the relay can tell that a live
+     * transcode, which has no declared length, was cut off rather than complete.
+     */
     private fun app.naviamp.domain.provider.MediaProvider.usesProviderPlaybackTransport(
         request: app.naviamp.domain.StreamRequest,
     ): Boolean = requiresAuthenticatedPlaybackTransport ||
         (engine !is app.naviamp.domain.playback.ForkDirectUrlPlaybackEngine &&
-            supportsPlaybackByteTransport && request.requestsOriginalFile &&
-            !request.trackId.isDiscoveryPreview())
+            supportsPlaybackByteTransport && !request.trackId.isDiscoveryPreview())
 
     private fun effectivePlaybackSettingsForTrack(index: Int, global: PlaybackSettings = settings()): PlaybackSettings {
         return resolvePlaybackProfile(queue.groupAt(index), global).settings.effectiveForEngine(engine)
@@ -1181,6 +1197,7 @@ class NaviampCorePlaybackEngineSettings(
         (engine as? SampleRateConverterPlaybackEngine)?.setSampleRateConverter(settings.sampleRateConverter)
         (engine as? SampleRateMatchingPlaybackEngine)?.setSampleRateMatching(settings.sampleRateMatching)
         (engine as? StereoDownmixPlaybackEngine)?.setStereoDownmixEnabled(settings.stereoDownmixEnabled)
+        (engine as? OutputReconnectResumePlaybackEngine)?.setResumeOnOutputReconnect(settings.resumeOnOutputReconnect)
         (engine as? AudioOutputDevicePlaybackEngine)?.let { output ->
             val deviceId = settings.outputDevice.deviceId
                 .takeIf { settings.outputDevice.mode == AudioOutputDeviceMode.Pinned }

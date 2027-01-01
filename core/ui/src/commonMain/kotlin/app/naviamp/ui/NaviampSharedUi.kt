@@ -1674,6 +1674,7 @@ fun NaviampSettingsContent(
         onOpenDebugReport = maintenanceActions.onOpenDebugReport,
         onClearDebugLog = maintenanceActions.onClearDebugLog,
         showSoftwareVolumePreference = playback.softwareVolumeControlAvailable,
+        supportsResumeOnOutputReconnect = playback.resumeOnOutputReconnectAvailable,
         showTooltipPreference = playback.hoverTooltipsAvailable,
         desktopShortcutPlatform = desktopShortcutPlatform,
         globalShortcutStatuses = general.globalShortcutStatuses,

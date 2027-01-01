@@ -104,6 +104,22 @@ interface StereoDownmixPlaybackEngine : PlaybackEngine {
     fun setStereoDownmixEnabled(enabled: Boolean)
 }
 
+/**
+ * An engine whose host reports audio outputs going away and coming back, so playback that an
+ * output loss paused can resume when an output returns. The rules are shared; see
+ * [PlaybackFocusController].
+ */
+interface OutputReconnectResumePlaybackEngine : PlaybackEngine {
+    fun setResumeOnOutputReconnect(enabled: Boolean)
+
+    /**
+     * Who resumes playback for a reconnected output, as if Play were pressed. The player passes
+     * its own resume so a pause the receiver sent just before it disconnected is cleared there too.
+     * Without a handler the engine resumes its own stream.
+     */
+    fun setOutputReconnectResumeHandler(handler: (() -> Unit)?) {}
+}
+
 /** Optional native-network effect controlled by Core for the stream about to be opened. */
 interface NetworkCertificateVerificationPlaybackEngine : PlaybackEngine {
     fun setNetworkCertificateVerification(enabled: Boolean)
@@ -341,6 +357,8 @@ data class PlaybackRequest(
     /** A live source has no successful natural end; retry reconnects at the live edge. */
     val isLive: Boolean = false,
     val randomAccess: PlaybackRandomAccessSource? = null,
+    /** Tells a stream that was cut off from one that ended; null when nothing can tell. */
+    val interruption: PlaybackStreamInterruption? = null,
 )
 
 fun PlaybackRequest.downloadFallbackRequest(positionSeconds: Double? = null): PlaybackRequest? =
@@ -349,6 +367,7 @@ fun PlaybackRequest.downloadFallbackRequest(positionSeconds: Double? = null): Pl
             url = downloadedUrl,
             fallbackUrl = null,
             randomAccess = null,
+            interruption = null,
             startPositionSeconds = positionSeconds ?: startPositionSeconds,
         )
     }

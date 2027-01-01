@@ -1,3 +1,9 @@
+## Nazmo 82 (v2.13.4-nz.082)
+- Ya no salta de canción a mitad con conexión o servidor lento
+- Arreglado cierre al abrir Álbumes con bibliotecas grandes en Android
+- Pausa al desconectar Bluetooth/coche y opción de reanudar al reconectar
+- Arreglado el botón de favoritos en artistas y álbumes
+
 ## Nazmo 81 (v2.13.4-nz.081)
 - Las radios guardadas también varían desde Android Auto y otros aparatos
 
