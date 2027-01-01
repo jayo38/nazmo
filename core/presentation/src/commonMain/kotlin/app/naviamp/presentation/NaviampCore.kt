@@ -21,6 +21,7 @@ import app.naviamp.domain.playback.AudioOutputDevice
 import app.naviamp.domain.playback.PlaybackProfileTarget
 import app.naviamp.domain.playback.PlaybackProfileTargetType
 import app.naviamp.domain.playback.PlaybackProgress
+import app.naviamp.domain.settings.effectiveSonicSimilarityEnabled
 import app.naviamp.domain.settings.hasStoredCredentials
 import app.naviamp.domain.settings.toConnectionFormState
 import app.naviamp.domain.settings.toSettingsSyncServerProfile
@@ -121,6 +122,7 @@ class NaviampCore private constructor(
     private val showCastRoutePicker: (() -> Unit)?,
     internal val playbackOutputs: NaviampPlaybackOutputSelectionController,
     internal val forkOtherDevices: ForkOtherDevices,
+    internal val connectCatalog: NaviampCoreConnectCatalogController,
     internal val vehicleArtwork: NaviampVehicleArtworkSource?,
     internal val vehicleCollections: NaviampVehicleCollectionAccess,
     internal val vehicleLibrary: (app.naviamp.ui.NaviampVehicleLibraryLabels) -> NaviampVehicleLibraryAccess,
@@ -707,6 +709,7 @@ class NaviampCore private constructor(
                 media = mediaTransactions,
                 radio = radio,
                 registry = mediaRegistry,
+                forkPreferSonic = { stateStore.state.value.shell.playback.settings.effectiveSonicSimilarityEnabled() },
             )
             app.naviamp.domain.ForkDislike.resolve = { id ->
                 livePlayback.state.value.queue.tracks.firstOrNull { it.id.value == id } ?: mediaRegistry.forkFind(id)
@@ -1108,7 +1111,8 @@ class NaviampCore private constructor(
                 playbackOutputs = playbackOutputs,
                 forkOtherDevices = ForkOtherDevices(stateStore, providerSource, home, playlistBrowse, livePlayback, playback) { routedPlaybackEffects.pause() }
                     .also { others -> playback.forkOthers = others; scope.launch { others.lead() } },
-                vehicleCollections = NaviampCoreVehicleCollectionAccess(stateStore.state, providerSource, queuePlayback),
+                connectCatalog = connectCatalog,
+                vehicleCollections = NaviampCoreVehicleCollectionAccess(stateStore.state, providerSource, queuePlayback, scope),
                 vehicleArtwork = services.content.artwork?.let { NaviampCoreVehicleArtworkSource(stateStore.state, providerSource, it) },
                 vehicleLibrary = { labels -> NaviampCoreVehicleLibraryAccess(stateStore.state, providerSource,
                     { track -> queuePlayback.play(listOf(track)) }, labels) },

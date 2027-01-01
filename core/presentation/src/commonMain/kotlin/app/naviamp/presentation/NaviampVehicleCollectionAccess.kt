@@ -6,9 +6,12 @@ import app.naviamp.domain.Track
 import app.naviamp.domain.media.inAlbumOrder
 import app.naviamp.domain.playback.PlaybackProfileTarget
 import app.naviamp.domain.playback.PlaybackProfileTargetType
+import app.naviamp.domain.settings.effectiveSonicSimilarityEnabled
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 internal enum class NaviampVehicleCollectionKind { Album, Playlist }
 internal data class NaviampVehicleCollectionReference(
@@ -20,10 +23,13 @@ internal data class NaviampVehicleCollectionReference(
 /** A scene-owned snapshot; loading or browsing it never navigates the phone or replaces its detail. */
 internal class NaviampVehicleCollection(
     val tracks: List<Track>,
-    private val start: (Int, Boolean) -> Boolean,
+    private val start: suspend (Int, Boolean, Boolean) -> Boolean,
 ) {
-    fun play(index: Int = 0, shuffle: Boolean = false): Boolean =
-        index in tracks.indices && start(index, shuffle)
+    constructor(tracks: List<Track>, start: (Int, Boolean) -> Boolean) :
+        this(tracks, { index, shuffle, _ -> start(index, shuffle) })
+
+    suspend fun play(index: Int = 0, shuffle: Boolean = false, whole: Boolean = false): Boolean =
+        index in tracks.indices && start(index, shuffle, whole)
 }
 
 internal fun interface NaviampVehicleCollectionAccess {
@@ -40,6 +46,7 @@ internal class NaviampCoreVehicleCollectionAccess(
     private val product: StateFlow<NaviampCoreState>,
     private val providerSource: NaviampCoreMediaProviderSource,
     private val queuePlayback: NaviampCoreQueuePlaybackController,
+    private val scope: CoroutineScope? = null,
 ) : NaviampVehicleCollectionAccess {
     override suspend fun load(reference: NaviampVehicleCollectionReference): NaviampVehicleCollection {
         val source = product.value.vehicleSourceKey()
@@ -74,13 +81,31 @@ internal class NaviampCoreVehicleCollectionAccess(
         }
         currentCoroutineContext().ensureActive()
         check(product.value.vehicleSourceKey() == source)
-        return NaviampVehicleCollection(tracks) { index, shuffle ->
-            if (product.value.vehicleSourceKey() != source || product.value.shell.connect.remotePlaybackAuthorityActive) false
-            else queuePlayback.play(tracks, index, shuffle,
+        return NaviampVehicleCollection(tracks) { index, shuffle, whole ->
+            if (product.value.vehicleSourceKey() != source || product.value.shell.connect.remotePlaybackAuthorityActive) {
+                return@NaviampVehicleCollection false
+            }
+            val renewed = if (whole && reference.kind == NaviampVehicleCollectionKind.Playlist) {
+                val preferSonic = product.value.shell.playback.settings.effectiveSonicSimilarityEnabled()
+                ForkSavedRadio.renew(provider, reference.id, tracks, preferSonic)
+            } else null
+            currentCoroutineContext().ensureActive()
+            if (product.value.vehicleSourceKey() != source || product.value.shell.connect.remotePlaybackAuthorityActive) {
+                return@NaviampVehicleCollection false
+            }
+            val started = queuePlayback.play(renewed ?: tracks, if (renewed != null) 0 else index, shuffle,
                 PlaybackProfileTarget(when (reference.kind) {
                     NaviampVehicleCollectionKind.Album -> PlaybackProfileTargetType.Album
                     NaviampVehicleCollectionKind.Playlist -> PlaybackProfileTargetType.Playlist
                 }, reference.id), reference.title)
+            if (started && whole && reference.kind == NaviampVehicleCollectionKind.Playlist &&
+                reference.id in app.naviamp.domain.settings.ForkCloud.radios
+            ) {
+                app.naviamp.domain.settings.ForkCloud.touch(reference.id, naviampNowEpochMillis())
+                val persist: suspend () -> Unit = { ForkSavedRadio.persist(provider, reference.id, tracks, renewed) }
+                scope?.launch { persist() } ?: persist()
+            }
+            started
         }
     }
 }

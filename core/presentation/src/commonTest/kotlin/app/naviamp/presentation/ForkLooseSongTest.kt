@@ -192,6 +192,74 @@ class ForkLooseSongTest {
         assertEquals(setup.provider.songs.map { it.id }, setup.effects.selections.last().tracks.map { it.id })
     }
 
+    @Test fun aSavedRadioChangesFromAndroidAutoWhenPlayedWhole() = runTest {
+        val taste = app.naviamp.domain.sonicautoplay.ForkTaste
+        val setup = setup(smartQueue = false)
+        taste.reset()
+        taste.enabled = true
+        setup.provider.similarCount = 40
+        ForkCloud.radios = setOf("core-playlist")
+        val loaded = setup.core.vehicleCollections.load(
+            NaviampVehicleCollectionReference(NaviampVehicleCollectionKind.Playlist, "core-playlist", "Core Playlist"),
+        )
+        // Tocar una canción concreta no cambia la radio.
+        assertTrue(loaded.play(index = 1, whole = false))
+        advanceUntilIdle()
+        assertEquals(setup.provider.songs.map { it.id }, setup.effects.selections.last().tracks.map { it.id })
+        assertTrue(setup.provider.replaced.isEmpty())
+        // Dar a Play entero desde el coche sí la varía y la guarda.
+        ForkRadioSessions.activePlaylistId = null
+        assertTrue(loaded.play(whole = true))
+        advanceUntilIdle()
+        val queue = setup.effects.selections.last().tracks.map { it.id }
+        assertEquals(20, queue.size)
+        assertEquals("song-1", queue.first().value)
+        assertEquals(1, setup.provider.replaced.size)
+        // Si ya está sonando hace menos de 3 h, no vuelve a cambiar.
+        assertTrue(loaded.play(whole = true))
+        advanceUntilIdle()
+        assertEquals(1, setup.provider.replaced.size)
+    }
+
+    @Test fun aSavedRadioChangesFromConnectWhenPlayedWhole() = runTest {
+        val taste = app.naviamp.domain.sonicautoplay.ForkTaste
+        val setup = setup(smartQueue = false)
+        taste.reset()
+        taste.enabled = true
+        setup.provider.similarCount = 40
+        ForkCloud.radios = setOf("core-playlist")
+        val identity = app.naviamp.domain.connect.NaviampConnectSourceIdentity("navidrome", "https://music.example", "listener")
+        val playPlaylist = app.naviamp.domain.connect.NaviampConnectStartMedia(
+            app.naviamp.domain.connect.NaviampConnectMediaType.Playlist,
+            "core-playlist",
+            sourceIdentity = identity,
+        )
+        assertTrue(setup.core.connectCatalog.start(playPlaylist))
+        advanceUntilIdle()
+        val queue = setup.effects.selections.last().tracks.map { it.id }
+        assertEquals(20, queue.size)
+        assertEquals("song-1", queue.first().value)
+        assertEquals(1, setup.provider.replaced.size)
+        // Si ya está sonando hace menos de 3 h, no vuelve a cambiar.
+        assertTrue(setup.core.connectCatalog.start(playPlaylist))
+        advanceUntilIdle()
+        assertEquals(1, setup.provider.replaced.size)
+        // Tocar una canción concreta desde otro aparato no cambia la radio.
+        ForkRadioSessions.activePlaylistId = null
+        assertTrue(setup.core.connectCatalog.start(app.naviamp.domain.connect.NaviampConnectStartMedia(
+            app.naviamp.domain.connect.NaviampConnectMediaType.Track,
+            "song-2",
+            sourceIdentity = identity,
+            context = app.naviamp.domain.connect.NaviampConnectPlaybackContext(
+                app.naviamp.domain.connect.NaviampConnectMediaType.Playlist,
+                "core-playlist",
+            ),
+        )))
+        advanceUntilIdle()
+        assertEquals(setup.provider.songs.map { it.id }, setup.effects.selections.last().tracks.map { it.id })
+        assertEquals(1, setup.provider.replaced.size)
+    }
+
     @Test fun withSmartQueueOffTheSongPlaysAlone() = runTest {
         val setup = setup(smartQueue = false)
         setup.tapRecent("song-3")

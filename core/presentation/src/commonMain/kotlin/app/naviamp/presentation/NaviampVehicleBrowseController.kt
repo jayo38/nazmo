@@ -502,9 +502,10 @@ class NaviampVehicleBrowseController internal constructor(
                 else play(mayResumeCurrent = current, completed = completed) { execute(command) }
             } else {
                 val collection = detail.collection
-                val index = if (id == Play || id == Shuffle) 0 else id.removePrefix(Track).toIntOrNull()
+                val whole = id == Play || id == Shuffle
+                val index = if (whole) 0 else id.removePrefix(Track).toIntOrNull()
                 if (collection == null || index == null || index !in collection.tracks.indices) completed(false)
-                else play(completed = completed) { check(collection.play(index, shuffle = id == Shuffle)) }
+                else play(completed = completed) { check(collection.play(index, shuffle = id == Shuffle, whole = whole)) }
             }
         }
     }

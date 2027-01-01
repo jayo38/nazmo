@@ -1,3 +1,6 @@
+## Nazmo 81 (v2.13.4-nz.081)
+- Las radios guardadas también varían desde Android Auto y otros aparatos
+
 ## Nazmo 80 (v2.13.4-nz.080)
 - Saltar una canción cuenta más cuanto antes la saltes
 - El buscador acierta más, también con erratas

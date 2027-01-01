@@ -15,6 +15,7 @@ class NaviampCoreConnectCatalogController(
     private val media: NaviampCoreMediaTransactions,
     private val radio: NaviampCoreInternetRadioController,
     private val registry: NaviampCoreMediaRegistry,
+    private val forkPreferSonic: () -> Boolean = { true },
 ) {
     suspend fun start(command: NaviampConnectStartMedia): Boolean {
         if (command.mediaType == NaviampConnectMediaType.InternetRadioStation) {
@@ -47,13 +48,20 @@ class NaviampCoreConnectCatalogController(
                         media.play(tracks, shuffle = command.shuffle)
                     }
                 }
-                NaviampConnectMediaType.Playlist -> media.playPlaylist(
-                    playlistId = command.mediaId,
-                    playlistName = playlistName(command.mediaId),
-                    tracks = provider.playlistTracks(command.mediaId),
-                    shuffle = command.shuffle,
-                    profile = command.playbackProfile?.toPlaybackProfile(),
-                )
+                NaviampConnectMediaType.Playlist -> {
+                    val saved = provider.playlistTracks(command.mediaId)
+                    val renewed = ForkSavedRadio.renew(provider, command.mediaId, saved, forkPreferSonic())
+                    media.playPlaylist(
+                        playlistId = command.mediaId,
+                        playlistName = playlistName(command.mediaId),
+                        tracks = renewed ?: saved,
+                        shuffle = command.shuffle,
+                        profile = command.playbackProfile?.toPlaybackProfile(),
+                    )
+                    if (saved.isNotEmpty() && command.mediaId in app.naviamp.domain.settings.ForkCloud.radios) {
+                        ForkSavedRadio.persist(provider, command.mediaId, saved, renewed)
+                    }
+                }
                 NaviampConnectMediaType.InternetRadioStation -> error("Handled above")
             }
             true
