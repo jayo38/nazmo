@@ -175,15 +175,23 @@ object ForkPlayHistory {
     private const val PrefKey = "nazmo.playHistory"
     private var loaded = false
     private var plays: Map<String, Long> = emptyMap()
+    /** Nazmo 83: lo cansada que estaba cada canción al sonar por última vez (1 = una sola vez). */
+    private var heat: Map<String, Double> = emptyMap()
+    private const val RestMillis = 48.0 * 60 * 60 * 1000
 
     private fun ensureLoaded() {
         if (loaded) return
         loaded = true
+        val heats = mutableMapOf<String, Double>()
         plays = app.naviamp.domain.settings.ForkPrefs.read(PrefKey).orEmpty()
             .split(';').mapNotNull { entry ->
                 val cut = entry.lastIndexOf('=')
-                if (cut <= 0) null else entry.substring(0, cut) to (entry.substring(cut + 1).toLongOrNull() ?: return@mapNotNull null)
+                if (cut <= 0) return@mapNotNull null
+                val (id, played) = entry.substring(0, cut) to entry.substring(cut + 1).split(',')
+                played.getOrNull(1)?.toDoubleOrNull()?.let { heats[id] = it }
+                id to (played[0].toLongOrNull() ?: return@mapNotNull null)
             }.toMap()
+        heat = heats
     }
 
     fun ids(): Set<String> {
@@ -191,17 +199,22 @@ object ForkPlayHistory {
         return plays.keys
     }
 
-    fun lastPlayed(trackId: String): Long? {
+    /** 0 = descansada; 1 = acaba de sonar; más de 1 = ha sonado muchas veces estos días. */
+    fun tiredness(trackId: String, now: Long): Double {
         ensureLoaded()
-        return plays[trackId]
+        val played = plays[trackId] ?: return 0.0
+        return (heat[trackId] ?: 1.0) * kotlin.math.exp(-(now - played).coerceAtLeast(0) / RestMillis)
     }
 
     fun record(trackId: String, at: Long) {
         if (trackId.isBlank()) return
-        ensureLoaded()
+        val tired = tiredness(trackId, at) + 1
         plays = (plays - trackId + (trackId to at)).entries
             .sortedByDescending { it.value }.take(MaxEntries).associate { it.key to it.value }
-        app.naviamp.domain.settings.ForkPrefs.write(PrefKey, plays.entries.joinToString(";") { "${it.key}=${it.value}" })
+        heat = (heat + (trackId to tired)).filterKeys { it in plays }
+        app.naviamp.domain.settings.ForkPrefs.write(PrefKey, plays.entries.joinToString(";") {
+            "${it.key}=${it.value},${((heat[it.key] ?: 1.0) * 100).toInt() / 100.0}"
+        })
     }
 
     /**

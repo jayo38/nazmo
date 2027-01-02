@@ -176,7 +176,7 @@ internal fun ForkCarPromptHost(ready: Boolean) {
 }
 
 @Composable
-private fun CarTextButton(label: String, onClick: () -> Unit) {
+internal fun CarTextButton(label: String, onClick: () -> Unit) {
     TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(label, color = Color(0xFFBBBBBB), fontSize = 16.sp) }
 }
 

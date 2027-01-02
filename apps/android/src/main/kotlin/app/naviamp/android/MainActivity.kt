@@ -96,10 +96,10 @@ class MainActivity : FragmentActivity() {
                         )
                         val forkConnection = coreState.shell.connectionSettings
                         if (naviampApplicationSurface() == NaviampApplicationSurface.Standard) {
-                            ForkCarPromptHost(
-                                ready = !forkConnection.currentSourceId.isNullOrBlank() &&
-                                    !forkConnection.connection.isConnecting && !forkConnection.connection.restoringConnection,
-                            )
+                            val forkReady = !forkConnection.currentSourceId.isNullOrBlank() &&
+                                !forkConnection.connection.isConnecting && !forkConnection.connection.restoringConnection
+                            ForkCarPromptHost(ready = forkReady)
+                            ForkTravelPromptHost(ready = forkReady)
                         }
                         if (runtime.core.castAvailable) {
                             AndroidView(

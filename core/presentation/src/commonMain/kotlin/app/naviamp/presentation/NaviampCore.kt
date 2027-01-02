@@ -716,6 +716,10 @@ class NaviampCore private constructor(
             app.naviamp.domain.ForkDislike.resolve = { id ->
                 livePlayback.state.value.queue.tracks.firstOrNull { it.id.value == id } ?: mediaRegistry.forkFind(id)
             }
+            app.naviamp.domain.sonicautoplay.ForkTaste.utcOffsetHours = {
+                val utcHour = (app.naviamp.domain.diagnostics.NaviampLog.nowEpochMillis() / 3_600_000 % 24).toInt()
+                (services.content.homeDate.current().hourOfDay - utcHour + 36) % 24 - 12
+            }
             app.naviamp.domain.sonicautoplay.ForkTaste.removedFromRadio = { id, playlistId ->
                 app.naviamp.domain.ForkDislike.resolve(id)?.let { playback.forkRemovedFromRadio(it, playlistId) }
             }

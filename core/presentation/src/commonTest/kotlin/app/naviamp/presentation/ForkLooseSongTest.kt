@@ -157,9 +157,9 @@ class ForkLooseSongTest {
         }
         setup.startPlaying()
         val (five, ten, thirty) = setup.provider.songs.map { index(it.id) }
-        assertEquals(0.75, five, 0.01)
-        assertEquals(0.80, ten, 0.01)
-        assertEquals(0.87, thirty, 0.01)
+        assertEquals(0.765, five, 0.005)
+        assertEquals(0.779, ten, 0.005)
+        assertEquals(0.828, thirty, 0.005)
     }
 
     @Test fun aSavedRadioChangesWhenPlayedAgainButNotWhilePlaying() = runTest {

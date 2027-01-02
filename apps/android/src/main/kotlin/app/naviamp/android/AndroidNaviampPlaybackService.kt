@@ -71,6 +71,7 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
         }
         sessionToken = session.sessionToken
         forkCarVolume = ForkCarVolumeKeys(this, session, scope).also { it.start() }
+        ForkTravel.serviceStarted(this)
         attachBridge()
         // Nazmo (v43): "Reanudar al conectar los cascos".
         runCatching {
@@ -204,6 +205,8 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
         runCatching { getSystemService(android.media.AudioManager::class.java).unregisterAudioDeviceCallback(forkAudioCallback) }
         snapshotJob?.cancel()
         forkCarVolume?.stop()
+        ForkTravel.serviceStopped(this)
+        app.naviamp.domain.sonicautoplay.ForkTaste.carSound = false
         session.setCallback(null)
         session.release()
         scope.cancel()
@@ -338,8 +341,19 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
         }
     }
     private var forkAudioCallbackSince = 0L
+    /** Nazmo 83: coche sin Android Auto, por el nombre de su Bluetooth; así no hace falta permiso ni GPS. */
+    private fun forkCheckCarSound() {
+        app.naviamp.domain.sonicautoplay.ForkTaste.carSound = runCatching {
+            getSystemService(android.media.AudioManager::class.java).getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
+                it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP &&
+                    app.naviamp.domain.sonicautoplay.ForkTaste.soundsLikeCar(it.productName?.toString().orEmpty())
+            }
+        }.getOrDefault(false)
+    }
     private val forkAudioCallback = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>?) = forkCheckCarSound()
         override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>?) {
+            forkCheckCarSound()
             // Al registrarse llegan los dispositivos que ya estaban: se ignoran los 3 primeros segundos.
             if (android.os.SystemClock.elapsedRealtime() - forkAudioCallbackSince < 3_000L) return
             if (app.naviamp.domain.settings.ForkPrefs.read("resume_on_connect") != "1") return

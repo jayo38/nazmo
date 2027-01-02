@@ -10,6 +10,7 @@ import android.support.v4.media.session.MediaSessionCompat
 import androidx.core.content.ContextCompat
 import androidx.media.VolumeProviderCompat
 import app.naviamp.domain.playback.ForkCarVolume
+import app.naviamp.domain.sonicautoplay.ForkTaste
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,6 +41,7 @@ internal class ForkCarVolumeKeys(
     fun stop() {
         runCatching { context.unregisterReceiver(receiver) }
         ForkCarVolume.release()
+        ForkTaste.carScreen = false
     }
 
     private fun check() {
@@ -56,6 +58,7 @@ internal class ForkCarVolumeKeys(
     private fun apply(now: Boolean) {
         if (now == connected) return
         connected = now
+        ForkTaste.carScreen = now // Nazmo 83: la radio aprende qué se oye en el coche.
         ForkCarVolume.release()
         if (!now) {
             session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)

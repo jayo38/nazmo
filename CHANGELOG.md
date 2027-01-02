@@ -1,3 +1,9 @@
+## Nazmo 83 (v2.13.4-nz.083)
+- Distingue lo que te apetece hoy de lo que te gusta siempre
+- Aprende qué escuchas según la hora, el día y si vas en coche
+- Cada segundo que escuchas cuenta, sin escalones
+- Tus favoritas salen más, pero sin repetirse tanto
+
 ## Nazmo 82 (v2.13.4-nz.082)
 - Ya no salta de canción a mitad con conexión o servidor lento
 - Arreglado cierre al abrir Álbumes con bibliotecas grandes en Android

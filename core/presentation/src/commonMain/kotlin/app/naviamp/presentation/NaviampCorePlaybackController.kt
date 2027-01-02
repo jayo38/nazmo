@@ -1046,7 +1046,7 @@ class NaviampCorePlaybackController(
         if (!taste.enabled) return
         val outcome = taste.outcome(forkHeardFraction, skipped)
         stateStore.state.value.shell.connectionSettings.currentSourceId?.let(taste::useProfile)
-        taste.record(track, outcome, rejection = taste.rejection(forkHeardFraction))
+        taste.record(track, outcome, strength = kotlin.math.abs(taste.signal(forkHeardFraction)))
         if (outcome != app.naviamp.domain.sonicautoplay.ForkTaste.Outcome.Neutral) providerSource.current()?.let { provider ->
             scope.launch { ForkTasteSync.learned(provider, stateStore.state.value.shell.connectionSettings.currentSourceId) }
         }
