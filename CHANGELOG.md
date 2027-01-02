@@ -1,3 +1,6 @@
+## Nazmo 84 (v2.13.4-nz.084)
+- Pantalla nueva al entrar, con el logo
+
 ## Nazmo 83 (v2.13.4-nz.083)
 - Distingue lo que te apetece hoy de lo que te gusta siempre
 - Aprende qué escuchas según la hora, el día y si vas en coche

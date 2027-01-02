@@ -1,6 +1,8 @@
 <resources>
     <style name="NaviampTheme" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowLightStatusBar">false</item>
+        <!-- v84: sin fogonazo blanco al abrir. -->
+        <item name="android:windowBackground">@color/fork_window</item>
         <item name="android:navigationBarColor">#120F13</item>
         <item name="android:statusBarColor">#120F13</item>
     </style>

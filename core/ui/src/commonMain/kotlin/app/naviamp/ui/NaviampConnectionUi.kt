@@ -177,24 +177,6 @@ fun NaviampConnectionStatus.label(): NaviampLabel = when (this) {
 internal fun NaviampConnectionStatus.text(): String = label().resolve()
 
 @Composable
-internal fun RestoringConnectionCard(
-    status: String,
-    colors: NaviampColors,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.controlSurface.copy(alpha = 0.72f))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(stringResource(Res.string.connection_restoring_connection), color = colors.primaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Text(status, color = colors.secondaryText, fontSize = 13.sp)
-    }
-}
-
-@Composable
 fun NaviampConnectionForm(
     form: ConnectionFormState,
     colors: NaviampColors,

@@ -402,7 +402,7 @@ private fun NaviampSharedAppShellContent(
                                 ),
                             ),
                     ) {
-                        Column(
+                        if (restoringConnection && !editingConnection) ForkSplash() else Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .then(
@@ -419,7 +419,7 @@ private fun NaviampSharedAppShellContent(
                             verticalArrangement = if (showFullNowPlaying) Arrangement.spacedBy(0.dp) else Arrangement.spacedBy(8.dp),
                         ) {
                             val showingRouteConnectionForm = editingConnection && selectedRoute != SharedRoute.Settings
-                            if (!showFullNowPlaying && (restoringConnection || !connected || showingRouteConnectionForm)) {
+                            if (!showFullNowPlaying && (!connected || showingRouteConnectionForm)) {
                                 Text("Nazmo", color = colors.primaryText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                                 if (!connection.statusIsError) {
                                     Text(status, color = colors.secondaryText, fontSize = 13.sp)
@@ -429,9 +429,7 @@ private fun NaviampSharedAppShellContent(
                                 }
                             }
 
-                            if (restoringConnection && !editingConnection) {
-                                RestoringConnectionCard(status = status, colors = colors)
-                            } else if (showingRouteConnectionForm || (!connected && selectedRoute != SharedRoute.Settings)) {
+                            if (showingRouteConnectionForm || (!connected && selectedRoute != SharedRoute.Settings)) {
                                 val fullForm: @Composable ((() -> Unit)?) -> Unit = { back ->
                                     NaviampConnectionForm(
                                         form = connectionForm,
